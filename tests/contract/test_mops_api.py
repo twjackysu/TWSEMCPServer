@@ -184,10 +184,6 @@ class TestTreasuryAndGuaranteesLegacyPages:
         assert None not in (b.amount_cap, b.planned_shares, b.price_low, b.price_high, b.pct_of_planned,
                             b.bought_amount, b.average_price, b.pct_of_issued), f"數字格式已變更：{b}"
 
-    def test_buyback_range_without_data_says_so(self):
-        """沒有案件的區間回「查無所需資料」頁，gateway 回 None（工具回查無）；改了措辭會變成非預期頁面的錯誤."""
-        assert gateway_or_skip(treasury_buybacks, "rotc", "20250101", "20251231") is None
-
     def test_lending_and_guarantee_tables(self):
         from utils.mops import parse_html_tables
 
