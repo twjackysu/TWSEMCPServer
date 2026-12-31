@@ -2,7 +2,7 @@
 
 from typing import Optional
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, format_multiple_records
+from utils import TWSEAPIClient, format_records_or_no_data
 from toolkit import handle_api_errors
 
 
@@ -19,4 +19,4 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         回傳各產業的公司家數、總發行股數、外資持有股數及持股比率。
         """
         data = _client.fetch_data("/fund/MI_QFIIS_cat")
-        return format_multiple_records(data) if data else ""
+        return format_records_or_no_data(data, "外資及陸資投資類股持股比率")

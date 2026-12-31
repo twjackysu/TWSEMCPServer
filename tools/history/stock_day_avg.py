@@ -10,7 +10,7 @@ from typing import Optional
 from fastmcp import FastMCP
 from sources.twse.stock_day_avg import AVERAGE_LABEL, monthly_closes
 from utils import TWSEAPIClient, plain, printed
-from toolkit import TradingDate, handle_api_errors
+from toolkit import StockCode, TradingDate, handle_api_errors
 
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
@@ -19,7 +19,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
     @mcp.tool
     @handle_api_errors()
-    def get_stock_monthly_average(stock_no: str, date: TradingDate = "") -> str:
+    def get_stock_monthly_average(stock_no: StockCode, date: TradingDate = "") -> str:
         """查詢上市個股當月每日收盤價及月平均收盤價：預設本月，也可查任意過去月份，適合評估月線趨勢。
 
         回傳：該月份每個交易日的收盤價，以及月平均收盤價

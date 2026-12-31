@@ -2,10 +2,9 @@
 
 from typing import Optional
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, Page
+from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, format_titled_list, plain
 from toolkit import Limit, Offset, handle_api_errors
-
-TPEX_INDEX_URL = "https://www.tpex.org.tw/openapi/v1/tpex_index"
+from sources.tpex.openapi import otc_index_days
 
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
@@ -15,39 +14,18 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
     @mcp.tool
     @handle_api_errors()
     def get_otc_index(limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
-        """查詢櫃買市場（上櫃）指數歷史行情，包含開高低收、漲跌幅。
+        """查詢櫃買市場（上櫃）指數本月每日行情，包含開高低收、漲跌點數。
 
-        回傳：櫃買指數各期日期、開盤、最高、最低、收盤、漲跌
+        回傳：櫃買指數本月每個交易日的日期（西元）、開盤、最高、最低、收盤、漲跌
 
         Args:
             limit: 回傳筆數上限（預設 50）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        data = _client.fetch_json(TPEX_INDEX_URL)
-
-        if not isinstance(data, list) or not data:
+        days = otc_index_days(_client)
+        if not days:
             return "查無櫃買指數資料"
-
-        paged = Page(limit, offset).take(data)
-        if paged.past_end:
-            return paged.out_of_range("櫃買指數資料")
-
-        header = f"【櫃買市場指數】（共 {paged.total} 筆"
-        if paged.span():
-            header += f"，{paged.span()}"
-        header += "）\n"
-
-        lines = [header]
-        for item in paged.rows:
-            date = item.get("Date", "?")
-            open_p = item.get("Open", "-")
-            high = item.get("High", "-")
-            low = item.get("Low", "-")
-            close = item.get("Close", "-")
-            change = item.get("Change", "-")
-            lines.append(f"{date} | 開: {open_p} | 高: {high} | 低: {low} | 收: {close} | 漲跌: {change}")
-
-        if paged.more():
-            lines.append("\n" + paged.more())
-
-        return "\n".join(lines)
+        return format_titled_list(days, "櫃買市場指數", lambda d: (
+            f"{d.date} | 開: {plain(d.open)} | 高: {plain(d.high)} | 低: {plain(d.low)} | 收: {plain(d.close)} | "
+            f"漲跌: {plain(d.change)}"
+        ), limit, offset, data_type="櫃買指數資料")

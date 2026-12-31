@@ -35,6 +35,10 @@ target-version = "py313"
 # mostly typing-syntax and import-order rewrites; those are not part of this gate.
 select = ["E4", "E7", "E9", "F", "B"]
 
+[tool.coverage.run]
+# What `pytest --cov` measures (run_tests.py cov, the contract-test workflow).
+source = ["tools", "toolkit", "services", "sources", "utils", "prompts"]
+
 [tool.pyright]
 # Basic mode: wrong types, Optional misuse, bad attribute access — not the strict mode's demand for
 # annotations everywhere. The app code only; tests use stubs and canned payloads freely.

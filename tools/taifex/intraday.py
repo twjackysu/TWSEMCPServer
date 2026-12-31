@@ -15,11 +15,12 @@ from typing import Dict, List, Literal, Optional, Tuple
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from sources.taifex.openapi import stock_futures
 from sources.taifex.ticks import Trade, products, trades, trading_days
 from utils import TWSEAPIClient
 from toolkit import TradingDate, handle_api_errors
 from utils.deadline import time_budget
-from utils.taifex import is_stock_code, stock_futures_contracts
+from utils.taifex import is_stock_code
 
 Interval = Literal[1, 5, 15, 30, 60]
 Session = Literal["day", "night", "all"]  # SESSIONS
@@ -102,30 +103,54 @@ def format_session(label: str, ticks: List[Trade], interval: int, start_minute: 
     return lines
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
-    """Register the futures intraday tool."""
-    _client = client or TWSEAPIClient.get_instance()
-    # Shared by concurrent calls (tools run in worker threads): every read and write of
-    # `parsed` happens under the lock.
-    parsed: "OrderedDict[Tuple[str, str], List[Trade]]" = OrderedDict()
-    parsed_lock = threading.Lock()
+class ParsedDays:
+    """Parsed ticks of the last ``MAX_PARSED`` (trading day, contract) pairs asked for.
 
-    def _ticks(day: str, contract: str) -> List[Trade]:
+    Shared by concurrent calls (tools run in worker threads): every read and write of the cache
+    happens under the lock.
+    """
+
+    def __init__(self, client: TWSEAPIClient):
+        self._client = client
+        self._parsed: "OrderedDict[Tuple[str, str], List[Trade]]" = OrderedDict()
+        self._lock = threading.Lock()
+
+    def ticks(self, day: str, contract: str) -> List[Trade]:
         key = (day, contract)
-        with parsed_lock:
-            ticks = parsed.get(key)
+        with self._lock:
+            ticks = self._parsed.get(key)
         if ticks is not None:
             return ticks
         # Parse outside the lock (seconds for a ~45 MB file) so cache hits for other days don't
         # wait. Two calls missing the same key both parse; the zip itself is fetched once.
-        ticks = trades(_client, day, contract)
-        with parsed_lock:
-            parsed.pop(key, None)
-            while len(parsed) >= MAX_PARSED:
-                parsed.popitem(last=False)
-            parsed[key] = ticks
+        ticks = trades(self._client, day, contract)
+        with self._lock:
+            self._parsed.pop(key, None)
+            while len(self._parsed) >= MAX_PARSED:
+                self._parsed.popitem(last=False)
+            self._parsed[key] = ticks
         # Return our own result: another call may evict `key` before we could read it back.
         return ticks
+
+    def latest_day(self, days: List[str], session: str) -> str:
+        """The newest of ``days`` that has ``session``. Before the day session opens, the newest file holds only the
+        night session of the evening before; TX tells which day already has its day session."""
+        if session == "night":
+            return days[0]
+        return next((d for d in days[:3] if any(session_of(t.time) == "day" for t in self.ticks(d, "TX"))), days[0])
+
+
+def busiest_month(ticks: List[Trade]) -> str:
+    volume: Dict[str, int] = {}
+    for t in ticks:
+        volume[t.month] = volume.get(t.month, 0) + t.volume
+    return max(volume, key=lambda m: volume[m])
+
+
+def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+    """Register the futures intraday tool."""
+    _client = client or TWSEAPIClient.get_instance()
+    parsed = ParsedDays(_client)
 
     @mcp.tool
     @handle_api_errors()
@@ -147,48 +172,38 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             month: 到期月份，例如 "202611"、"202610W4"（選填，留空＝當日成交量最大的月份，通常是近月）
         """
         days = trading_days(_client)
-        day = date.strip()
+        day = date
         if day and day not in days:
             raise ToolError(f"只能查最近 30 個交易日：{days[-1]}～{days[0]}（{day} 不在範圍內或非交易日）")
 
         contract = contract.strip().upper()
-        if not day:
-            # 最新的檔案在日盤開始前只有前一晚的夜盤；以臺股期貨判斷哪一天已有日盤
-            day = next((d for d in days[:3] if session == "night"
-                        or any(session_of(t.time) == "day" for t in _ticks(d, "TX"))), days[0])
+        day = day or parsed.latest_day(days, session)
         if not contract:
             codes = products(_client, day)
             return f"{day} 有成交的期貨商品代號（共 {len(codes)} 種）：\n" + "、".join(codes)
 
         note = ""
         if is_stock_code(contract):
-            matches = stock_futures_contracts(_client, contract)
+            matches = stock_futures(_client, contract)
             if not matches:
                 return f"{contract} 沒有股票期貨"
             # 標準型與小型契約同一標的、同一價格：取當日成交筆數多的那一個
-            options = [(len(_ticks(day, c)), c) for c, _name in matches]
-            _count, chosen = max(options)
-            others = [c for c, _n in matches if c != chosen]
-            note = f"（{contract} {matches[0][1]} 的股票期貨{'；另有 ' + '、'.join(others) if others else ''}）"
+            _count, chosen = max((len(parsed.ticks(day, m.contract)), m.contract) for m in matches)
+            others = "、".join(m.contract for m in matches if m.contract != chosen)
+            note = f"（{contract} {matches[0].stock_name} 的股票期貨{'；另有 ' + others if others else ''}）"
             contract = chosen
 
-        ticks = _ticks(day, contract)
+        ticks = parsed.ticks(day, contract)
         if not ticks:
             return f"{day} 查無 {contract} 的成交資料（留空 contract 可列出當日商品代號）"
-        month = month.strip().upper()
-        if not month:
-            volume: Dict[str, int] = {}
-            for t in ticks:
-                volume[t.month] = volume.get(t.month, 0) + t.volume
-            month = max(volume, key=lambda m: volume[m])
+        month = month.strip().upper() or busiest_month(ticks)
         ticks = [t for t in ticks if t.month == month]
         if not ticks:
             return f"{day} 查無 {contract} {month} 的成交資料"
 
         lines = [f"【{contract} {month} 盤中走勢】交易日 {day[:4]}-{day[4:6]}-{day[6:]}｜{SESSIONS[session]}｜{interval} 分K{note}",
                  "（成交口數＝買賣雙邊合計÷2；不含價差單拆出的單腿成交，日盤會比每日行情的成交量少約一成）\n"]
-        wanted = ("night", "day") if session == "all" else (session,)
-        for name in wanted:
+        for name in ("night", "day") if session == "all" else (session,):
             part = [t for t in ticks if session_of(t.time) == name]
             if not part:
                 lines.append(f"▍{SESSIONS[name]}：無成交\n")

@@ -7,9 +7,17 @@ values as this endpoint, which also has 股利年度 and 財報年/季.
 
 from typing import Optional
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, Page, printed
-from toolkit import Limit, Offset, TradingDate, handle_api_errors
-from sources.twse.bwibbu_d import valuation_ratios
+from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, printed
+from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
+from sources.twse.bwibbu_d import Valuation, valuation_ratios
+
+
+def format_valuation(v: Valuation) -> str:
+    return (
+        f"{v.code} {v.name} | 收盤價: {printed(v.close, '-')} | 本益比: {printed(v.pe, '-')} | "
+        f"殖利率: {printed(v.dividend_yield, '-')}%（股利年度 {v.dividend_year or '-'}）| "
+        f"股價淨值比: {printed(v.pb, '-')}（財報 {v.fiscal or '-'}）"
+    )
 
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
@@ -18,7 +26,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
     @mcp.tool
     @handle_api_errors()
-    def get_stock_valuation_ratios(date: TradingDate = "", stock_no: str = "", name: str = "",
+    def get_stock_valuation_ratios(date: TradingDate = "", stock_no: StockCode = "", name: str = "",
                                    limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢上市股票本益比（P/E、PER）、殖利率、股價淨值比（P/B、PBR）：預設最新交易日，也可指定過去日期。
         可查單一個股，或全市場清單用於篩選低估值個股、比較產業估值水位。
@@ -47,33 +55,6 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
                 f"請改用 {served_date} 查詢，或確認 {date} 為交易日。"
             )
 
-        data = report.valuations
-        if not data:
-            return f"查無 {label} 的估值資料"
-
-        if stock_no:
-            data = [v for v in data if v.code == stock_no.strip()]
-            if not data:
-                return f"查無股票代號 {stock_no} 在 {served_date} 的估值資料"
-        if name:
-            data = [v for v in data if name in v.name]
-            if not data:
-                return f"查無名稱包含「{name}」的股票在 {served_date} 的估值資料"
-
-        paged = Page(limit, offset).take(data)
-        if paged.past_end:
-            return paged.out_of_range(f"{served_date} 的估值資料")
-
-        title = report.title or f"全市場估值資料 - {served_date}"
-        span = f"，{paged.span()}" if paged.span() else ""
-        lines = [f"【{title}】（共 {paged.total} 筆{span}）\n"]
-        for v in paged.rows:
-            lines.append(
-                f"{v.code} {v.name} | 收盤價: {printed(v.close, '-')} | 本益比: {printed(v.pe, '-')} | "
-                f"殖利率: {printed(v.dividend_yield, '-')}%（股利年度 {v.dividend_year or '-'}）| "
-                f"股價淨值比: {printed(v.pb, '-')}（財報 {v.fiscal or '-'}）"
-            )
-
-        if paged.more():
-            lines.append("\n" + paged.more())
-        return "\n".join(lines)
+        day = served_date or label
+        return format_stock_list(report.valuations, report.title or f"全市場估值資料 - {day}", format_valuation,
+                                 limit, offset, stock_no=stock_no, name=name, data_type=f"{day} 的估值資料")

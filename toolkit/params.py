@@ -10,7 +10,7 @@ the mapping they index (e.g. ``utils.institutional.Investor`` with ``SORT_LABELS
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator, Field, StringConstraints
 
 Limit = Annotated[int, Field(ge=1)]   # rows in one reply
 Offset = Annotated[int, Field(ge=0)]  # rows skipped before them (paging)
@@ -36,3 +36,20 @@ def _calendar_date(value: str) -> str:
 DATE_PATTERN = r"^\d{8}$"
 TradingDate = Annotated[str, Field(pattern=r"^(\d{8})?$"), AfterValidator(_calendar_date)]
 RequiredTradingDate = Annotated[str, Field(pattern=DATE_PATTERN), AfterValidator(_calendar_date)]
+
+# A month as Gregorian YYYYMM; "" is the tool's default.
+YEAR_MONTH_PATTERN = r"^(\d{4}(0[1-9]|1[0-2]))?$"
+YearMonth = Annotated[str, Field(pattern=YEAR_MONTH_PATTERN)]
+
+# MOPS pages ask for a year and a month separately, and the year may be 西元 (2025) or 民國 (114):
+# utils.mops.to_roc_year converts it. "" is the tool's default.
+YEAR_PATTERN = r"^(\d{2,4})?$"
+REQUIRED_YEAR_PATTERN = r"^\d{2,4}$"
+MONTH_PATTERN = r"^(0?[1-9]|1[0-2])?$"
+Year = Annotated[str, Field(pattern=YEAR_PATTERN)]
+RequiredYear = Annotated[str, Field(pattern=REQUIRED_YEAR_PATTERN)]
+Month = Annotated[str, Field(pattern=MONTH_PATTERN)]
+
+# A stock / ETF / warrant code reaches the tool without stray spaces and in upper case ("00679b "
+# → "00679B"), so no tool cleans it itself and none answers 查無 because of a space.
+StockCode = Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True)]

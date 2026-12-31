@@ -57,7 +57,7 @@ def test_format_changes_raise():
         tpex_etfs(OfflineClient({"ETF/list": renamed}), "domestic")
     with pytest.raises(UpstreamFormatError, match="結構已變更"):
         tpex_etfs(OfflineClient({"ETF/list": {"stat": "ok", "data": []}}), "domestic")
-    with pytest.raises(UpstreamFormatError, match="不是 JSON"):
+    with pytest.raises(ValueError, match="不是合法 JSON"):
         tpex_etfs(OfflineClient({"ETF/list": b"<html>busy</html>"}), "domestic")
     short = {"title": "商品規格", "fields": SPEC_FIELDS, "data": [SPEC_ROW[:-1]]}
     with pytest.raises(UpstreamFormatError, match="一列對應"):

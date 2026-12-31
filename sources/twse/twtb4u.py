@@ -28,6 +28,7 @@ from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index
+from ..replies import json_object, same_width
 
 TWTB4U_URL = "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U"
 SOURCE = "TWTB4U"
@@ -71,11 +72,7 @@ def _fields(table: Dict[str, Any]) -> List[str]:
 
 
 def _rows(table: Dict[str, Any], fields: List[str]) -> List[List[Any]]:
-    rows = table.get("data") or []
-    for r in rows:
-        if len(r) != len(fields):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，欄位有 {len(fields)} 個：{r}")
-    return rows
+    return list(same_width(table.get("data") or [], fields, SOURCE))
 
 
 def day_trading(client: TWSEAPIClient, date: str = "") -> Optional[DayTradingReport]:
@@ -84,9 +81,7 @@ def day_trading(client: TWSEAPIClient, date: str = "") -> Optional[DayTradingRep
     params = {"selectType": "All", "response": "json"}
     if date:
         params["date"] = date
-    resp = client.fetch_json(TWTB4U_URL, params=params, cache_ttl=day_cache_ttl(date))
-    if not isinstance(resp, dict):
-        raise UpstreamFormatError(f"{SOURCE} 回應不是 JSON 物件：{str(resp)[:120]}")
+    resp = json_object(client.fetch_json(TWTB4U_URL, params=params, cache_ttl=day_cache_ttl(date)), SOURCE)
     if resp.get("stat") != "OK":
         return None
     tables = [t for t in resp.get("tables") or [] if isinstance(t, dict)]

@@ -19,11 +19,11 @@ from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import slash_date
-from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none
 
 from ..caching import day_cache_ttl
-from ..columns import column_index
+from ..columns import column_index, field_names
+from ..replies import first_table, same_width
 
 PE_QRY_DATE_URL = "https://www.tpex.org.tw/www/zh-tw/afterTrading/peQryDate"
 SOURCE = "afterTrading/peQryDate"
@@ -56,20 +56,15 @@ def otc_valuation_ratios(client: TWSEAPIClient, date: str = "") -> OtcValuationR
     if date:
         params["date"] = slash_date(date)
     resp = client.fetch_json(PE_QRY_DATE_URL, params=params, cache_ttl=day_cache_ttl(date))
-    tables = resp.get("tables") if isinstance(resp, dict) else None
-    if not isinstance(resp, dict) or not isinstance(tables, list):
-        raise UpstreamFormatError(f"{SOURCE} 回應不再有 tables：{str(resp)[:120]}")
     served = str(resp.get("date") or "")
-    table = tables[0] if tables and isinstance(tables[0], dict) else {}
+    table = first_table(resp, SOURCE)
     data = table.get("data") or []
     if not data:
         return OtcValuationReport(date=served, valuations=[])
-    fields = [str(f).strip() for f in table.get("fields") or []]
+    fields = field_names(table)
     col = column_index(fields, FIELDS + ((FISCAL,) if FISCAL in fields else ()), SOURCE)
     valuations = []
-    for r in data:
-        if len(r) != len(fields):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，欄位有 {len(fields)} 個：{r}")
+    for r in same_width(data, fields, SOURCE):
         valuations.append(OtcValuation(
             code=str(r[col["股票代號"]]).strip(),
             name=str(r[col["公司名稱"]]).strip(),

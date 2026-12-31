@@ -37,7 +37,9 @@ class RateDay:
 @dataclass(frozen=True)
 class RateTable:
     currencies: Tuple[str, ...]  # Table1 names without stray spaces ("新台幣NTD/USD", "歐元USD/EUR")
-    days: List[RateDay]          # oldest first
+    days: List[RateDay]          # the requested days, oldest first
+    matched: int                 # how many days the requested period has (more than len(days) when `last` cut it)
+    latest: date                 # the file's newest day
     last_updated: str            # meta.last_updated as published ("2026-10-01"); "" without one
 
 
@@ -50,9 +52,17 @@ def _rate(cell) -> Optional[Decimal]:
     return value
 
 
-def exchange_rates(client: TWSEAPIClient) -> Optional[RateTable]:
-    """The whole BP01D01 file, or None when it has no currencies or no days. Raises ``UpstreamFormatError`` if the
-    JSON's shape changed."""
+def _day(row) -> date:
+    try:
+        return datetime.strptime(str(row[0]), "%Y%m%d").date()
+    except ValueError:
+        raise UpstreamFormatError(f"{SOURCE} 日期格式已變更：{row[0]!r}") from None
+
+
+def exchange_rates(client: TWSEAPIClient, start: str = "", end: str = "", last: Optional[int] = None) -> Optional[RateTable]:
+    """BP01D01's days from ``start`` to ``end`` (YYYYMMDD; "" = the file's first / newest day), only the ``last`` n of
+    them when given. None when the file has no currencies or no days. Raises ``UpstreamFormatError`` if the JSON's
+    shape changed. Only the days returned are parsed: the file has 8,000 of them, a query wants about ten."""
     resp = client.fetch_json(URL, params={"FileName": FILE}, timeout=60, cache_ttl=CACHE_TTL)
     data = resp.get("data") if isinstance(resp, dict) else None
     table1 = (data.get("structure") or {}).get("Table1") if isinstance(data, dict) else None
@@ -62,14 +72,12 @@ def exchange_rates(client: TWSEAPIClient) -> Optional[RateTable]:
     if not table1 or not rows:
         return None
     currencies = tuple(str(c.get("data", "")).strip() for c in table1)
-    days = []
-    for r in rows:
-        if not isinstance(r, list) or len(r) != len(currencies) + 1:
-            raise UpstreamFormatError(f"{SOURCE} 資料列與 Table1（{len(currencies)} 種幣別）對不上：{str(r)[:200]}")
-        try:
-            day = datetime.strptime(str(r[0]), "%Y%m%d").date()
-        except ValueError:
-            raise UpstreamFormatError(f"{SOURCE} 日期格式已變更：{r[0]!r}") from None
-        days.append(RateDay(date=day, rates=tuple(_rate(c) for c in r[1:])))
+    bad = next((r for r in rows if not isinstance(r, list) or len(r) != len(currencies) + 1), None)
+    if bad is not None:
+        raise UpstreamFormatError(f"{SOURCE} 資料列與 Table1（{len(currencies)} 種幣別）對不上：{str(bad)[:200]}")
+    latest = _day(rows[-1])
+    period = [r for r in rows if start <= str(r[0]) <= (end or "99999999")]
+    days = [RateDay(date=_day(r), rates=tuple(_rate(c) for c in r[1:])) for r in (period[-last:] if last else period)]
     meta = resp.get("meta") or {}
-    return RateTable(currencies=currencies, days=days, last_updated=str(meta.get("last_updated") or ""))
+    return RateTable(currencies=currencies, days=days, matched=len(period), latest=latest,
+                     last_updated=str(meta.get("last_updated") or ""))

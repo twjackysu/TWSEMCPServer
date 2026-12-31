@@ -7,17 +7,17 @@ Both reply with text and with the same data as structured content (``ScreenerRes
 from dataclasses import dataclass
 from datetime import date, datetime
 from statistics import median
-from typing import Annotated, List, Literal, Optional
+from typing import Annotated, List, Literal, Optional, Tuple
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.tools import ToolResult
 from pydantic import Field
 
-from utils import Page, TWSEAPIClient, format_list_response
-from toolkit import Offset, handle_api_errors, output_schema, structured_reply
-from services.market_snapshot import (LISTED, OTC, StockSnapshot, data_date_label, industry_members, industry_of,
-                                      market_snapshot)
+from utils import Page, TWSEAPIClient, fixed, format_list_response
+from utils.constants import LISTED, OTC
+from toolkit import Offset, StockCode, handle_api_errors, output_schema, structured_reply
+from services.market_snapshot import StockSnapshot, data_date_label, industry_members, industry_of, market_snapshot
 
 Market = Literal["all", "listed", "otc"]  # MARKETS
 MARKETS = {"all": (LISTED, OTC), "listed": (LISTED,), "otc": (OTC,)}
@@ -108,14 +108,10 @@ def _day(text: Optional[str]) -> Optional[date]:
         return None
 
 
-def _fmt(v: Optional[float], suffix: str = "") -> str:
-    return "-" if v is None else f"{v:,.2f}{suffix}"
-
-
 def format_row(s: StockValuation, marker: str = "") -> str:
     return (
-        f"{marker}{s.code} {s.name}（{s.market}）| 收盤:{_fmt(s.close)} 漲跌:{_fmt(s.change_pct, '%')} | "
-        f"本益比:{_fmt(s.pe)} 淨值比:{_fmt(s.pb)} 殖利率:{_fmt(s.dividend_yield, '%')}"
+        f"{marker}{s.code} {s.name}（{s.market}）| 收盤:{fixed(s.close)} 漲跌:{fixed(s.change_pct, suffix='%')} | "
+        f"本益比:{fixed(s.pe)} 淨值比:{fixed(s.pb)} 殖利率:{fixed(s.dividend_yield, suffix='%')}"
         f"（股利年度 {s.dividend_year or '-'}，財報 {s.fiscal or '-'}）\n"
     )
 
@@ -126,6 +122,52 @@ def sort_rows(rows: List[StockSnapshot], sort_by: str) -> List[StockSnapshot]:
     have = [s for s in rows if getattr(s, attr) is not None]
     missing = [s for s in rows if getattr(s, attr) is None]
     return sorted(have, key=lambda s: getattr(s, attr), reverse=desc) + missing
+
+
+def apply_conditions(rows: List[StockSnapshot], pe_min: float, pe_max: float, pb_max: float,
+                     yield_min: float) -> Tuple[List[StockSnapshot], List[str]]:
+    """The stocks that meet the conditions (0 = no condition), and each condition in words. A stock without the
+    figure a condition is about does not meet it."""
+    conditions = []
+    if pe_min or pe_max:
+        rows = [s for s in rows if s.pe is not None and s.pe >= pe_min and (not pe_max or s.pe <= pe_max)]
+        conditions.append(f"本益比 {pe_min or ''}～{pe_max or ''}")
+    if pb_max:
+        rows = [s for s in rows if s.pb is not None and s.pb <= pb_max]
+        conditions.append(f"淨值比 ≤ {pb_max}")
+    if yield_min:
+        rows = [s for s in rows if s.dividend_yield is not None and s.dividend_yield >= yield_min]
+        conditions.append(f"殖利率 ≥ {yield_min}%")
+    return rows, conditions
+
+
+def median_of(peers: List[StockSnapshot], attr: str) -> Optional[float]:
+    values = [v for s in peers if (v := getattr(s, attr)) is not None]
+    return median(values) if values else None
+
+
+def rank_of(code: str, peers: List[StockSnapshot], attr: str, high_first: bool = False) -> Optional[Rank]:
+    """Where ``code`` stands among the peers that have the figure; None when it has none itself."""
+    ranked = sorted((s for s in peers if getattr(s, attr) is not None), key=lambda s: getattr(s, attr), reverse=high_first)
+    return next((Rank(i, len(ranked)) for i, s in enumerate(ranked, 1) if s.code == code), None)
+
+
+def format_comparison(r: PeerComparison, data_dates: str) -> str:
+    def place(rank: Optional[Rank]) -> str:
+        return "-" if rank is None else f"{rank.position}/{rank.of}"
+
+    lines = [
+        f"【{r.name}({r.code}) 同業比較：產業 {r.industry} {r.industry_name}】（上市+上櫃共 {r.peer_count} 家，資料日 {data_dates}）",
+        f"產業中位數：本益比 {fixed(r.median_pe)} | 淨值比 {fixed(r.median_pb)} | "
+        f"殖利率 {fixed(r.median_dividend_yield, suffix='%')}",
+        f"{r.name} 排名：本益比由低到高 {place(r.pe_rank)} | 淨值比由低到高 {place(r.pb_rank)} | "
+        f"殖利率由高到低 {place(r.dividend_yield_rank)}",
+        "",
+    ]
+    lines += [format_row(s, "▶ " if s.code == r.code else "  ").rstrip("\n") for s in r.peers]
+    if r.not_shown:
+        lines.append(f"\n...其餘 {r.not_shown} 家未列出（可調高 limit）")
+    return "\n".join(lines)
 
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
@@ -157,42 +199,32 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         markets = MARKETS[market]
-
         snapshot, days = market_snapshot(_client, markets)
         rows = list(snapshot.values())
         scope = []
-        industry = industry.strip()
-        industry_name = ""
+        industry, industry_name = industry.strip(), ""
         if same_industry_as.strip():
             industry = industry_of(_client, same_industry_as.strip()) or ""
             if not industry:
                 raise ToolError(f"查無 {same_industry_as} 的產業別")
         if industry:
-            industry_name, members = industry_members(_client, industry)
-            rows = [s for s in rows if s.code in set(members)]
+            industry_name, codes = industry_members(_client, industry)
+            members = set(codes)
+            rows = [s for s in rows if s.code in members]
             scope.append(f"產業 {industry} {industry_name}".strip())
+        rows, conditions = apply_conditions(rows, pe_min, pe_max, pb_max, yield_min)
+        scope += conditions
 
-        if pe_min or pe_max:
-            rows = [s for s in rows if s.pe is not None and s.pe >= pe_min and (not pe_max or s.pe <= pe_max)]
-            scope.append(f"本益比 {pe_min or ''}～{pe_max or ''}")
-        if pb_max:
-            rows = [s for s in rows if s.pb is not None and s.pb <= pb_max]
-            scope.append(f"淨值比 ≤ {pb_max}")
-        if yield_min:
-            rows = [s for s in rows if s.dividend_yield is not None and s.dividend_yield >= yield_min]
-            scope.append(f"殖利率 ≥ {yield_min}%")
-
-        rows = [StockValuation.of(s) for s in sort_rows(rows, sort_by)]
+        found = [StockValuation.of(s) for s in sort_rows(rows, sort_by)]
         label = (f" {'、'.join(scope) or '全部'} 的{'上市+上櫃' if len(markets) == 2 else markets[0]}股票"
                  f"（資料日 {data_date_label(days)}，依 {sort_by} 排序）")
-        paged = Page(limit, offset).take(rows)
         result = ScreenerResult(_day(days.get(LISTED)), _day(days.get(OTC)), industry, industry_name, sort_by,
-                                len(rows), offset, [] if paged.past_end else paged.rows)
-        return structured_reply(format_list_response(rows, label, format_row, limit, offset), result)
+                                len(found), offset, Page(limit, offset).take(found).rows)
+        return structured_reply(format_list_response(found, label, format_row, limit, offset), result)
 
     @mcp.tool(output_schema=output_schema(PeerComparison))
     @handle_api_errors(use_code_param=True)
-    def get_industry_peers(code: str, sort_by: SortBy = "pe", limit: Annotated[int, Field(ge=1, le=MAX_ROWS)] = 30) -> ToolResult:
+    def get_industry_peers(code: StockCode, sort_by: SortBy = "pe", limit: Annotated[int, Field(ge=1, le=MAX_ROWS)] = 30) -> ToolResult:
         """同業比較：找出與指定股票同產業的上市、上櫃公司（最新交易日），並列本益比、淨值比、
         殖利率、漲跌幅，附產業中位數與該股的排名位置。
 
@@ -203,7 +235,6 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             sort_by: pe（本益比低→高，預設）、pb、yield、change、volume
             limit: 列出的同業家數上限（預設 30，最多 500；該股一定會列出）
         """
-        code = code.strip()
         industry = industry_of(_client, code)
         if not industry:
             raise ToolError(f"查無 {code} 的產業別（僅支援上市、上櫃公司）")
@@ -214,40 +245,14 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         if not peers or target is None:
             raise ToolError(f"查無 {code} 所屬產業 {industry} 的同業資料")
 
-        def med(attr):
-            values = [getattr(s, attr) for s in peers if getattr(s, attr) is not None]
-            return median(values) if values else None
-
-        def rank(attr, low_first) -> Optional[Rank]:
-            values = sorted((s for s in peers if getattr(s, attr) is not None),
-                            key=lambda s: getattr(s, attr), reverse=not low_first)
-            pos = next((i for i, s in enumerate(values) if s.code == code), None)
-            return None if pos is None else Rank(pos + 1, len(values))
-
         ordered = sort_rows(peers, sort_by)
         shown = ordered[:limit]
         if target not in shown:
             shown.append(target)
         result = PeerComparison(
             code, target.name, industry, name, _day(days.get(LISTED)), _day(days.get(OTC)), len(peers),
-            med("pe"), med("pb"), med("dividend_yield"), rank("pe", True), rank("pb", True),
-            rank("dividend_yield", False), sort_by, [StockValuation.of(s) for s in shown],
-            max(len(ordered) - limit, 0),
+            median_of(peers, "pe"), median_of(peers, "pb"), median_of(peers, "dividend_yield"),
+            rank_of(code, peers, "pe"), rank_of(code, peers, "pb"), rank_of(code, peers, "dividend_yield", high_first=True),
+            sort_by, [StockValuation.of(s) for s in shown], max(len(ordered) - limit, 0),
         )
-
-        def place(r: Optional[Rank]) -> str:
-            return "-" if r is None else f"{r.position}/{r.of}"
-
-        lines = [
-            f"【{result.name}({code}) 同業比較：產業 {industry} {name}】"
-            f"（上市+上櫃共 {result.peer_count} 家，資料日 {data_date_label(days)}）",
-            f"產業中位數：本益比 {_fmt(result.median_pe)} | 淨值比 {_fmt(result.median_pb)} | "
-            f"殖利率 {_fmt(result.median_dividend_yield, '%')}",
-            f"{result.name} 排名：本益比由低到高 {place(result.pe_rank)} | 淨值比由低到高 {place(result.pb_rank)} | "
-            f"殖利率由高到低 {place(result.dividend_yield_rank)}",
-            "",
-        ]
-        lines += [format_row(s, "▶ " if s.code == code else "  ").rstrip("\n") for s in result.peers]
-        if result.not_shown:
-            lines.append(f"\n...其餘 {result.not_shown} 家未列出（可調高 limit）")
-        return structured_reply("\n".join(lines), result)
+        return structured_reply(format_comparison(result, data_date_label(days)), result)

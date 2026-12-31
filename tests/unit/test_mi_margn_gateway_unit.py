@@ -114,6 +114,6 @@ def test_tool_walks_back_to_a_trading_day_and_filters():
     fn = _tool(route)
     text = fn("20250105", stock_no="0015")
     assert asked == ["20250105", "20250104", "20250103"]
-    assert "（原查詢 20250105，實際資料日 20250103）" in text and "共 1 筆" in text and "全市場信用交易統計" not in text
+    assert "（共 1 筆，原查詢 20250105，實際資料日 20250103）" in text and "全市場信用交易統計" not in text
     assert "查無名稱包含「台積」" in fn("20250103", name="台積")
-    assert fn(f"{datetime(2026, 9, 27):%Y%m%d}") == "查無 20260927 前後的融資融券資料"
+    assert fn(f"{datetime(2026, 9, 27):%Y%m%d}") == "查無 20260927（含）之前 15 天內的融資融券資料"

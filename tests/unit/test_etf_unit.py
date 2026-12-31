@@ -9,7 +9,10 @@ from fastmcp.exceptions import ToolError
 from tests.helpers import register_module_tools
 from tests.offline import OfflineClient
 from tools.etf import daily_nav, holdings, info, monthly_stats
-from utils.sitca import available_months, fund_name_key, holdings_by_class, parse_holdings, query_rows
+from sources.sitca.etf_zone import EtfInfo, etf_infos, monthly_report, report_months
+from sources.sitca.fund_holdings import fund_name_key, holding_periods, holdings_by_class, parse_holdings
+from sources.twse.mis_etf import etf_navs
+from utils.errors import UpstreamFormatError
 
 pytestmark = pytest.mark.offline
 
@@ -41,18 +44,40 @@ def _grid(header, rows):
 
 # ---------- SITCA helpers ----------
 
-def test_sitca_month_list_and_grid_parsing():
+def test_etf_zone_months_and_rows():
     client = OfflineClient({
-        "etf_statement.aspx": _month_page(["202608", "202607"]),
-        "etf_statement2.aspx": _grid(["序號", "證券代號"], [["1", "0050"]]),
-        "etf_info.aspx": b"<html>no select</html>",
-        "etf_info2.aspx": b"<html><table><tr><td>changed</td></tr></table></html>",
+        "etf_statement.aspx": _month_page(["202607", "202608"]),
+        "etf_statement2.aspx": _grid(STATEMENT_HEADER, [_stat_row("0050", "111", "不分級別", "300,000,000,000", "1,000", "7", "9"),
+                                                        _stat_row("-", "222", "不分級別", "-", "")]),
+        "etf_info.aspx": _month_page(["202608"]),
+        "etf_info2.aspx": _grid(INFO_HEADER, [["1", "A0005", "元大投信", "0050", "元大台灣50", "元大台灣卓越50基金", "20030625",
+                                               "上市ETF", "臺灣50指數", "半年配"], ["2"] + ["-"] * 9]),
     })
-    assert available_months(client, "etf_statement.aspx") == ["202608", "202607"]
-    assert query_rows(client, "etf_statement2.aspx", "202608") == [["序號", "證券代號"], ["1", "0050"]]  # 合計列已去除
-    assert query_rows(client, "etf_info2.aspx", "202608") == []
-    with pytest.raises(ValueError, match="頁面可能改版"):
-        available_months(client, "etf_info.aspx")
+    assert report_months(client) == ["202608", "202607"]
+    tw50, uncoded = monthly_report(client, "202608")  # 合計列已去除
+    assert (tw50.code, tw50.fund_id, tw50.fund_class, tw50.market_share, tw50.nav) == ("0050", "111", "AH11", "1.5%", "10.0000")
+    assert (tw50.scale, tw50.holders, tw50.net_flow, tw50.regular_amount) == (300_000_000_000, 1000, -2, 300_000_000)
+    assert (uncoded.code, uncoded.scale, uncoded.holders) == ("", 0, 0)
+    assert etf_infos(client) == [EtfInfo("0050", "元大台灣50", "元大投信", "元大台灣卓越50基金", "20030625", "上市ETF",
+                                         "臺灣50指數", "半年配")]  # 沒有代號的基金不列入
+
+
+def test_changed_sitca_pages_are_format_errors():
+    client = OfflineClient({
+        "etf_statement.aspx": b"<html>no select</html>",
+        "etf_statement2.aspx": b"<html><table><tr><td>changed</td></tr></table></html>",
+        "etf_info.aspx": _month_page(["202608"]),
+        "etf_info2.aspx": _grid(["序號", "證券代號"], [["1", "0050"]]),
+        "IN2629.aspx": b"<html>no select</html>",
+    })
+    with pytest.raises(UpstreamFormatError, match="etf_statement.aspx 找不到資料月份選單"):
+        report_months(client)
+    with pytest.raises(UpstreamFormatError, match="找不到查詢結果表"):
+        monthly_report(client, "202608")
+    with pytest.raises(UpstreamFormatError, match="證券簡稱"):
+        etf_infos(client)
+    with pytest.raises(UpstreamFormatError, match="IN2629.aspx 找不到資料月份選單"):
+        holding_periods(client)
 
 
 # ---------- get_etf_daily_nav ----------
@@ -77,11 +102,25 @@ def _nav_fn():
 
 
 def test_daily_nav_parses_mixed_types_and_estimates_scale():
-    rows = {r["code"]: r for r in daily_nav.parse_all_etf(_all_etf())}
-    assert rows["00679B"]["units"] == 6231192000 and rows["00679B"]["change"] == -6500000
-    assert rows["00679B"]["prior_nav"] is None
-    assert rows["00679B"]["scale"] == pytest.approx(6231192000 * 25.0181)  # 前日淨值未結出時改用預估淨值
-    assert rows["00878"]["price"] is None and rows["00878"]["est_nav"] is None
+    rows = {r.code: r for r in etf_navs(OfflineClient({"all_etf.txt": _all_etf()}))}
+    assert rows["00679B"].units == 6231192000 and rows["00679B"].change == -6500000
+    assert rows["00679B"].prior_nav is None and rows["00679B"].prior_nav_text == "未結出"
+    assert rows["00679B"].scale == pytest.approx(6231192000 * 25.0181)  # 前日淨值未結出時改用預估淨值
+    assert rows["00878"].price is None and rows["00878"].est_nav is None
+
+
+def test_daily_nav_format_guard():
+    """一家投信漏送欄位不影響其他投信；所有投信都沒有的欄位就是改名了."""
+    feed = _all_etf()
+    del feed["a1"][1]["msgArray"][0]["g"]
+    assert [r.premium for r in etf_navs(OfflineClient({"all_etf.txt": feed}))] == [0.52, -0.13, None]
+    for group in feed["a1"]:
+        for item in group["msgArray"]:
+            item["G"] = item.pop("g", None)
+    with pytest.raises(UpstreamFormatError, match="找不到 .'g'"):
+        etf_navs(OfflineClient({"all_etf.txt": feed}))
+    with pytest.raises(UpstreamFormatError, match="a1"):
+        etf_navs(OfflineClient({"all_etf.txt": {"rtcode": "9999"}}))
 
 
 def test_daily_nav_code_lookup_and_rankings():
@@ -111,7 +150,8 @@ def _info_routes():
     t187 = [
         {"出表日期": "1151013", "基金代號": "0050", "基金簡稱": "元大台灣50", "基金類型": "國內成分證券指數股票型基金",
          "基金中文名稱": "元大台灣卓越50證券投資信託基金", "標的指數/追蹤指數名稱": "臺灣50指數", "成立日期": "0920625",
-         "上市日期": "0920630", "基金經理人": "陳重銓", "總代理人": ""},
+         "上市日期": "0920630", "基金經理人": "陳重銓", "總代理人": "", "基金統一編號": "98764389",
+         "發行單位數/轉換數": "25509000"},
         {"出表日期": "1151013", "基金代號": "00635U", "基金簡稱": "期元大S&amp;P黃金", "基金類型": "指數股票型期貨信託基金",
          "基金中文名稱": "元大標普高盛黃金ER指數股票型期貨信託基金", "標的指數/追蹤指數名稱": "標普高盛黃金ER指數", "成立日期": "1040408"},
     ]
@@ -159,9 +199,10 @@ def test_etf_info_single_code_combines_sources():
     assert listed.startswith("【0050 元大台灣50 ETF 基本資料】")
     assert "▍投信投顧公會" in listed and "基金成立日期: 2003-06-25" in listed and "配息: 不分級別/分配(半年配)" in listed
     assert "▍證交所基金基本資料" in listed and "上市日期: 2003-06-30" in listed and "基金經理人: 陳重銓" in listed
+    assert "基金統一編號: 98764389" in listed and "發行單位數/轉換數: 25509000" in listed  # 八位數字不是日期
     assert "出表日期" not in listed and "總代理人" not in listed and "櫃買中心" not in listed
 
-    otc = fn(code="00679b")
+    otc = fn(code="00679B")
     assert "▍櫃買中心商品規格" in otc and "管理費: 0.12%" in otc
     assert "基金經理公司網站: http://www.yuantaetfs.com/" in otc  # HTML 標籤已去除
     assert "申購買回清單PCF" not in otc and "證交所" not in otc
@@ -228,8 +269,10 @@ def test_monthly_stats_ranking_and_column_guard():
     assert lines[0] == "【ETF 淨申購金額排行】2026-08（共 2 檔，列出前 2 檔）"
     assert lines[2].startswith("1. 00878 簡稱00878 | 規模 1,000.0 億")
     assert fn(sort_by="scale").splitlines()[2].startswith("1. 0050")
-    with pytest.raises(ValueError, match="欄位已變更"):
-        monthly_stats.records([["序號", "證券代號"], ["1", "0050"]])
+    page = _grid(["序號", "證券代號"], [["1", "0050"]])
+    fn = register_module_tools(monthly_stats, OfflineClient({**_stats_routes([]), "etf_statement2.aspx": page}))["get_etf_monthly_stats"]
+    with pytest.raises(ToolError, match="欄位已變更"):
+        fn()
 
 
 # ---------- get_etf_holdings ----------
@@ -254,14 +297,15 @@ def _hold_row(rank, code, name, amount, pct, kind="國內上市"):
 
 
 def test_parse_holdings_handles_rowspan_and_malformed_header():
-    header, funds = parse_holdings(_holdings_html([
+    funds = parse_holdings(_holdings_html([
         ("甲ETF基金 (本基金之配息來源可能為收益平準金)", [_hold_row("1", "2330", "台積電", "100", "50.00"), _hold_row("2", "2454", "聯發科", "10", "5.00")]),
         ("乙ETF基金", [_hold_row("1", "2317", "鴻海", "1", "9.00")]),
     ]).decode("utf-8"))
-    assert header[3] == "標的代號 或 Bloomberg Isin Code" and header[-1] == "占基金淨資產價值 之比例(%)"
-    assert list(funds) == ["甲ETF基金 (本基金之配息來源可能為收益平準金)", "乙ETF基金"]
-    assert funds["甲ETF基金 (本基金之配息來源可能為收益平準金)"][1][3] == "聯發科"
-    assert parse_holdings("<html>改版</html>") == ([], {})
+    assert funds is not None and list(funds) == ["甲ETF基金 (本基金之配息來源可能為收益平準金)", "乙ETF基金"]
+    second = funds["甲ETF基金 (本基金之配息來源可能為收益平準金)"][1]
+    assert (second.rank, second.kind, second.code, second.name, second.amount, second.weight_text) == (
+        "2", "國內上市", "2454", "聯發科", 10.0, "5.00")
+    assert parse_holdings("<html>改版</html>") is None
 
 
 def test_fund_name_key_drops_disclaimer_and_share_class_only():
@@ -317,8 +361,10 @@ def _holdings_routes(monthly, quarterly=None):
 
 def test_holdings_by_class_posts_period_then_query():
     page = _FakeHoldingsPage(["202607", "202608"], {("202607", "AH11"): [("X基金", [_hold_row("1", "2330", "台積電", "1", "1")])]})
-    header, funds = holdings_by_class(OfflineClient({"IN2629.aspx": page}), "IN2629.aspx", "202607", "AH11")
-    assert list(funds) == ["X基金"] and page.queries == [("202607", "AH11")]
+    client = OfflineClient({"IN2629.aspx": page})
+    funds = holdings_by_class(client, "202607", "AH11")
+    assert holding_periods(client) == ["202608", "202607"]
+    assert funds is not None and list(funds) == ["X基金"] and page.queries == [("202607", "AH11")]
 
 
 def test_etf_holdings_latest_and_past_period_names():
@@ -369,7 +415,7 @@ def test_etf_holdings_quarterly_ranks_by_weight_and_messages():
         fn("0050", period="202605", quarterly=True)
     assert "查無 ETF 代號 9999" in fn("9999")
     with pytest.raises(ToolError, match="請提供 ETF 代號"):
-        fn(" ")
+        fn("")
 
 
 def test_etf_holdings_column_guard():

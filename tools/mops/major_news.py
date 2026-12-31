@@ -13,17 +13,20 @@ from datetime import timedelta
 from typing import Literal, Optional
 from fastmcp import FastMCP
 from sources.mops.major_news import NewsLink, company_news, market_news, news_detail
-from utils import TWSEAPIClient, truncate, Page
-from toolkit import Limit, Offset, TradingDate, handle_api_errors
+from utils import TWSEAPIClient, format_titled_list, truncate
+from toolkit import Limit, Offset, StockCode, TradingDate, Year, handle_api_errors
+from utils.deadline import time_budget
 from utils.mops import to_roc_year
-from utils.date_helper import roc_date, roc_year_of, taipei_today
+from utils.date_helper import LATEST_LOOKBACK_DAYS, roc_date, roc_year_of, taipei_today
 
 Market = Literal["", "sii", "otc", "rotc", "pub"]  # "" (every market) or a key of MARKET_LABELS
 MARKET_LABELS = {"sii": "上市", "otc": "上櫃", "rotc": "興櫃", "pub": "公發"}
 # Each full text costs one MOPS request, so a company page shows at most this many.
 MAX_DETAILED = 10
-LATEST_LOOKBACK_DAYS = 10
 MAX_TEXT_CHARS = 1500
+# Time for one call's requests: a company's list and up to MAX_DETAILED full texts, or the walk back to the latest
+# day with announcements.
+NEWS_BUDGET = 60
 
 
 def _one_line(text) -> str:
@@ -31,81 +34,58 @@ def _one_line(text) -> str:
     return " ".join(str(text).split())
 
 
+def format_detail(client: TWSEAPIClient, link: Optional[NewsLink]) -> str:
+    """Full text of one announcement from its 詳細資料 link, "" when it has none."""
+    d = news_detail(client, link) if link else None
+    if d is None:
+        return ""
+    return (
+        f"\n  符合條款:{d.clause} | 事實發生日:{d.fact_date} | 發言人:{d.spokesperson}（{d.spokesperson_title}）\n"
+        f"  說明:{truncate(d.text, MAX_TEXT_CHARS)}"
+    )
+
+
+def company_reply(client: TWSEAPIClient, code: str, date: str, year: str, limit: int, offset: int) -> str:
+    """One company's announcements of a year (or of ``date`` alone), newest first, with their full text."""
+    roc_day = roc_date(date) if date else ""  # as MOPS prints 發言日期: 115/09/10
+    roc_year = to_roc_year(year) if year else (roc_year_of(date) if date else taipei_today().year - 1911)
+    news = company_news(client, code, roc_year)
+    rows = [a for a in (news.announcements if news else []) if not roc_day or a.date == roc_day]
+    if news is None or not rows:
+        return f"查無 {code} 在 {roc_day or f'民國{roc_year}年'} 的重大訊息"
+
+    rows.sort(key=lambda a: (a.date, a.time), reverse=True)
+    title = f"{news.name or rows[0].name}({code}) 重大訊息 民國{roc_year}年" + (f"（{roc_day}）" if roc_day else "")
+    return format_titled_list(
+        rows, title, lambda a: f"{a.date} {a.time} | {_one_line(a.subject)}{format_detail(client, a.link)}",
+        min(limit, MAX_DETAILED), offset,  # each full text costs a MOPS request
+        data_type=f"{code} 的重大訊息", note=f"由新到舊，每頁最多 {MAX_DETAILED} 則含全文", unit="則")
+
+
+def market_reply(client: TWSEAPIClient, date: str, market: str, limit: int, offset: int) -> str:
+    """Every company's announcements on ``date``, or on the latest day that has any."""
+    today = taipei_today()
+    days = [date] if date else [f"{today - timedelta(days=i):%Y%m%d}" for i in range(LATEST_LOOKBACK_DAYS)]
+    served, rows = next(((day, news) for day in days if (news := market_news(client, day))), ("", []))
+    if not rows:
+        return f"查無 {date or '最近'} 的重大訊息"
+    if market:
+        rows = [a for a in rows if a.market == market]
+        if not rows:
+            return f"查無 {served} {MARKET_LABELS[market]}公司的重大訊息"
+    return format_titled_list(
+        rows, f"查詢日 {served} 全市場重大訊息",
+        lambda a: f"{a.date} {a.time} | {MARKET_LABELS.get(a.market, a.market)} {a.code} {a.name} | {_one_line(a.subject)}",
+        limit, offset, data_type=f"{served} 的重大訊息", note="指定 code 可看各則全文", unit="則")
+
+
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
-    def _detail(link: Optional[NewsLink]) -> str:
-        """Full text of one announcement from its 詳細資料 link."""
-        d = news_detail(_client, link) if link else None
-        if d is None:
-            return ""
-        return (
-            f"  符合條款:{d.clause} | 事實發生日:{d.fact_date} | 發言人:{d.spokesperson}（{d.spokesperson_title}）\n"
-            f"  說明:{truncate(d.text, MAX_TEXT_CHARS)}"
-        )
-
-    def _company(code: str, date: str, year: str, limit: int, offset: int) -> str:
-        roc_day = roc_date(date) if date else None  # as MOPS prints 發言日期: 115/09/10
-        roc_year = to_roc_year(year) if year else (roc_year_of(date) if date else taipei_today().year - 1911)
-        news = company_news(_client, code, roc_year)
-        rows = news.announcements if news else []
-        if roc_day:
-            rows = [a for a in rows if a.date == roc_day]
-        if not rows:
-            scope = roc_day or f"民國{roc_year}年"
-            return f"查無 {code} 在 {scope} 的重大訊息"
-
-        rows = sorted(rows, key=lambda a: (a.date, a.time), reverse=True)
-        # Each full text costs a MOPS request, so a page holds at most MAX_DETAILED.
-        paged = Page(min(limit, MAX_DETAILED), offset).take(rows)
-        if paged.past_end:
-            return paged.out_of_range(f"{code} 的重大訊息")
-        name = (news.name if news else "") or rows[0].name
-        span = f"，{paged.span('則')}" if paged.span("則") else ""
-        lines = [f"【{name}({code}) 重大訊息 民國{roc_year}年{('（' + roc_day + '）') if roc_day else ''}】"
-                 f"（共 {paged.total} 則，由新到舊{span}，每頁最多 {MAX_DETAILED} 則含全文）\n"]
-        for a in paged.rows:
-            lines.append(f"{a.date} {a.time} | {_one_line(a.subject)}")
-            detail = _detail(a.link)
-            if detail:
-                lines.append(detail)
-        if paged.more("則"):
-            lines.append("\n" + paged.more("則"))
-        return "\n".join(lines)
-
-    def _market(date: str, market: str, limit: int, offset: int) -> str:
-        if date:
-            days = [date]
-        else:
-            today = taipei_today()
-            days = [f"{today - timedelta(days=i):%Y%m%d}" for i in range(LATEST_LOOKBACK_DAYS)]
-
-        rows, served = [], ""
-        for day in days:
-            rows = market_news(_client, day)
-            if rows:
-                served = day
-                break
-        if not rows:
-            return f"查無 {date or '最近'} 的重大訊息"
-
-        if market:
-            rows = [a for a in rows if a.market == market]
-        paged = Page(limit, offset).take(rows)
-        if paged.past_end:
-            return paged.out_of_range(f"{served} 的重大訊息")
-        span = f"，{paged.span('則')}" if paged.span("則") else ""
-        lines = [f"【查詢日 {served} 全市場重大訊息】（共 {paged.total} 則{span}；指定 code 可看各則全文）\n"]
-        for a in paged.rows:
-            lines.append(f"{a.date} {a.time} | {MARKET_LABELS.get(a.market, a.market)} {a.code} {a.name} | "
-                         f"{_one_line(a.subject)}")
-        if paged.more("則"):
-            lines.append("\n" + paged.more("則"))
-        return "\n".join(lines)
-
     @mcp.tool
     @handle_api_errors()
-    def get_company_major_news(code: str = "", date: TradingDate = "", year: str = "", market: Market = "",
+    @time_budget(NEWS_BUDGET, "請縮小 limit，或稍後再試")
+    def get_company_major_news(code: StockCode = "", date: TradingDate = "", year: Year = "", market: Market = "",
                                limit: Limit = 50, offset: Offset = 0) -> str:
         """查詢重大訊息（公開資訊觀測站），上市、上櫃、興櫃、公發公司皆可。
         指定 code：列出該公司某年度的重大訊息（由新到舊，每則附符合條款、事實發生日與說明全文）。
@@ -121,6 +101,6 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             limit: 回傳則數上限（預設 50；指定 code 時每頁最多 10 則，因每則全文需另外查詢）
             offset: 跳過前 N 則（預設 0，搭配 limit 分頁）
         """
-        if code.strip():
-            return _company(code.strip(), date.strip(), year.strip(), limit, offset)
-        return _market(date.strip(), market, limit, offset)
+        if code:
+            return company_reply(_client, code, date, year, limit, offset)
+        return market_reply(_client, date, market, limit, offset)

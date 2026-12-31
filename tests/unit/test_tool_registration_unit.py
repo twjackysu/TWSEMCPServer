@@ -126,7 +126,7 @@ def test_tags_follow_the_module_s_sources():
 _HOSTS = {"mops.twse.com.tw": "mops", "mopsov.twse.com.tw": "mops", "tpex.org.tw": "tpex",
           "taifex.com.tw": "taifex", "tdcc.com.tw": "tdcc", "sitca.org.tw": "sitca", "ndc.gov.tw": "ndc",
           "cbc.gov.tw": "cbc"}
-_HELPERS = {"utils.mops": "mops", "utils.sitca": "sitca", "utils.taifex": "taifex", "sources.tpex": "tpex",
+_HELPERS = {"utils.mops": "mops", "sources.sitca": "sitca", "sources.mops": "mops", "sources.taifex": "taifex", "utils.taifex": "taifex", "sources.tpex": "tpex",
             "sources.tdcc": "tdcc", "sources.ndc": "ndc", "sources.cbc": "cbc",
             "TPEX_WWW": "tpex", "services.price_series": "tpex", "services.market_snapshot": "tpex"}
 

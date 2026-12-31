@@ -88,7 +88,7 @@ def test_company_tool_newest_first_with_full_text_capped():
     client = OfflineClient({"/mops/api/t05st01": ok({"companyAbbreviation": "環球晶", "titles": COMPANY_TITLES, "data": rows}),
                             "/mops/api/t05st01_detail": detail_reply("說明\n內容")})
     text = register_module_tools(major_news, client)["get_company_major_news"]("6488", year="2026")
-    assert text.startswith("【環球晶(6488) 重大訊息 民國115年】（共 15 則，由新到舊，顯示第 1–10 則，每頁最多 10 則含全文）\n")
+    assert text.startswith("【環球晶(6488) 重大訊息 民國115年】（共 15 則，由新到舊，每頁最多 10 則含全文，顯示第 1–10 則）\n")
     assert ("115/09/15 10:00:00 | 主旨15\n"
             "  符合條款:第51款 | 事實發生日:115/10/15 | 發言人:黃仁昭（資深副總經理暨財務長）\n"
             "  說明:說明\n內容") in text

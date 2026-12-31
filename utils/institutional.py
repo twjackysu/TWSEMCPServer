@@ -14,7 +14,7 @@ Row = TypeVar("Row")
 SORT_LABELS = {"total": "三大法人合計", "foreign": "外資", "trust": "投信", "dealer": "自營商"}
 SIDES = {"abs": "買賣超絕對值", "buy": "買超", "sell": "賣超"}
 PERIODS = {"day": "日", "week": "週", "month": "月"}
-# The values tools accept (their schema enums); tests/unit/test_literal_params_unit.py keeps each
+# The values tools accept (their schema enums); tests/unit/test_argument_validation_unit.py keeps each
 # equal to the keys of the mapping above it.
 Investor = Literal["total", "foreign", "trust", "dealer"]  # SORT_LABELS
 Side = Literal["abs", "buy", "sell"]                        # SIDES

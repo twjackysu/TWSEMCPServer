@@ -14,11 +14,11 @@ The columns changed twice; every layout is read by name:
 from typing import Callable, List, Optional, Tuple
 
 from utils.api_client import TWSEAPIClient
-from utils.errors import UpstreamFormatError
 
 from ..caching import day_cache_ttl
-from ..columns import column_index
+from ..columns import column_index, field_names
 from ..institutional import FlowDay, InstitutionalFlow, Trades, shares
+from ..replies import json_object, same_width
 
 T86_URL = "https://www.twse.com.tw/rwd/zh/fund/T86"
 SOURCE = "T86"
@@ -44,22 +44,20 @@ def t86_flows(client: TWSEAPIClient, select_type: str = "ALLBUT0999", date: str 
     params = {"response": "json", "selectType": select_type}
     if date:
         params["date"] = date
-    resp = client.fetch_json(T86_URL, params=params, cache_ttl=day_cache_ttl(date))
-    if not isinstance(resp, dict):
-        raise UpstreamFormatError(f"T86 回應不是 JSON 物件：{str(resp)[:120]}")
+    resp = json_object(client.fetch_json(T86_URL, params=params, cache_ttl=day_cache_ttl(date)), SOURCE)
     if resp.get("stat") != "OK":
         return None
     rows = resp.get("data") or []
     flows = []
     if rows:
-        parse = _row_parser(resp.get("fields"))
-        flows = [parse(r) for r in rows]
+        fields = field_names(resp)
+        parse = _row_parser(fields)
+        flows = [parse(r) for r in same_width(rows, fields, SOURCE)]
     return FlowDay(date=str(resp.get("date") or ""), title=str(resp.get("title") or ""), flows=flows)
 
 
-def _row_parser(published_fields) -> Callable[[List[str]], InstitutionalFlow]:
-    """A reader for rows of whichever layout ``published_fields`` describes."""
-    fields = [str(f).strip() for f in published_fields or []]
+def _row_parser(fields: List[str]) -> Callable[[List[str]], InstitutionalFlow]:
+    """A reader for rows of whichever layout ``fields`` describes."""
     split_foreign = FOREIGN_EX_DEALER[0] in fields
     split_dealer = DEALER_SELF[0] in fields
     groups = [TRUST]
@@ -68,9 +66,6 @@ def _row_parser(published_fields) -> Callable[[List[str]], InstitutionalFlow]:
     col = column_index(fields, ["證券代號", "證券名稱", DEALER_NET, TOTAL_NET, *(n for g in groups for n in g)], SOURCE)
 
     def parse(r: List[str]) -> InstitutionalFlow:
-        if len(r) != len(fields):
-            raise UpstreamFormatError(f"T86 資料列有 {len(r)} 欄，欄位有 {len(fields)} 個：{r}")
-
         def counts(group) -> Tuple[int, int, int]:
             buy, sell, net = (shares(r[col[name]], SOURCE, name) for name in group)
             return buy, sell, net

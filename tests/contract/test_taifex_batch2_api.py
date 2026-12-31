@@ -1,119 +1,56 @@
-"""測試第二批新增 TAIFEX API 工具端點。只驗證 tool 寫死的欄位存在。"""
+"""測試 openapi.taifex.com.tw 仍在使用的端點：全部透過 sources/taifex/openapi.py 讀，欄位改名或消失時 gateway 丟
+UpstreamFormatError。"""
 
 import pytest
 
-from tests.helpers import fetch_or_skip, records_or_skip
-
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-    "Accept": "application/json",
-}
-
-
-def _fetch(endpoint: str) -> list:
-    return records_or_skip(
-        fetch_or_skip(f"https://openapi.taifex.com.tw/v1/{endpoint}", headers=HEADERS, timeout=15),
-        endpoint,
-    )
+from sources.taifex.openapi import (
+    annual_volumes,
+    index_margins,
+    index_options_oi_change,
+    monthly_statistics,
+    option_deltas,
+    stock_futures,
+    stock_futures_margins,
+)
+from tests.helpers import gateway_or_skip, records_or_skip
 
 
-class TestOptionsDeltaAPI:
-    """Tool get_options_delta 寫死的欄位：
-    Contract, CallPut, ContractMonth(Week), StrikePrice, Delta, ContractSettlementDay
-    """
-
-    def test_hardcoded_fields_exist(self):
-        data = _fetch("DailyOptionsDelta")
-        record = data[0]
-        for field in [
-            "Contract", "CallPut", "ContractMonth(Week)",
-            "StrikePrice", "Delta", "ContractSettlementDay",
-        ]:
-            assert field in record, f"缺少欄位: {field}"
-
-    def test_txo_contract_exists(self):
-        data = _fetch("DailyOptionsDelta")
-        assert any(x.get("Contract") == "TXO" for x in data)
+def test_option_deltas():
+    deltas = records_or_skip(gateway_or_skip(option_deltas), "DailyOptionsDelta")
+    txo = [d for d in deltas if d.contract == "TXO"]
+    assert txo, "DailyOptionsDelta 不再有 TXO"
+    assert {d.side for d in txo} == {"買權", "賣權"}, "CallPut 不再是 買權／賣權（工具依此篩選）"
+    assert any(d.delta is not None for d in txo), "Delta 讀不出數字"
 
 
-class TestOptionsOIChangeAPI:
-    """Tool get_options_oi_change 寫死的欄位：
-    Date, OpenInterest, PreviousDay, PreviousDayOpenInterest, Change
-    """
-
-    def test_hardcoded_fields_exist(self):
-        data = _fetch("va01")
-        record = data[0]
-        for field in ["Date", "OpenInterest", "PreviousDay", "PreviousDayOpenInterest", "Change"]:
-            assert field in record, f"缺少欄位: {field}"
+def test_index_options_oi_change():
+    oi = gateway_or_skip(index_options_oi_change)
+    if oi is None:
+        pytest.skip("va01 目前沒有資料（上游無資料，非 interface 變更）")
+    assert oi.open_interest is not None and oi.change is not None, f"va01 讀不出數字：{oi}"
 
 
-class TestIndexFuturesMarginAPI:
-    """Tool get_index_futures_margin 寫死的欄位：
-    Contract, ClearingMargin, MaintenanceMargin, InitialMargin, Date
-    """
-
-    def test_hardcoded_fields_exist(self):
-        data = _fetch("IndexFuturesAndOptionsMargining")
-        record = data[0]
-        for field in ["Contract", "ClearingMargin", "MaintenanceMargin", "InitialMargin", "Date"]:
-            assert field in record, f"缺少欄位: {field}"
+def test_index_margins():
+    margins = records_or_skip(gateway_or_skip(index_margins), "IndexFuturesAndOptionsMargining")
+    assert margins[0].initial is not None, f"保證金讀不出數字：{margins[0]}"
 
 
-class TestStockFuturesMarginAPI:
-    """Tool get_stock_futures_margin 寫死的欄位：
-    Contract, UnderlyingSecurityCode, ContractName, GroupLevel,
-    ClearingMarginRate, MaintenanceMarginRate, InitialMarginRate, Date
-    """
-
-    def test_hardcoded_fields_exist(self):
-        data = _fetch("SingleStockFuturesMargining")
-        record = data[0]
-        for field in [
-            "Contract", "UnderlyingSecurityCode", "ContractName",
-            "GroupLevel", "ClearingMarginRate", "MaintenanceMarginRate",
-            "InitialMarginRate", "Date",
-        ]:
-            assert field in record, f"缺少欄位: {field}"
+def test_stock_futures_margins():
+    margins = records_or_skip(gateway_or_skip(stock_futures_margins), "SingleStockFuturesMargining")
+    assert margins[0].initial_rate.endswith("%"), f"保證金率不再附 %：{margins[0]}"
 
 
-class TestAnnualTradingVolumeAPI:
-    """Tool get_annual_trading_volume 寫死的欄位：
-    YYYY, Contract, ContractName, Volume, NumberOfTradingDays, AvgDailyTradingVolume
-    """
-
-    def test_hardcoded_fields_exist(self):
-        data = _fetch("AnnualTradingVolume")
-        record = data[0]
-        for field in [
-            "YYYY", "Contract", "ContractName",
-            "Volume", "NumberOfTradingDays", "AvgDailyTradingVolume",
-        ]:
-            assert field in record, f"缺少欄位: {field}"
+def test_annual_volumes():
+    volumes = records_or_skip(gateway_or_skip(annual_volumes), "AnnualTradingVolume")
+    assert any(v.contract == "TX" and v.volume is not None for v in volumes), "AnnualTradingVolume 不再有 TX 的成交量"
 
 
-class TestMonthlyTradingStatisticsAPI:
-    """Tool get_monthly_trading_statistics 寫死的欄位：
-    YYYYMM, ContactName, TotalVolume, MonthEndOpenInterest,
-    Brokers-Individual(Buy/Sell), ProprietaryTraders(Buy/Sell),
-    Brokers-InstutionalInvestors-SecuritiesInvestmentTrust(Buy/Sell),
-    Brokers-InstutionalInvestors-Foreign&MainlandAreaInstitutionalInvestors(Buy/Sell),
-    Brokers-InstutionalInvestors-SecuritiesDealers(Buy/Sell)
-    """
+@pytest.mark.parametrize("market", ["futures", "options"])
+def test_monthly_statistics(market):
+    (first, *_rest) = records_or_skip(gateway_or_skip(monthly_statistics, market), f"MonthlyTradingStatistics {market}")
+    assert first.total is not None and all(i.buy is not None for i in first.investors), f"月統計讀不出數字：{first}"
 
-    @pytest.mark.parametrize("endpoint", ["MonthlyTradingStatisticsFutures", "MonthlyTradingStatisticsOptions"])
-    def test_hardcoded_fields_exist(self, endpoint):
-        data = _fetch(endpoint)
-        record = data[0]
-        for field in [
-            "YYYYMM", "ContactName", "TotalVolume", "MonthEndOpenInterest",
-            "Brokers-Individual(Buy)", "Brokers-Individual(Sell)",
-            "ProprietaryTraders(Buy)", "ProprietaryTraders(Sell)",
-            "Brokers-InstutionalInvestors-SecuritiesInvestmentTrust(Buy)",
-            "Brokers-InstutionalInvestors-SecuritiesInvestmentTrust(Sell)",
-            "Brokers-InstutionalInvestors-Foreign&MainlandAreaInstitutionalInvestors(Buy)",
-            "Brokers-InstutionalInvestors-Foreign&MainlandAreaInstitutionalInvestors(Sell)",
-            "Brokers-InstutionalInvestors-SecuritiesDealers(Buy)",
-            "Brokers-InstutionalInvestors-SecuritiesDealers(Sell)",
-        ]:
-            assert field in record, f"缺少欄位: {field}"
+
+def test_stock_futures_list():
+    """get_daily_futures_market_report／get_futures_intraday 用 SSFLists 把股票代號換成股票期貨契約."""
+    assert gateway_or_skip(stock_futures, "2330"), "SSFLists 找不到 2330 的股票期貨"

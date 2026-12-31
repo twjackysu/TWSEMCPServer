@@ -159,7 +159,7 @@ def test_adjusted_history_reply_carries_bars_and_adjustments(monkeypatch):
     monkeypatch.setattr(price_tools, "fetch_exright_events",
                         lambda *_a: [ExRightEvent(date(2026, 6, 15), 100, 90, "息")])
     fn = register_module_tools(price_tools, OfflineClient({}))["get_adjusted_price_history"]
-    result = fn(" 2330 ")
+    result = fn("2330")
     data = result.structured_content
     assert data["code"] == "2330" and data["adjustments"] == [
         {"day": "2026-06-15", "kind": "息", "close_before": 100.0, "reference": 90.0, "factor": 0.9}]

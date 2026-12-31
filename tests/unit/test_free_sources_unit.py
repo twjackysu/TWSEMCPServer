@@ -347,7 +347,16 @@ def test_exchange_rates_range_drops_placeholder_and_reports_unknown_currency():
     assert "2026-08-01 | 新台幣NTD/USD:31.001 | 日圓JPY/USD:159.5" in text
     assert "馬克" not in text  # "-" 代表停止報價的幣別
     assert "查無幣別「XYZ」" in fn(currency="XYZ")
-    assert "查無 20270101" in fn("20270101")
+    assert "查無 20270101" in fn("20270101") and "資料最新至 20260830" in fn("20270101")
+
+
+def test_exchange_rates_long_range_keeps_the_last_days_and_says_so(monkeypatch):
+    monkeypatch.setattr(exchange_rates, "MAX_DAYS", 5)
+    fn = register_module_tools(exchange_rates, OfflineClient({"/API/DataAPI/Get": CBC_PAYLOAD}))["get_exchange_rates"]
+    text = fn("20260801", "20260820")
+    assert "僅顯示最後 5 個交易日" in text.splitlines()[0]
+    assert [line[:10] for line in text.splitlines()[1:]] == [f"2026-08-{d}" for d in range(16, 21)]
+    assert "僅顯示" not in fn("20260801", "20260805")
 
 
 # ---------- TPEx quotes by date / valuation / foreign holdings ----------

@@ -2,7 +2,7 @@
 
 from typing import Optional
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, format_multiple_records
+from utils import TWSEAPIClient, format_records_or_no_data
 from toolkit import handle_api_errors
 
 
@@ -15,4 +15,4 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
     def get_etf_regular_investment_ranking() -> str:
         """查詢定期定額交易戶數統計排行月報表。"""
         data = _client.fetch_data("/ETFReport/ETFRank")
-        return format_multiple_records(data) if data else ""
+        return format_records_or_no_data(data, "定期定額交易戶數統計排行")

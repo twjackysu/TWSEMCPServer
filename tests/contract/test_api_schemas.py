@@ -16,7 +16,7 @@ from tests.contract.tool_field_dependencies import TOOL_REQUIRED_FIELDS
 @pytest.mark.parametrize("endpoint", sorted(TOOL_REQUIRED_FIELDS.keys()))
 def test_tool_required_fields_present(endpoint):
     """All fields our tools hardcode must still exist in the live API response."""
-    data = TWSEAPIClient.get_data(endpoint)
+    data = TWSEAPIClient.get_instance().fetch_data(endpoint)
 
     if not data:
         pytest.skip(f"API {endpoint} returned no data; cannot verify field presence")

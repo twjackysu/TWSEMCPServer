@@ -19,11 +19,11 @@ from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.constants import SUMMARY_ROW_LABELS
-from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
-from ..columns import column_index
+from ..columns import column_index, field_names
+from ..replies import json_object, same_width
 
 BFIAUU_URL = "https://www.twse.com.tw/rwd/zh/block/BFIAUU"
 SOURCE = "BFIAUU"
@@ -52,21 +52,17 @@ class BlockTradeDay:
 def block_trades(client: TWSEAPIClient, date: str) -> Optional[BlockTradeDay]:
     """Every listed block trade on ``date`` (YYYYMMDD), or None when TWSE has none (not a trading day,
     before 2005-04-04). Raises ``UpstreamFormatError`` if the reply's columns changed."""
-    resp = client.fetch_json(BFIAUU_URL, params={"response": "json", "date": date}, cache_ttl=day_cache_ttl(date))
-    if not isinstance(resp, dict):
-        raise UpstreamFormatError(f"{SOURCE} 回應不是 JSON 物件：{str(resp)[:120]}")
+    resp = json_object(client.fetch_json(BFIAUU_URL, params={"response": "json", "date": date}, cache_ttl=day_cache_ttl(date)), SOURCE)
     if resp.get("stat") != "OK":
         return None
     served, title = str(resp.get("date") or date), str(resp.get("title") or "")
     data = resp.get("data") or []
     if not data:
         return BlockTradeDay(date=served, title=title, trades=[])
-    fields = [str(f).strip() for f in resp.get("fields") or []]
+    fields = field_names(resp)
     col = column_index(fields, FIELDS + ((SETTLEMENT,) if SETTLEMENT in fields else ()), SOURCE)
     trades = []
-    for r in data:
-        if len(r) != len(fields):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，欄位有 {len(fields)} 個：{r}")
+    for r in same_width(data, fields, SOURCE):
         code = str(r[col["證券代號"]]).strip()
         if code in SUMMARY_ROW_LABELS:
             continue

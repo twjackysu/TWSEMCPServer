@@ -9,12 +9,37 @@ website endpoint also has 股利年度 and 財報年/季 and accepts past dates.
 openapi counterpart among our tools; it mirrors get_foreign_holdings for listed stocks.
 """
 
+from decimal import Decimal
 from typing import Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient, format_list_response, plain, printed, DEFAULT_DISPLAY_LIMIT
-from toolkit import Limit, Offset, TradingDate, handle_api_errors
-from sources.tpex.pe_qry_date import otc_valuation_ratios
-from sources.tpex.qfii import otc_foreign_holdings
+from toolkit import Limit, Offset, StockCode, TradingDate, handle_api_errors, select_stocks
+from sources.tpex.pe_qry_date import OtcValuation, otc_valuation_ratios
+from sources.tpex.qfii import OtcForeignHolding, otc_foreign_holdings
+
+
+def _number(value: Optional[Decimal]) -> str:
+    return "N/A" if value is None else f"{value:f}"  # as TPEx prints it: no separators, all its decimals
+
+
+def format_valuation(v: OtcValuation) -> str:
+    fiscal = f"（財報 {v.fiscal}）" if v.fiscal else ""  # 財報年/季 is published from 2025-01-02
+    return (
+        f"{v.code} {v.name} | 本益比: {_number(v.pe)} | 殖利率: {_number(v.dividend_yield)}%（每股股利 "
+        f"{_number(v.dividend_per_share)}，股利年度 {v.dividend_year}）| 股價淨值比: {_number(v.pb)}{fiscal}\n"
+    )
+
+
+def _percent(value: Optional[Decimal]) -> str:
+    return f"{plain(value, blank='N/A')}%"  # TPEx prints "87.86%", "100%"
+
+
+def format_holding(h: OtcForeignHolding) -> str:
+    note = f" | 備註:{h.note}" if h.note else ""
+    return (
+        f"#{plain(h.rank)} {h.code} {h.name} | 外資持股比率:{_percent(h.held_pct)} | 尚可投資比率:{_percent(h.available_pct)} | "
+        f"投資上限:{_percent(h.limit_pct)} | 持有股數:{printed(h.held_shares)} | 發行股數:{printed(h.issued_shares)}{note}\n"
+    )
 
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
@@ -23,7 +48,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
     @mcp.tool
     @handle_api_errors()
-    def get_otc_valuation(date: TradingDate = "", stock_no: str = "", name: str = "",
+    def get_otc_valuation(date: TradingDate = "", stock_no: StockCode = "", name: str = "",
                           limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢上櫃股票本益比、殖利率、股價淨值比：預設最新交易日，也可指定過去日期。
         與上市的 get_stock_valuation_ratios 對應。
@@ -40,25 +65,13 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         report = otc_valuation_ratios(_client, date)
         if not report.valuations:
             return f"查無 {date or '最新交易日'} 的上櫃估值資料，請確認該日期為交易日（非假日或週末）"
-        valuations = [v for v in report.valuations
-                      if (not stock_no or v.code == stock_no.strip()) and (not name or name in v.name)]
-
-        def text(value):
-            return "N/A" if value is None else f"{value:f}"  # as TPEx prints it: no separators, all its decimals
-
-        def fmt(v):
-            fiscal = f"（財報 {v.fiscal}）" if v.fiscal else ""  # 財報年/季 is published from 2025-01-02
-            return (
-                f"{v.code} {v.name} | 本益比: {text(v.pe)} | 殖利率: {text(v.dividend_yield)}%（每股股利 "
-                f"{text(v.dividend_per_share)}，股利年度 {v.dividend_year}）| 股價淨值比: {text(v.pb)}{fiscal}\n"
-            )
-
+        valuations = select_stocks(report.valuations, stock_no, name)
         day = report.date or date or "最新交易日"
-        return format_list_response(valuations, f" {day} 上櫃股票本益比、殖利率及股價淨值比", fmt, limit, offset)
+        return format_list_response(valuations, f" {day} 上櫃股票本益比、殖利率及股價淨值比", format_valuation, limit, offset)
 
     @mcp.tool
     @handle_api_errors()
-    def get_otc_foreign_holdings(date: TradingDate = "", stock_no: str = "", name: str = "",
+    def get_otc_foreign_holdings(date: TradingDate = "", stock_no: StockCode = "", name: str = "",
                                  limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢上櫃股票僑外資及陸資持股比例：預設最新交易日，也可指定過去日期，依持股比率由高到低排行。
         與上市的 get_foreign_holdings 對應，適合追蹤外資在上櫃股的持股變化。
@@ -75,18 +88,6 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         report = otc_foreign_holdings(_client, date)
         if not report.holdings:
             return f"查無 {date or '最新交易日'} 的上櫃外資持股資料，請確認該日期為交易日（非假日或週末）"
-        holdings = [h for h in report.holdings
-                    if (not stock_no or h.code == stock_no.strip()) and (not name or name in h.name)]
-
-        def pct(value):
-            return f"{plain(value, blank='N/A')}%"  # TPEx prints "87.86%", "100%"
-
-        def fmt(h):
-            note = f" | 備註:{h.note}" if h.note else ""
-            return (
-                f"#{plain(h.rank)} {h.code} {h.name} | 外資持股比率:{pct(h.held_pct)} | 尚可投資比率:{pct(h.available_pct)} | "
-                f"投資上限:{pct(h.limit_pct)} | 持有股數:{printed(h.held_shares)} | 發行股數:{printed(h.issued_shares)}{note}\n"
-            )
-
+        holdings = select_stocks(report.holdings, stock_no, name)
         day = report.date or date or "最新交易日"
-        return format_list_response(holdings, f" {day} 上櫃股票僑外資及陸資持股（依持股比率排行）", fmt, limit, offset)
+        return format_list_response(holdings, f" {day} 上櫃股票僑外資及陸資持股（依持股比率排行）", format_holding, limit, offset)

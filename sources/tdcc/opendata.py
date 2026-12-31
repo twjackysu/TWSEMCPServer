@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import List, Optional
 
-from utils.api_client import TWSEAPIClient
+from utils.api_client import TWSEAPIClient, is_not_html
 from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
@@ -40,20 +40,21 @@ class Distribution:
 def latest_distribution(client: TWSEAPIClient, code: str) -> Optional[Distribution]:
     """``code``'s distribution in the latest week's file, or None when the file has no rows for it. Raises
     ``UpstreamFormatError`` on a changed header or a row that does not read as numbers."""
-    body = client.fetch_bytes(URL, timeout=60, cache_ttl=CACHE_TTL)
-    rows = list(csv.reader(io.StringIO(body.decode("utf-8-sig"))))
-    if not rows:
+    body = client.fetch_bytes(URL, timeout=60, cache_ttl=CACHE_TTL, cache_if=is_not_html)
+    rows = csv.reader(io.TextIOWrapper(io.BytesIO(body), encoding="utf-8-sig", newline=""))  # read row by row: 70,000 for 17
+    header = next(rows, None)
+    if not header:
         raise UpstreamFormatError(f"{SOURCE} 是空檔案")
-    col = column_index(rows[0], FIELDS, SOURCE)
-    width = len(rows[0])
+    col = column_index(header, FIELDS, SOURCE)
+    width, security = len(header), col["證券代號"]
     day: Optional[date] = None
     levels: List[LevelHolding] = []
-    for r in rows[1:]:
+    for r in rows:
         if not r:
             continue
         if len(r) != width:
             raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，表頭有 {width} 欄：{r}")
-        if r[col["證券代號"]].strip() != code:
+        if r[security].strip() != code:
             continue
         level, people, shares = (int_or_none(r[col[f]]) for f in ("持股分級", "人數", "股數"))
         pct = decimal_or_none(r[col["占集保庫存數比例%"]])

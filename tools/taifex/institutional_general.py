@@ -8,7 +8,6 @@ endpoint (served as CSV that day) value for value.
 
 from typing import Optional
 from fastmcp import FastMCP
-from fastmcp.exceptions import ToolError
 from sources.taifex.institutional import institutional_totals
 from utils import TWSEAPIClient, cap_rows, plain
 from toolkit import TradingDate, handle_api_errors
@@ -35,10 +34,8 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             start_date: 起始日期 西元 YYYYMMDD（選填，留空＝最新交易日）
             end_date: 結束日期 西元 YYYYMMDD（選填，預設同 start_date）。區間不可超過 92 天
         """
-        rows, label, error = fetch_period(lambda s, e: institutional_totals(_client, s, e),
-                                          start_date, end_date, MAX_SPAN_DAYS)
-        if error:
-            raise ToolError(error)
+        rows, label = fetch_period(lambda s, e: institutional_totals(_client, s, e),
+                                   start_date, end_date, MAX_SPAN_DAYS)
         if rows is None:
             return f"查無 {label} 的三大法人期貨+選擇權總表資料，日期區間可能超出資料保存範圍（約近 3 年內）"
 

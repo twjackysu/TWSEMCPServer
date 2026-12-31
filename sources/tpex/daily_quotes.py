@@ -25,11 +25,11 @@ from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import slash_date
-from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index
+from ..replies import first_table, same_width
 
 DAILY_QUOTES_URL = "https://www.tpex.org.tw/www/zh-tw/afterTrading/otc"
 SOURCE = "afterTrading/otc"
@@ -69,19 +69,14 @@ def otc_daily_quotes(client: TWSEAPIClient, date: str = "", security_type: str =
     if date:
         params["date"] = slash_date(date)
     resp = client.fetch_json(DAILY_QUOTES_URL, params=params, cache_ttl=day_cache_ttl(date))
-    tables = resp.get("tables") if isinstance(resp, dict) else None
-    if not isinstance(resp, dict) or not isinstance(tables, list):
-        raise UpstreamFormatError(f"{SOURCE} 回應不再有 tables：{str(resp)[:120]}")
-    table = tables[0] if tables and isinstance(tables[0], dict) else {}
+    table = first_table(resp, SOURCE)
     data = table.get("data") or []
     if not data:
         return None
     fields = ["".join(str(f).replace("<br>", "").split()) for f in table.get("fields") or []]
     col = column_index(fields, FIELDS, SOURCE)
     quotes = []
-    for r in data:
-        if len(r) != len(fields):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，欄位有 {len(fields)} 個：{r}")
+    for r in same_width(data, fields, SOURCE):
         quotes.append(OtcQuote(
             code=str(r[col["代號"]]).strip(),
             name=str(r[col["名稱"]]).strip(),

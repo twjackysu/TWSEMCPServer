@@ -23,7 +23,8 @@ from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import year_cache_ttl
-from ..columns import column_index
+from ..columns import column_index, field_names
+from ..replies import json_object, same_width
 
 FMNPTK_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/FMNPTK"
 SOURCE = "FMNPTK"
@@ -51,10 +52,8 @@ def _names(fields: List[str]) -> List[str]:
 def yearly_trading(client: TWSEAPIClient, code: str, date: str) -> Optional[List[YearlyTrading]]:
     """``code``'s yearly trading up to the year of ``date`` (YYYYMMDD), oldest first, or None when TWSE has none
     (not a listed code). Raises ``UpstreamFormatError`` if the reply changed."""
-    resp = client.fetch_json(FMNPTK_URL, params={"response": "json", "date": date, "stockNo": code},
-                             cache_ttl=year_cache_ttl(int(date[:4])))
-    if not isinstance(resp, dict):
-        raise UpstreamFormatError(f"{SOURCE} 回應不是 JSON 物件：{str(resp)[:120]}")
+    resp = json_object(client.fetch_json(FMNPTK_URL, params={"response": "json", "date": date, "stockNo": code},
+                             cache_ttl=year_cache_ttl(int(date[:4]))), SOURCE)
     if resp.get("stat") != "OK":
         return None
     tables = [t for t in resp.get("tables") or [] if isinstance(t, dict)]
@@ -63,12 +62,10 @@ def yearly_trading(client: TWSEAPIClient, code: str, date: str) -> Optional[List
         if any(t.get("data") for t in tables):
             raise UpstreamFormatError(f"{SOURCE} 找不到年度成交表（有「年度」欄位的表）：{[t.get('fields') for t in tables]}")
         return []
-    fields = _names([str(f).strip() for f in table.get("fields") or []])
+    fields = _names(field_names(table))
     col = column_index(fields, FIELDS, SOURCE)
     years = []
-    for r in table.get("data") or []:
-        if len(r) != len(fields):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，欄位有 {len(fields)} 個：{r}")
+    for r in same_width(table.get("data") or [], fields, SOURCE):
         roc_year = int_or_none(r[col["年度"]])
         if roc_year is None:
             raise UpstreamFormatError(f"{SOURCE} 年度格式已變更：{r}")

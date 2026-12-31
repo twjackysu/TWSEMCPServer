@@ -24,7 +24,7 @@ import zipfile
 from dataclasses import dataclass
 from typing import List, Literal, Optional, Tuple
 
-from utils.api_client import TWSEAPIClient
+from utils.api_client import TWSEAPIClient, is_not_html, is_zip
 from utils.errors import UpstreamFormatError
 
 from ..columns import column_index
@@ -90,7 +90,7 @@ def _monthly_table(text: str, source: str) -> Optional[MonthlyTable]:
 def business_cycle(client: TWSEAPIClient, table: Table) -> Optional[MonthlyTable]:
     """One 6099 table (``CYCLE_TABLES``), or None when its CSV has no rows. Raises ``UpstreamFormatError`` when
     the download is not a zip, the CSV is not in it, or its layout changed."""
-    body = client.fetch_bytes(BUSINESS_CYCLE_ZIP_URL, timeout=60, cache_ttl=CACHE_TTL)
+    body = client.fetch_bytes(BUSINESS_CYCLE_ZIP_URL, timeout=60, cache_ttl=CACHE_TTL, cache_if=is_zip)
     filename = CYCLE_TABLES[table]
     try:
         with zipfile.ZipFile(io.BytesIO(body)) as zf:
@@ -106,5 +106,5 @@ def business_cycle(client: TWSEAPIClient, table: Table) -> Optional[MonthlyTable
 def pmi(client: TWSEAPIClient) -> Optional[MonthlyTable]:
     """The 6100 PMI / NMI table, or None when the CSV has no rows. Raises ``UpstreamFormatError`` if its layout
     changed."""
-    body = client.fetch_bytes(PMI_CSV_URL, timeout=60, cache_ttl=CACHE_TTL)
+    body = client.fetch_bytes(PMI_CSV_URL, timeout=60, cache_ttl=CACHE_TTL, cache_if=is_not_html)
     return _monthly_table(body.decode("utf-8-sig"), "PMI CSV")

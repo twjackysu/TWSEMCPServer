@@ -17,13 +17,12 @@ from typing import List, Optional, Tuple
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import taipei_today
+from utils.constants import LISTED, OTC
 from utils.parse import float_or_none
 from sources.tpex.ex_daily_q import otc_exright_results
 from sources.tpex.trading_stock import trading_stock_month
 from sources.twse.stock_day import stock_day_month
 from sources.twse.twt49u import exright_results
-
-LISTED, OTC = "上市", "上櫃"
 
 
 @dataclass(frozen=True)

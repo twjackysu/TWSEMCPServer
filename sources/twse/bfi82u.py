@@ -21,12 +21,12 @@ from datetime import datetime, timedelta
 from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
-from utils.errors import UpstreamFormatError
 from utils.parse import int_or_none
 
 from ..caching import day_cache_ttl, month_cache_ttl
-from ..columns import column_index
+from ..columns import column_index, field_names
 from ..institutional import InstitutionalAmount
+from ..replies import json_object, same_width
 
 BFI82U_URL = "https://www.twse.com.tw/rwd/zh/fund/BFI82U"
 SOURCE = "BFI82U"
@@ -58,18 +58,14 @@ def institutional_amounts(client: TWSEAPIClient, period: str = "day", date: str 
     params = {"response": "json", "type": period}
     if date:
         params[DATE_PARAMS[period]] = date
-    resp = client.fetch_json(BFI82U_URL, params=params, cache_ttl=_cache_ttl(period, date))
-    if not isinstance(resp, dict):
-        raise UpstreamFormatError(f"{SOURCE} 回應不是 JSON 物件：{str(resp)[:120]}")
+    resp = json_object(client.fetch_json(BFI82U_URL, params=params, cache_ttl=_cache_ttl(period, date)), SOURCE)
     data = resp.get("data") or []
     if resp.get("stat") != "OK" or not data:
         return None
-    fields = [str(f).strip() for f in resp.get("fields") or []]
+    fields = field_names(resp)
     col = column_index(fields, FIELDS, SOURCE)
     amounts = []
-    for r in data:
-        if len(r) != len(fields):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，欄位有 {len(fields)} 個：{r}")
+    for r in same_width(data, fields, SOURCE):
         amounts.append(InstitutionalAmount(
             name=str(r[col["單位名稱"]]).strip(),
             buy=int_or_none(r[col["買進金額"]]),

@@ -21,6 +21,7 @@ from utils.errors import UpstreamFormatError
 from utils.mops import mops_legacy_post, parse_html_table
 
 from ..columns import column_index
+from ..replies import same_width
 from .legacy import UNEXPECTED_PAGE, two_row_header
 
 SOURCE = "t100sb02_1"
@@ -65,9 +66,7 @@ def investor_conferences(client: TWSEAPIClient, market: str, roc_year: int, mont
     col = column_index(names, FIELDS + (website,), SOURCE)
     video = names.index(VIDEO) if VIDEO in names else None
     conferences = []
-    for r in rows[2:]:
-        if len(r) != len(names):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 格，表頭有 {len(names)} 欄：{r}")
+    for r in same_width(rows[2:], names, SOURCE):
         conferences.append(Conference(
             code=r[col["公司代號"]], name=r[col["公司名稱"]], date=r[col["召開法人說明會日期"]],
             time=r[col["召開法人說明會時間"]], place=r[col["召開法人說明會地點"]], summary=r[col["法人說明會擇要訊息"]],

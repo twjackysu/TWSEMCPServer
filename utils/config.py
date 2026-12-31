@@ -58,6 +58,12 @@ class APIConfig:
         'TWSE_RESPONSE_CACHE_MAX_ENTRIES',
         '256'
     ))
+    # Bodies run from 1 KB to 5 MB, so the entry count alone does not bound memory. When a new
+    # reply would exceed this many bytes, the oldest ones are dropped first.
+    RESPONSE_CACHE_MAX_BYTES: Final[int] = int(os.getenv(
+        'TWSE_RESPONSE_CACHE_MAX_BYTES',
+        '67108864'
+    ))
 
     # Per-site circuit breaker (utils/circuit_breaker.py): this many failed requests in a row to
     # one site (or one refusal: HTTP 403/429, a block page) stop requests to it for the cooldown,
@@ -108,12 +114,6 @@ class DisplayConfig:
     # Default number of records to display in list responses
     DEFAULT_DISPLAY_LIMIT: Final[int] = int(os.getenv(
         'DISPLAY_LIMIT',
-        '50'
-    ))
-    
-    # Maximum number of records for holiday schedule
-    HOLIDAY_DISPLAY_LIMIT: Final[int] = int(os.getenv(
-        'HOLIDAY_DISPLAY_LIMIT',
         '50'
     ))
 

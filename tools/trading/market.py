@@ -4,13 +4,25 @@ from typing import List, Optional
 from fastmcp import FastMCP
 from utils import (
     TWSEAPIClient,
+    TWSEDataItem,
     MSG_NO_DATA,
     MSG_NO_MATCHING_DATA,
     Page,
+    Paged,
     format_list_response,
+    format_titled_list,
     DEFAULT_DISPLAY_LIMIT,
 )
-from toolkit import Limit, ListToolSpec, Offset, create_list_tool, handle_api_errors
+from toolkit import Limit, ListToolSpec, Offset, StockCode, create_list_tool, handle_api_errors, with_values
+
+
+def _fmt_notice(i):
+    return (
+        f"{i.get('Number', 'N/A')}. {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')})\n"
+        f"   公布次數: {i.get('NumberOfAnnouncement', 'N/A')} | 日期: {i.get('Date', 'N/A')}\n"
+        f"   收盤價: {i.get('ClosingPrice', 'N/A')} | 本益比: {i.get('PE', 'N/A')}\n"
+        f"   注意事項: {i.get('TradingInfoForAttention', 'N/A')}\n\n"
+    )
 
 
 # Simple list tools that follow: fetch → optional name filter → paginate.
@@ -109,7 +121,67 @@ SIMPLE_LIST_TOOLS: List[ListToolSpec] = [
         filter_field="Name", name_hint="股票名稱關鍵字（選填）",
         formatter=lambda i: f"- {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')}): 漲停 {i.get('TodayLimitUp', 'N/A')}, 跌停 {i.get('TodayLimitDown', 'N/A')}\n",
     ),
+    ListToolSpec(
+        endpoint="/announcement/notetrans", name="get_abnormal_accumulated_notice_stocks",
+        summary="查詢集中市場公布注意累計次數異常資訊。",
+        label="集中市場公布注意累計次數異常資訊", empty_data_type="集中市場公布注意累計次數異常資訊",
+        filter_field="Name", name_hint="股票名稱關鍵字（選填）",
+        prepare=with_values("Code"),  # with nothing to announce the feed holds one blank row
+        formatter=lambda i: f"- {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')})\n  符合注意標準: {i.get('RecentlyMetAttentionSecuritiesCriteria', 'N/A')}\n\n",
+    ),
+    ListToolSpec(
+        endpoint="/announcement/notice", name="get_today_notice_stocks",
+        summary="查詢集中市場當日公布注意股票。",
+        label="集中市場當日公布注意股票資料", empty_data_type="集中市場當日公布注意股票",
+        filter_field="Name", name_hint="股票名稱關鍵字（選填）",
+        prepare=with_values("Code"),
+        formatter=_fmt_notice,
+    ),
 ]
+
+
+def format_top_volume(i: TWSEDataItem) -> str:
+    direction, change = i.get("Dir", ""), i.get("Change", "N/A")
+    return (
+        f"{i.get('Rank', 'N/A')}. {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')})\n"
+        f"   成交量: {i.get('TradeVolume', 'N/A')} | 成交筆數: {i.get('Transaction', 'N/A')}\n"
+        f"   收盤價: {i.get('ClosingPrice', 'N/A')} | 漲跌: {direction if change != 'N/A' else ''}{change}\n"
+    )
+
+
+def format_after_hours_stock(i: TWSEDataItem) -> str:
+    """One stock's fixed-price session; a stock without trades has blank figures."""
+    lines = [f"{i.get('Name', 'N/A')} ({i.get('Code', 'N/A')}) 盤後定價交易資訊：\n", f"成交價: {i.get('TradePrice', 'N/A')}"]
+    if i.get("TradeVolume"):
+        lines += [f"成交量: {i['TradeVolume']}", f"成交金額: {i.get('TradeValue', 'N/A')}", f"成交筆數: {i.get('Transaction', 'N/A')}"]
+    else:
+        lines.append("狀態: 無成交")
+    lines += [f"{label}: {i[field]}" for label, field in (("委買量", "BidVolume"), ("委賣量", "AskVolume")) if i.get(field)]
+    return "\n".join(lines)
+
+
+def format_after_hours_row(i: TWSEDataItem) -> str:
+    return (f"- {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')})\n"
+            f"  成交價: {i.get('TradePrice', 'N/A')} | 成交量: {i.get('TradeVolume', 'N/A')} | 成交金額: {i.get('TradeValue', 'N/A')}\n")
+
+
+def format_gain_loss(i: TWSEDataItem) -> str:
+    return (
+        f"【{i.get('類型', 'N/A')}】 日期: {i.get('出表日期', 'N/A')}\n"
+        f"  上漲: {i.get('上漲', 'N/A')} 家 (漲停: {i.get('漲停', 'N/A')})\n"
+        f"  下跌: {i.get('下跌', 'N/A')} 家 (跌停: {i.get('跌停', 'N/A')})\n"
+        f"  持平: {i.get('持平', 'N/A')} 家\n"
+        f"  未成交: {i.get('未成交', 'N/A')} 家\n"
+        f"  無比價: {i.get('無比價', 'N/A')} 家"
+    )
+
+
+def format_lending_market(title: str, paged: Paged[TWSEDataItem], prefix: str) -> str:
+    """One market's columns (``prefix`` TWSE / GRETAI) of the two-market lending table."""
+    span = f"，{paged.span()}" if paged.span() else ""
+    lines = [f"【{title}】（共 {paged.total} 筆{span}）"]
+    lines += [f"- 股票代號 {i.get(prefix + 'Code', 'N/A')}: 可借券賣出股數 {i.get(prefix + 'AvailableVolume', 'N/A')}" for i in paged.rows]
+    return "\n".join(lines + ([paged.more()] if paged.more() else [])) + "\n"
 
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
@@ -136,44 +208,16 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         if not data:
             return MSG_NO_DATA.format(data_type="集中市場每日成交量前二十名證券")
 
-        if name:
-            data = [d for d in data if name in d.get("Name", "")]
-            if not data:
-                return MSG_NO_MATCHING_DATA.format(data_type="集中市場每日成交量前二十名證券")
-
-        date = data[0].get("Date", "N/A") if data else "N/A"
-
-        def formatter(item):
-            rank = item.get("Rank", "N/A")
-            code = item.get("Code", "N/A")
-            stock_name = item.get("Name", "N/A")
-            volume = item.get("TradeVolume", "N/A")
-            transaction = item.get("Transaction", "N/A")
-            closing_price = item.get("ClosingPrice", "N/A")
-            direction = item.get("Dir", "")
-            change = item.get("Change", "N/A")
-            change_str = f"{direction}{change}" if direction and change != "N/A" else change
-            return (
-                f"{rank}. {stock_name} ({code})\n"
-                f"   成交量: {volume} | 成交筆數: {transaction}\n"
-                f"   收盤價: {closing_price} | 漲跌: {change_str}\n\n"
-            )
-
-        paged = Page(limit, offset).take(data)
-        if paged.past_end:
-            return paged.out_of_range("集中市場每日成交量前二十名證券資料")
-
-        header = f"集中市場每日成交量前二十名證券 (日期: {date})（共 {paged.total} 筆"
-        if paged.span():
-            header += f"，{paged.span()}"
-        header += "）:\n\n"
-
-        result = header + "".join(formatter(item) for item in paged.rows) + paged.more()
-        return result.strip()
+        day = data[0].get("Date", "N/A")
+        rows = [d for d in data if name in (d.get("Name") or "")]
+        if not rows:
+            return MSG_NO_MATCHING_DATA.format(data_type="集中市場每日成交量前二十名證券")
+        return format_titled_list(rows, f"集中市場每日成交量前二十名證券 {day}", format_top_volume, limit, offset,
+                                  data_type="集中市場每日成交量前二十名證券資料")
 
     @mcp.tool
     @handle_api_errors()
-    def get_after_hours_trading(code: str = "", limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
+    def get_after_hours_trading(code: StockCode = "", limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢集中市場盤後定價交易。
 
         Args:
@@ -186,41 +230,13 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             return MSG_NO_DATA.format(data_type="集中市場盤後定價交易")
 
         if code:
-            filtered = [item for item in data if item.get("Code") == code]
-            if not filtered:
-                return f"查無股票代碼 {code} 的盤後定價交易資料。"
-            item = filtered[0]
-            stock_name = item.get("Name", "N/A")
-            trade_price = item.get("TradePrice", "N/A")
-            trade_volume = item.get("TradeVolume", "N/A")
-            trade_value = item.get("TradeValue", "N/A")
-            transaction = item.get("Transaction", "N/A")
-            bid_volume = item.get("BidVolume", "N/A")
-            ask_volume = item.get("AskVolume", "N/A")
-            result = f"{stock_name} ({code}) 盤後定價交易資訊：\n\n成交價: {trade_price}\n"
-            if trade_volume and trade_volume != "":
-                result += f"成交量: {trade_volume}\n成交金額: {trade_value}\n成交筆數: {transaction}\n"
-            else:
-                result += "狀態: 無成交\n"
-            if bid_volume and bid_volume != "":
-                result += f"委買量: {bid_volume}\n"
-            if ask_volume and ask_volume != "":
-                result += f"委賣量: {ask_volume}\n"
-            return result
+            stock = next((item for item in data if item.get("Code") == code), None)
+            return format_after_hours_stock(stock) if stock else f"查無股票代碼 {code} 的盤後定價交易資料。"
 
-        traded_data = [item for item in data if item.get("TradeVolume") and item.get("TradeVolume") != ""]
-        if not traded_data:
+        traded = [item for item in data if item.get("TradeVolume")]
+        if not traded:
             return "目前沒有盤後定價交易成交資料。"
-
-        def formatter(item):
-            stock_code = item.get("Code", "N/A")
-            stock_name = item.get("Name", "N/A")
-            trade_price = item.get("TradePrice", "N/A")
-            trade_volume = item.get("TradeVolume", "N/A")
-            trade_value = item.get("TradeValue", "N/A")
-            return f"- {stock_name} ({stock_code})\n  成交價: {trade_price} | 成交量: {trade_volume} | 成交金額: {trade_value}\n"
-
-        return format_list_response(traded_data, "集中市場盤後定價交易資料", formatter, limit=limit, offset=offset)
+        return format_list_response(traded, "集中市場盤後定價交易資料", format_after_hours_row, limit=limit, offset=offset)
 
     @mcp.tool
     @handle_api_errors()
@@ -233,92 +249,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         if not data:
             return MSG_NO_DATA.format(data_type="集中市場漲跌證券數統計表")
 
-        result = f"集中市場漲跌證券數統計表 (共 {len(data)} 筆):\n\n"
-        for item in data:
-            date = item.get("出表日期", "N/A")
-            category = item.get("類型", "N/A")
-            rising = item.get("上漲", "N/A")
-            limit_up = item.get("漲停", "N/A")
-            falling = item.get("下跌", "N/A")
-            limit_down = item.get("跌停", "N/A")
-            unchanged = item.get("持平", "N/A")
-            no_trade = item.get("未成交", "N/A")
-            no_comparison = item.get("無比價", "N/A")
-            result += f"【{category}】 日期: {date}\n"
-            result += f"  上漲: {rising} 家 (漲停: {limit_up})\n"
-            result += f"  下跌: {falling} 家 (跌停: {limit_down})\n"
-            result += f"  持平: {unchanged} 家\n"
-            result += f"  未成交: {no_trade} 家\n"
-            result += f"  無比價: {no_comparison} 家\n\n"
-        return result.strip()
-
-    @mcp.tool
-    @handle_api_errors()
-    def get_abnormal_accumulated_notice_stocks(name: str = "", limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
-        """查詢集中市場公布注意累計次數異常資訊。
-
-        Args:
-            name: 股票名稱關鍵字（選填）
-            limit: 回傳筆數上限（預設 50）
-            offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
-        """
-        data = _client.fetch_data("/announcement/notetrans")
-        if not data:
-            return MSG_NO_DATA.format(data_type="集中市場公布注意累計次數異常資訊")
-
-        valid_data = [item for item in data if item.get("Code", "") != ""]
-        if not valid_data:
-            return MSG_NO_DATA.format(data_type="集中市場公布注意累計次數異常資訊")
-
-        if name:
-            valid_data = [d for d in valid_data if name in d.get("Name", "")]
-
-        def formatter(item):
-            code = item.get("Code", "N/A")
-            stock_name = item.get("Name", "N/A")
-            criteria = item.get("RecentlyMetAttentionSecuritiesCriteria", "N/A")
-            return f"- {stock_name} ({code})\n  符合注意標準: {criteria}\n\n"
-
-        return format_list_response(valid_data, "集中市場公布注意累計次數異常資訊", formatter, limit=limit, offset=offset)
-
-    @mcp.tool
-    @handle_api_errors()
-    def get_today_notice_stocks(name: str = "", limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
-        """查詢集中市場當日公布注意股票。
-
-        Args:
-            name: 股票名稱關鍵字（選填）
-            limit: 回傳筆數上限（預設 50）
-            offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
-        """
-        data = _client.fetch_data("/announcement/notice")
-        if not data:
-            return MSG_NO_DATA.format(data_type="集中市場當日公布注意股票")
-
-        valid_data = [item for item in data if item.get("Code", "") != ""]
-        if not valid_data:
-            return MSG_NO_DATA.format(data_type="集中市場當日公布注意股票")
-
-        if name:
-            valid_data = [d for d in valid_data if name in d.get("Name", "")]
-
-        def formatter(item):
-            number = item.get("Number", "N/A")
-            code = item.get("Code", "N/A")
-            stock_name = item.get("Name", "N/A")
-            announcement_count = item.get("NumberOfAnnouncement", "N/A")
-            trading_info = item.get("TradingInfoForAttention", "N/A")
-            date = item.get("Date", "N/A")
-            closing_price = item.get("ClosingPrice", "N/A")
-            pe_ratio = item.get("PE", "N/A")
-            return (
-                f"{number}. {stock_name} ({code})\n"
-                f"   公布次數: {announcement_count} | 日期: {date}\n"
-                f"   收盤價: {closing_price} | 本益比: {pe_ratio}\n"
-                f"   注意事項: {trading_info}\n\n"
-            )
-
-        return format_list_response(valid_data, "集中市場當日公布注意股票資料", formatter, limit=limit, offset=offset)
+        return f"集中市場漲跌證券數統計表 (共 {len(data)} 筆):\n\n" + "\n\n".join(format_gain_loss(item) for item in data)
 
     @mcp.tool
     @handle_api_errors()
@@ -336,23 +267,9 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         # 兩個市場共用同一個 offset：只有「兩邊都翻過尾端」才是真的越界；只有一邊沒資料時，
         # 該區塊整段不印即可。
         page = Page(limit, offset)
-        markets = [
-            ("上市股票", page.take([item for item in data if item.get("TWSECode")]), "TWSECode", "TWSEAvailableVolume"),
-            ("上櫃股票", page.take([item for item in data if item.get("GRETAICode")]), "GRETAICode", "GRETAIAvailableVolume"),
-        ]
-        if not any(paged.rows for _, paged, _, _ in markets):
-            return Page(limit, offset).take(data).out_of_range("上市上櫃股票當日可借券賣出股數資料")
-
-        sections = []
-        for title, paged, code_field, volume_field in markets:
-            if not paged.rows:
-                continue
-            span = f"，{paged.span()}" if paged.span() else ""
-            section = f"【{title}】（共 {paged.total} 筆{span}）\n"
-            for item in paged.rows:
-                section += f"- 股票代號 {item.get(code_field, 'N/A')}: 可借券賣出股數 {item.get(volume_field, 'N/A')}\n"
-            if paged.more():
-                section += paged.more() + "\n"
-            sections.append(section)
-
+        markets = [(title, page.take([item for item in data if item.get(prefix + "Code")]), prefix)
+                   for title, prefix in (("上市股票", "TWSE"), ("上櫃股票", "GRETAI"))]
+        sections = [format_lending_market(title, paged, prefix) for title, paged, prefix in markets if paged.rows]
+        if not sections:
+            return page.take(data).out_of_range("上市上櫃股票當日可借券賣出股數資料")
         return f"共有 {len(data)} 筆上市上櫃股票當日可借券賣出股數資料：\n\n" + "\n".join(sections)

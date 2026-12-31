@@ -5,6 +5,8 @@ start_date 換成民國年字串，再從換好的字串反推西元年份（"11
 閏年判斷因此落在錯誤的年份上：查 2024-02 會以 28 日作結，2 月 29 日的新聞被靜默濾掉。
 """
 
+from datetime import datetime
+
 import pytest
 
 from tests.helpers import register_module_tools
@@ -47,4 +49,16 @@ def test_next_month_is_still_excluded(get_twse_news):
 def test_non_leap_february_ends_on_the_28th(get_twse_news):
     """對照組：2025-02 不是閏月，1130229 這種日期不該出現在結果中."""
     result = get_twse_news(start_date="20250201")
-    assert result == "", f"預期查無 2025-02 的新聞，實際: {result!r}"
+    assert result == "查無 20250201～20250228 的證交所新聞"
+
+
+def test_default_period_is_the_current_month_in_taiwan(get_twse_news, monkeypatch):
+    """server 跑在 UTC（Docker 沒設時區）時，台灣每月 1 日的 00:00–08:00 仍要查新的月份."""
+    monkeypatch.setattr(news, "taipei_today", lambda: datetime(2024, 3, 1))
+    result = get_twse_news()
+    assert "三月第一天" in result and "1130229" not in result
+
+
+def test_only_end_date_starts_at_the_first_of_its_month(get_twse_news):
+    result = get_twse_news(end_date="20240228")
+    assert "二月第一天" in result and "閏日" not in result and "三月第一天" not in result

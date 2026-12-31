@@ -1,7 +1,7 @@
 """ETF basic information, for every issuer and both markets.
 
 Three sources, each covering a different part:
-- SITCA ETF zone etf_info2 (utils/sitca.py): 經理公司, 成立日, 分類, 追蹤指數, 配息 for ~340
+- SITCA ETF zone (``sources.sitca.etf_zone``): 經理公司, 成立日, 分類, 追蹤指數, 配息 for ~340
   domestic ETFs of every issuer, TWSE- and TPEx-listed alike.
 - TWSE openapi t187ap47_L 基金基本資料彙總表: TWSE-listed funds only, but with 經理人, 保管機構,
   上市日期, 發行單位數 and also the futures-trust / foreign-currency codes SITCA lacks.
@@ -13,22 +13,38 @@ listed here and a single-code lookup shows all of its fields.
 
 import html
 import re
-from typing import Dict, List, Optional
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional
 
 from fastmcp import FastMCP
+from sources.sitca.etf_zone import EtfInfo, etf_infos
 from sources.tpex.etf import ETF_TYPES, EtfType, tpex_etf_detail, tpex_etfs
 from utils import TWSEAPIClient, format_list_response, DEFAULT_DISPLAY_LIMIT
-from toolkit import Limit, Offset, handle_api_errors
-from utils.sitca import available_months, query_rows
+from toolkit import Limit, Offset, StockCode, handle_api_errors
 
 FUND_BASIC_ENDPOINT = "/opendata/t187ap47_L"
-# t187ap47_L metadata fields not worth echoing.
-_SKIP_TWSE_FIELDS = {"出表日期"}
+
+
+@dataclass(frozen=True)
+class ListedEtf:
+    """One line of the ETF list, from either SITCA or t187ap47_L."""
+    code: str
+    short_name: str
+    issuer: str       # "" for the funds only t187ap47_L has
+    category: str
+    index: str
+    inception: str
+    fund_name: str
+
+    def matches(self, issuer: str, category: str, keyword: str) -> bool:
+        text = " ".join((self.code, self.short_name, self.fund_name, self.index))
+        return ((not issuer or issuer in self.issuer or issuer in self.fund_name)
+                and category in self.category
+                and keyword.lower() in text.lower())
 
 
 def _fmt_ymd(text: str) -> str:
     """20030625 (SITCA) or 0920630 (ROC, t187ap47_L) → 2003-06-25; anything else unchanged."""
-    text = html.unescape(str(text)).strip()
     if re.fullmatch(r"\d{8}", text):
         return f"{text[:4]}-{text[4:6]}-{text[6:]}"
     if re.fullmatch(r"\d{7}", text):
@@ -36,62 +52,82 @@ def _fmt_ymd(text: str) -> str:
     return text
 
 
-def sitca_info_records(rows: List[List[str]]) -> List[Dict[str, str]]:
-    """SITCA etf_info2 rows → dicts keyed by its header, funds without a 證券代號 dropped."""
-    if not rows:
+def from_sitca(etf: EtfInfo) -> ListedEtf:
+    return ListedEtf(code=etf.code, short_name=etf.short_name, issuer=etf.issuer, category=etf.category,
+                     index=etf.index, inception=_fmt_ymd(etf.inception), fund_name=etf.fund_name)
+
+
+def from_twse(fund: Dict[str, Any]) -> ListedEtf:
+    """A row of t187ap47_L, whose names carry HTML entities ("S&amp;P")."""
+    def text(field: str) -> str:
+        return html.unescape(str(fund.get(field, ""))).strip()
+
+    return ListedEtf(code=text("基金代號"), short_name=text("基金簡稱"), issuer="", category=text("基金類型"),
+                     index=text("標的指數/追蹤指數名稱"), inception=_fmt_ymd(text("成立日期")), fund_name=text("基金中文名稱"))
+
+
+def format_listed(etf: ListedEtf) -> str:
+    details = [d for d in (etf.issuer, etf.category, etf.index, etf.inception) if d]
+    return " | ".join([f"- {etf.code} {etf.short_name}", *details]) + "\n"
+
+
+def sitca_section(etf: Optional[EtfInfo]) -> List[str]:
+    if etf is None:
         return []
-    header = rows[0]
-    records = [dict(zip(header, r, strict=False)) for r in rows[1:]]
-    return [r for r in records if r.get("證券代號", "-") not in ("", "-")]
+    items = (("經理公司", etf.issuer), ("基金名稱", etf.fund_name), ("基金成立日期", _fmt_ymd(etf.inception)),
+             ("分類", etf.category), ("追蹤指數", etf.index), ("配息", etf.distribution))
+    return ["\n▍投信投顧公會"] + [f"{label}: {value}" for label, value in items if value and value != "-"]
+
+
+def twse_section(fund: Optional[Dict[str, Any]]) -> List[str]:
+    if fund is None:
+        return []
+    lines = ["\n▍證交所基金基本資料"]
+    for field, cell in fund.items():
+        value = html.unescape(str(cell)).strip()
+        if value and field not in ("出表日期", "基金代號"):
+            # Only the date fields: 發行單位數 and 基金統一編號 can be eight digits long too.
+            lines.append(f"{field}: {_fmt_ymd(value) if field.endswith('日期') else value}")
+    return lines
+
+
+def tpex_section(client: TWSEAPIClient, code: str) -> List[str]:
+    etf_type: Optional[EtfType] = next(
+        (t for t in ETF_TYPES if any(e.code == code for e in tpex_etfs(client, t))), None)
+    if etf_type is None:
+        return []
+    items = [f"{name}: {value}" for section in tpex_etf_detail(client, etf_type, code)
+             for name, value in section.items if value and name != "證券代號"]
+    return ["\n▍櫃買中心商品規格", *items] if items else []
+
+
+def describe_etf(client: TWSEAPIClient, code: str) -> str:
+    """Everything the three sources have on one ETF, a section each."""
+    sitca = next((etf for etf in etf_infos(client) if etf.code == code), None)
+    twse = next((f for f in client.fetch_data(FUND_BASIC_ENDPOINT) if str(f.get("基金代號", "")).strip() == code), None)
+    sections = sitca_section(sitca) + twse_section(twse) + tpex_section(client, code)
+    if not sections:
+        return f"查無 ETF 代號 {code} 的基本資料（請確認代號，例如 0050、00679B）"
+    name = (sitca.short_name if sitca else "") or (from_twse(twse).short_name if twse else "") or code
+    return "\n".join([f"【{code} {name} ETF 基本資料】", *sections])
+
+
+def listed_etfs(client: TWSEAPIClient) -> List[ListedEtf]:
+    """Every ETF by code. Futures-trust and foreign-currency codes are not SITCA funds; t187ap47_L still has them."""
+    etfs = {etf.code: from_sitca(etf) for etf in etf_infos(client)}
+    for fund in map(from_twse, client.fetch_data(FUND_BASIC_ENDPOINT)):
+        if fund.code:
+            etfs.setdefault(fund.code, fund)
+    return [etfs[code] for code in sorted(etfs)]
 
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
     """Register ETF basic-info tools."""
     _client = client or TWSEAPIClient.get_instance()
 
-    def _sitca_info() -> List[Dict[str, str]]:
-        ym = available_months(_client, "etf_info.aspx")[0]
-        return sitca_info_records(query_rows(_client, "etf_info2.aspx", ym))
-
-    def _tpex_type(code: str) -> Optional[EtfType]:
-        return next((t for t in ETF_TYPES if any(e.code == code for e in tpex_etfs(_client, t))), None)
-
-    def _tpex_detail_lines(code: str) -> List[str]:
-        etf_type = _tpex_type(code)
-        if etf_type is None:
-            return []
-        return [f"{name}: {value}" for section in tpex_etf_detail(_client, etf_type, code)
-                for name, value in section.items if value and name != "證券代號"]
-
-    def _single(code: str) -> str:
-        sitca = next((r for r in _sitca_info() if r["證券代號"] == code), None)
-        twse = next((r for r in _client.fetch_data(FUND_BASIC_ENDPOINT) if r.get("基金代號", "").strip() == code), None)
-        tpex_lines = _tpex_detail_lines(code)
-        if not (sitca or twse or tpex_lines):
-            return f"查無 ETF 代號 {code} 的基本資料（請確認代號，例如 0050、00679B）"
-
-        name = (sitca or {}).get("證券簡稱") or html.unescape((twse or {}).get("基金簡稱", "")) or code
-        parts = [f"【{code} {name} ETF 基本資料】"]
-        if sitca:
-            parts.append("\n▍投信投顧公會")
-            for key in ("經理公司", "基金名稱", "基金成立日期", "分類", "追蹤指數", "是否有發行 配息級別"):
-                value = sitca.get(key, "")
-                if value and value != "-":
-                    label = "配息" if key.startswith("是否有發行") else key
-                    parts.append(f"{label}: {_fmt_ymd(value) if key == '基金成立日期' else value}")
-        if twse:
-            parts.append("\n▍證交所基金基本資料")
-            for key, value in twse.items():
-                if key not in _SKIP_TWSE_FIELDS and key != "基金代號" and str(value).strip():
-                    parts.append(f"{key}: {_fmt_ymd(value)}")
-        if tpex_lines:
-            parts.append("\n▍櫃買中心商品規格")
-            parts.extend(tpex_lines)
-        return "\n".join(parts)
-
     @mcp.tool
     @handle_api_errors()
-    def get_etf_info(code: str = "", issuer: str = "", category: str = "", keyword: str = "",
+    def get_etf_info(code: StockCode = "", issuer: str = "", category: str = "", keyword: str = "",
                      limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢 ETF 基本資料，涵蓋所有投信、上市與上櫃（含債券 ETF、主動式 ETF）。
         指定 code 時列出單一 ETF 的完整資料：經理公司、成立／上市日、分類、追蹤指數、配息頻率、
@@ -108,40 +144,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             limit: 清單筆數上限（預設 50）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        code = code.strip().upper()
         if code:
-            return _single(code)
-
-        records = [
-            {"代號": r["證券代號"], "簡稱": r.get("證券簡稱", ""), "經理公司": r.get("經理公司", ""),
-             "分類": r.get("分類", ""), "追蹤指數": r.get("追蹤指數", ""),
-             "成立日": _fmt_ymd(r.get("基金成立日期", "")), "名稱": r.get("基金名稱", "")}
-            for r in _sitca_info()
-        ]
-        known = {r["代號"] for r in records}
-        # Futures-trust and foreign-currency codes are not SITCA funds; t187ap47_L still has them.
-        for r in _client.fetch_data(FUND_BASIC_ENDPOINT):
-            fund_code = r.get("基金代號", "").strip()
-            if fund_code and fund_code not in known:
-                records.append({"代號": fund_code, "簡稱": html.unescape(r.get("基金簡稱", "")), "經理公司": "",
-                                "分類": r.get("基金類型", ""), "追蹤指數": html.unescape(r.get("標的指數/追蹤指數名稱", "")),
-                                "成立日": _fmt_ymd(r.get("成立日期", "")), "名稱": html.unescape(r.get("基金中文名稱", ""))})
-
-        def match(r: Dict[str, str]) -> bool:
-            if issuer and issuer not in r["經理公司"] and issuer not in r["名稱"]:
-                return False
-            if category and category not in r["分類"]:
-                return False
-            text = " ".join((r["代號"], r["簡稱"], r["名稱"], r["追蹤指數"]))
-            return not keyword or keyword.lower() in text.lower()
-
-        records = sorted((r for r in records if match(r)), key=lambda r: r["代號"])
-
-        def fmt(r: Dict[str, str]) -> str:
-            line = f"- {r['代號']} {r['簡稱']}"
-            for key in ("經理公司", "分類", "追蹤指數", "成立日"):
-                if r[key]:
-                    line += f" | {r[key]}"
-            return line + "\n"
-
-        return format_list_response(records, "ETF", fmt, limit, offset)
+            return describe_etf(_client, code)
+        etfs = [etf for etf in listed_etfs(_client) if etf.matches(issuer, category, keyword)]
+        return format_list_response(etfs, "ETF", format_listed, limit, offset)

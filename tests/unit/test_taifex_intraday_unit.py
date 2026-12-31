@@ -15,6 +15,7 @@ from fastmcp.exceptions import ToolError
 from sources.taifex.ticks import trades
 from tests.helpers import register_module_tools
 from tests.offline import OfflineClient
+from tests.unit.test_taifex_openapi_gateway_unit import MONTHLY
 from tools.taifex import daily_market_report, intraday, trading_statistics
 
 pytestmark = pytest.mark.offline
@@ -171,9 +172,12 @@ def test_market_report_resolves_stock_code_to_every_stock_future():
 # ---------- get_monthly_trading_statistics(market=) ----------
 
 def test_monthly_statistics_market_switch():
-    row = {"YYYYMM": "202609", "ContactName": "股價指數選擇權", "TotalVolume": "9", "MonthEndOpenInterest": "1"}
+    row = {**MONTHLY, "ContactName": "股價指數選擇權"}
     client = OfflineClient({"/v1/MonthlyTradingStatisticsOptions": [row],
                             "/v1/MonthlyTradingStatisticsFutures": [{**row, "ContactName": "股價指數期貨"}]})
     fn = register_module_tools(trading_statistics, client)["get_monthly_trading_statistics"]
     assert fn(market="options").startswith("【選擇權市場月統計】") and "股價指數選擇權" in fn(market="options")
     assert fn().startswith("【期貨市場月統計】")
+    # swagger：ProprietaryTraders 是期貨自營商、Brokers-…-SecuritiesDealers 是證券自營商
+    assert "  期貨自營商: 買 21 / 賣 22" in fn() and "  證券自營商: 買 31 / 賣 32" in fn()
+    assert "  期貨經理及信託基金: 買 61 / 賣 62" in fn() and "  其他機構投資人: 買 71 / 賣 72" in fn()

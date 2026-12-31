@@ -1,30 +1,26 @@
-"""測試 mis.twse.com.tw 即時報價 API。"""
+"""測試 mis.twse.com.tw 即時報價 API：透過 sources/twse/mis_quotes.py 讀，代號、名稱、市場、成交價、昨收的欄位消失時
+gateway 丟 UpstreamFormatError。"""
 
 import pytest
 
-from tests.helpers import fetch_or_skip
+from sources.twse.mis_quotes import MIS_URL, realtime_quotes
+from tests.helpers import fetch_or_skip, gateway_or_skip
 
-MIS_URL = "https://mis.twse.com.tw/stock/api/getStockInfo.jsp"
+
+def test_quotes_of_both_markets():
+    """tse_／otc_ 前綴標明市場；前綴不符的代號回佔位物件，工具據此改查上櫃."""
+    listed = gateway_or_skip(realtime_quotes, "tse", ["2330", "6488"])
+    if not listed:
+        pytest.skip("MIS 目前沒有回傳報價（上游無資料，非 interface 變更）")
+    assert [(q.code, q.market) for q in listed] == [("2330", "tse")]
+    assert [(q.code, q.market) for q in gateway_or_skip(realtime_quotes, "otc", ["2330", "6488"])] == [("6488", "otc")]
 
 
-class TestRealtimeQuoteAPI:
-    """Tool get_realtime_quote 使用 msgArray 中的 c, n, z, o, h, l, y, v, t, ex 欄位。
-    c 用於代號顯示與 OTC fallback 判斷，ex 用於上市/上櫃判斷，
-    其餘欄位消失只會顯示 "-" 不會 crash。
-    """
-
-    def test_api_returns_msg_array_with_required_fields(self):
-        """確認 API 可達且 tool 依賴的關鍵欄位存在。"""
-        result = fetch_or_skip(MIS_URL, params={"ex_ch": "tse_2330.tw", "json": 1, "delay": 0})
-        assert "msgArray" in result
-        if not result["msgArray"]:
-            pytest.skip("MIS 目前沒有回傳報價（上游無資料，非 interface 變更）")
-        item = result["msgArray"][0]
-        keys = sorted(item.keys())
-        # c 用於代號比對, ex 用於上市/上櫃判斷
-        assert "c" in item, f"欄位 'c' 不存在，現有: {keys}"
-        assert "ex" in item, f"欄位 'ex' 不存在，現有: {keys}"
-        # a/b 五檔價格用 _ 分隔, f/g 五檔量用 _ 分隔
-        for field in ["a", "b", "f", "g"]:
-            assert field in item, f"欄位 '{field}' 不存在，現有: {keys}"
-            assert "_" in item[field], f"欄位 '{field}' 不含 _ 分隔符，格式可能已變: {item[field]!r}"
+def test_optional_fields_exist():
+    """其餘欄位消失時工具只會顯示 "-"，所以在這裡擋."""
+    items = fetch_or_skip(MIS_URL, params={"ex_ch": "tse_2330.tw", "json": 1, "delay": 0})["msgArray"]
+    if not items:
+        pytest.skip("MIS 目前沒有回傳報價（上游無資料，非 interface 變更）")
+    missing = [f for f in ("o", "h", "l", "v", "t", "d", "u", "w", "a", "b", "f", "g") if f not in items[0]]
+    assert not missing, f"MIS 欄位已變更，缺少 {missing}：{sorted(items[0])}"
+    assert all("_" in items[0][f] or items[0][f] == "-" for f in "abfg"), "五檔價量不再以 _ 分隔"

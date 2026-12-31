@@ -82,5 +82,5 @@ def test_no_data_unexpected_page_and_changed_header():
     renamed = TOP[:2] + ["日期"] + TOP[3:]
     with pytest.raises(UpstreamFormatError, match="召開法人說明會日期"):
         investor_conferences(_client(page(MAKALOT, top=renamed)), "sii", 115, 1)
-    with pytest.raises(UpstreamFormatError, match="11 格"):
+    with pytest.raises(UpstreamFormatError, match="有 11 欄"):
         investor_conferences(_client(page(MAKALOT[:11])), "sii", 115, 1)

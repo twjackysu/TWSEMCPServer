@@ -7,62 +7,48 @@ larger) and has 均價 and 次日參考價, while the website's afterTrading/otc
 ("不含定價") and has neither column — but it is the only one that accepts a past date.
 """
 
+from decimal import Decimal
 from typing import Optional
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, Page, format_list_response, printed
-from toolkit import Limit, Offset, TradingDate, handle_api_errors
-from sources.tpex.daily_quotes import ALL_SECURITIES, STOCKS_AND_ETFS, OtcQuoteDay, otc_daily_quotes
+from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, plain, printed
+from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
+from sources.tpex.daily_quotes import ALL_SECURITIES, STOCKS_AND_ETFS, OtcQuote, otc_daily_quotes
+from sources.tpex.openapi import OtcClose, otc_daily_closes
 
-TPEX_DAILY_CLOSE_URL = "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes"
 # A past date reads the website's afterTrading/otc (sources/tpex/daily_quotes.py): stocks and ETFs
 # (~1,000 rows) first; every security (~10,700 more warrants, ~1.5 MB, which TPEx cut off
 # mid-transfer on 1 of 5 test downloads) only when a requested code isn't there (a warrant).
+
+
+def format_latest(q: OtcClose) -> str:
+    def price(value: Optional[Decimal]) -> str:
+        return plain(value, blank="---")  # how TPEx marks a price without a trade
+
+    return (
+        f"{q.code} {q.name} | 收: {price(q.close)} | 漲跌: {q.change} | 開: {price(q.open)} | 高: {price(q.high)} | "
+        f"低: {price(q.low)} | 均價: {price(q.average)} | 量: {plain(q.volume)} | 金額: {plain(q.value)} | "
+        f"筆數: {plain(q.transactions)}"
+    )
+
+
+def format_past(q: OtcQuote) -> str:
+    def price(value: Optional[Decimal]) -> str:
+        return printed(value, blank="----")  # how TPEx marks a price without a trade
+
+    return (
+        f"{q.code} {q.name} | 收: {price(q.close)} | 漲跌: {q.change} | 開: {price(q.open)} | "
+        f"高: {price(q.high)} | 低: {price(q.low)} | 量: {printed(q.volume)} | 金額: {printed(q.value)} | "
+        f"筆數: {printed(q.transactions)} | 最後買/賣: {price(q.last_bid)}/{price(q.last_ask)}"
+    )
 
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
     """Register OTC daily close tools."""
     _client = client or TWSEAPIClient.get_instance()
 
-    def _latest(stock_no: str, name: str, limit: int, offset: int) -> str:
-        data = _client.fetch_json(TPEX_DAILY_CLOSE_URL)
-        if not isinstance(data, list) or not data:
-            return "查無上櫃市場收盤行情資料"
-
-        if stock_no:
-            data = [d for d in data if d.get("SecuritiesCompanyCode", "").strip() == stock_no.strip()]
-            if not data:
-                return f"查無上櫃股票代號 {stock_no} 的收盤行情"
-        if name:
-            data = [d for d in data if name in d.get("CompanyName", "")]
-            if not data:
-                return f"查無名稱包含「{name}」的上櫃股票收盤行情"
-
-        paged = Page(limit, offset).take(data)
-        if paged.past_end:
-            return paged.out_of_range("上櫃市場收盤行情資料")
-
-        header = f"【上櫃市場收盤行情 {paged.rows[0].get('Date', '')}】（共 {paged.total} 筆"
-        if paged.span():
-            header += f"，{paged.span()}"
-        header += "）\n"
-
-        lines = [header]
-        for item in paged.rows:
-            lines.append(
-                f"{item.get('SecuritiesCompanyCode', '?')} {item.get('CompanyName', '?')} | "
-                f"收: {item.get('Close', '-')} | 漲跌: {str(item.get('Change', '-')).strip()} | "
-                f"開: {item.get('Open', '-')} | 高: {item.get('High', '-')} | 低: {item.get('Low', '-')} | "
-                f"均價: {item.get('Average', '-')} | 量: {item.get('TradingShares', '-')} | "
-                f"金額: {item.get('TransactionAmount', '-')} | 筆數: {item.get('TransactionNumber', '-')}"
-            )
-
-        if paged.more():
-            lines.append("\n" + paged.more())
-        return "\n".join(lines)
-
     @mcp.tool
     @handle_api_errors()
-    def get_otc_daily(date: TradingDate = "", stock_no: str = "", name: str = "",
+    def get_otc_daily(date: TradingDate = "", stock_no: StockCode = "", name: str = "",
                       limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢上櫃（OTC）市場的單日收盤行情：預設最新交易日（含權證等全部證券），也可指定過去日期
         （清單為股票及 ETF；指定權證代號時會自動查詢全部證券）。
@@ -79,29 +65,21 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             limit: 回傳筆數上限（預設 50）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        if not date.strip():
-            return _latest(stock_no, name, limit, offset)
+        if not date:
+            closes = otc_daily_closes(_client)
+            if not closes:
+                return "查無上櫃市場收盤行情資料"
+            return format_stock_list(closes, f"上櫃市場收盤行情 {closes[0].date}", format_latest, limit, offset,
+                                     stock_no=stock_no, name=name, data_type="上櫃市場最新收盤行情")
 
-        stock_no = stock_no.strip()
         day = otc_daily_quotes(_client, date, STOCKS_AND_ETFS)
         if day is None:
             return f"查無 {date} 的上櫃收盤行情，請確認該日期為交易日（非假日或週末）"
-        scope = "股票及 ETF"
-        if stock_no and not any(q.code == stock_no for q in day.quotes):
-            day = otc_daily_quotes(_client, date, ALL_SECURITIES) or OtcQuoteDay(date="", group="", quotes=[])
-            scope = "含權證等全部證券"
-        quotes = [q for q in day.quotes if (not stock_no or q.code == stock_no) and (not name or name in q.name)]
-
-        def price(value):
-            return printed(value, blank="----")  # how TPEx marks a price without a trade
-
-        def fmt(q):
-            return (
-                f"{q.code} {q.name} | 收: {price(q.close)} | 漲跌: {q.change} | 開: {price(q.open)} | "
-                f"高: {price(q.high)} | 低: {price(q.low)} | 量: {printed(q.volume)} | 金額: {printed(q.value)} | "
-                f"筆數: {printed(q.transactions)} | 最後買/賣: {price(q.last_bid)}/{price(q.last_ask)}\n"
-            )
-
-        return format_list_response(
-            quotes, f" {day.date or date} 上櫃{scope}收盤行情（成交量值不含定價交易）", fmt, limit, offset
-        )
+        quotes, scope = day.quotes, "股票及 ETF"
+        if stock_no and not any(q.code == stock_no for q in quotes):
+            every = otc_daily_quotes(_client, date, ALL_SECURITIES)
+            quotes, scope = every.quotes if every else [], "含權證等全部證券"
+        served = day.date or date
+        return format_stock_list(quotes, f"{served} 上櫃{scope}收盤行情", format_past, limit, offset,
+                                 stock_no=stock_no, name=name, data_type=f"{served} 的上櫃收盤行情",
+                                 note="成交量值不含定價交易")

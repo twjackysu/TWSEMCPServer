@@ -28,6 +28,7 @@ from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import month_cache_ttl
 from ..columns import column_index
+from ..replies import first_table, same_width
 
 TRADING_STOCK_URL = "https://www.tpex.org.tw/www/zh-tw/afterTrading/tradingStock"
 SOURCE = "afterTrading/tradingStock"
@@ -64,10 +65,7 @@ def trading_stock_month(client: TWSEAPIClient, code: str, year: int, month: int)
         params={"code": code, "date": slash_date(f"{year}{month:02d}01"), "response": "json"},
         cache_ttl=month_cache_ttl(year, month),
     )
-    tables = resp.get("tables") if isinstance(resp, dict) else None
-    if not isinstance(resp, dict) or not isinstance(tables, list):
-        raise UpstreamFormatError(f"{SOURCE} 回應不再有 tables：{str(resp)[:120]}")
-    table = tables[0] if tables and isinstance(tables[0], dict) else {}
+    table = first_table(resp, SOURCE)
     data = table.get("data") or []
     if not data:
         return None
@@ -75,9 +73,7 @@ def trading_stock_month(client: TWSEAPIClient, code: str, year: int, month: int)
     volume = next((name for name in VOLUME_FIELDS if name in fields), VOLUME_FIELDS[0])
     col = column_index(fields, FIELDS + (volume,), SOURCE)
     rows = []
-    for r in data:
-        if len(r) != len(fields):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，欄位有 {len(fields)} 個：{r}")
+    for r in same_width(data, fields, SOURCE):
         day = parse_roc_date(r[col["日期"]])
         if day is None:
             raise UpstreamFormatError(f"{SOURCE} 日期格式已變更：{r[col['日期']]!r}")

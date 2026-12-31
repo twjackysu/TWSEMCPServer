@@ -7,9 +7,20 @@ last bid/ask and P/E, and accepts past dates.
 
 from typing import Optional
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, Page, printed
-from toolkit import Limit, Offset, TradingDate, handle_api_errors
-from sources.twse.mi_index import stock_quotes
+from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, printed
+from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
+from sources.twse.mi_index import StockQuote, stock_quotes
+
+
+def format_quote(q: StockQuote) -> str:
+    change = printed(q.change_points)
+    if q.direction in ("+", "-"):
+        change = q.direction + change  # 漲跌價差 is unsigned; flat and 除權息 (X) print bare
+    return (
+        f"{q.code} {q.name} | 開:{printed(q.open)} 高:{printed(q.high)} 低:{printed(q.low)} "
+        f"收:{printed(q.close)} 漲跌:{change} | "
+        f"量:{printed(q.volume)} 金額:{printed(q.value)} 筆數:{printed(q.transactions)} | 本益比:{printed(q.pe, '')}"
+    )
 
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
@@ -18,7 +29,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
     @mcp.tool
     @handle_api_errors()
-    def get_stock_daily_trading(date: TradingDate = "", stock_no: str = "", name: str = "",
+    def get_stock_daily_trading(date: TradingDate = "", stock_no: StockCode = "", name: str = "",
                                 limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢上市股票單日成交資訊（收盤行情：開高低收、漲跌、成交量值與筆數、本益比）：預設最新交易日，
         也可指定過去日期；可查單一個股，或全市場收盤行情的快照用於篩選。
@@ -36,39 +47,5 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         table = stock_quotes(_client, "ALLBUT0999", date)
         if table is None:
             return f"查無 {date or '最新交易日'} 的收盤行情資料，請確認該日期為交易日（非假日或週末）"
-        date = table.date
-
-        data = table.quotes
-        if stock_no:
-            data = [q for q in data if q.code == stock_no]
-            if not data:
-                return f"查無股票代號 {stock_no} 在 {date} 的收盤行情"
-        if name:
-            data = [q for q in data if name in q.name]
-            if not data:
-                return f"查無名稱包含「{name}」的股票在 {date} 的收盤行情"
-
-        paged = Page(limit, offset).take(data)
-        if paged.past_end:
-            return paged.out_of_range(f"{date} 的收盤行情資料")
-
-        header = f"【{date} 全市場每日收盤行情】（共 {paged.total} 筆"
-        if paged.span():
-            header += f"，{paged.span()}"
-        header += "）\n"
-
-        lines = [header]
-        for q in paged.rows:
-            change = printed(q.change_points)
-            if q.direction in ("+", "-"):
-                change = q.direction + change  # 漲跌價差 is unsigned; flat and 除權息 (X) print bare
-            lines.append(
-                f"{q.code} {q.name} | 開:{printed(q.open)} 高:{printed(q.high)} 低:{printed(q.low)} "
-                f"收:{printed(q.close)} 漲跌:{change} | "
-                f"量:{printed(q.volume)} 金額:{printed(q.value)} 筆數:{printed(q.transactions)} | 本益比:{printed(q.pe, '')}"
-            )
-
-        if paged.more():
-            lines.append("\n" + paged.more())
-
-        return "\n".join(lines)
+        return format_stock_list(table.quotes, f"{table.date} 全市場每日收盤行情", format_quote, limit, offset,
+                                 stock_no=stock_no, name=name, data_type=f"{table.date} 的收盤行情")

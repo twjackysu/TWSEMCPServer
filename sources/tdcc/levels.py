@@ -9,8 +9,7 @@ zero, the CSV prints its absolute value.
 from dataclasses import dataclass
 from decimal import Decimal
 
-ADJUSTMENT = 16  # 差異數調整
-TOTAL = 17       # 合計
+TOTAL = 17  # 合計
 
 
 @dataclass(frozen=True)

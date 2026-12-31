@@ -1,40 +1,61 @@
 """tests/helpers.py 判斷式的單元測試（不打網路）。
 
-_is_taifex_csv_fallback 與 records_or_skip 決定「該 skip 還是該讓測試紅」，判錯任一邊
+_skip_if_transient 與 records_or_skip 決定「該 skip 還是該讓測試紅」，判錯任一邊
 都有代價：太寬鬆會把真正的 schema 破壞藏起來，太嚴格則 CI 會因上游暫時性狀況
 （openapi.taifex.com.tw 的 CSV 區間、連假後的空資料）隨機變紅。
 """
 
-import pytest
+import json
 
-from tests.helpers import _is_taifex_csv_fallback, records_or_skip
+import pytest
+import requests
+
+from tests.helpers import _is_csv, _skip_if_transient, records_or_skip
+from utils.errors import UpstreamFormatError
 
 pytestmark = pytest.mark.offline
-
-TAIFEX_URL = "https://openapi.taifex.com.tw/v1/PutCallRatio"
-TWSE_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap03_L"
 
 CSV_BODY = "日期,賣權成交量,買權成交量\n20260827,158174,129911\n"
 
 
 @pytest.mark.parametrize("body", [CSV_BODY, "﻿" + CSV_BODY])
-def test_detects_taifex_csv_with_and_without_bom(body):
-    assert _is_taifex_csv_fallback(TAIFEX_URL, body)
+def test_detects_csv_with_and_without_bom(body):
+    assert _is_csv(body)
 
 
-def test_other_hosts_are_never_excused():
-    """TWSE 回 CSV 是真的格式變更（issue #58），不得比照辦理."""
-    assert not _is_taifex_csv_fallback(TWSE_URL, CSV_BODY)
+@pytest.mark.parametrize("body", ['[{"Date": "20260827"}]', '{"stat": "OK"}', "  ", "<html><body>維護中, 請稍候</body></html>"])
+def test_json_empty_and_html_bodies_are_not_csv(body):
+    assert not _is_csv(body)
 
 
-@pytest.mark.parametrize("body", ['[{"Date": "20260827"}]', '{"stat": "OK"}', "  "])
-def test_json_or_empty_bodies_are_not_csv(body):
-    assert not _is_taifex_csv_fallback(TAIFEX_URL, body)
+def _raised_inside(error, **kwargs):
+    with _skip_if_transient("probe", **kwargs):
+        raise error
 
 
-def test_html_maintenance_page_is_not_excused():
-    """HTML 錯誤頁沒有逗號分隔的表頭，不該被當成 CSV 而放行."""
-    assert not _is_taifex_csv_fallback(TAIFEX_URL, "<html><body>維護中</body></html>")
+def _http_error(status):
+    response = requests.Response()
+    response.status_code = status
+    return requests.HTTPError(response=response)
+
+
+@pytest.mark.parametrize("error, options", [
+    (_http_error(503), {}), (requests.ConnectionError("down"), {}), (requests.exceptions.ChunkedEncodingError("cut"), {}),
+    (json.JSONDecodeError("empty", "  ", 0), {}), (json.JSONDecodeError("csv", CSV_BODY, 0), {"taifex_openapi": True}),
+])
+def test_transient_failures_skip(error, options):
+    with pytest.raises(pytest.skip.Exception):
+        _raised_inside(error, **options)
+
+
+@pytest.mark.parametrize("error, options", [
+    (_http_error(404), {}), (UpstreamFormatError("欄位已變更"), {}),
+    (json.JSONDecodeError("csv", CSV_BODY, 0), {}),  # TWSE 回 CSV 是真的格式變更（issue #58），不得比照期交所辦理
+    (json.JSONDecodeError("html", "<html>維護中</html>", 0), {"taifex_openapi": True}),
+])
+def test_interface_changes_fail(error, options):
+    with pytest.raises(type(error)):
+        _raised_inside(error, **options)
 
 
 def test_records_or_skip_returns_records():

@@ -8,7 +8,8 @@ from datetime import date
 
 import pytest
 
-from utils.date_helper import roc_date, roc_day, roc_year_of, slash_date
+from utils.date_helper import month_bounds, month_span, roc_date, roc_day, roc_year_of, slash_date
+from utils.errors import InvalidArgument
 
 pytestmark = pytest.mark.offline
 
@@ -32,3 +33,28 @@ def test_roc_day_as_twse_monthly_reports_print_it():
     """FMTQIK / MI_5MINS_HIST 印的日期：民國 100 年以前前面補一個空白."""
     assert roc_day(date(2005, 1, 3)) == " 94/01/03"
     assert roc_day(date(2025, 1, 2)) == "114/01/02"
+
+
+@pytest.mark.parametrize("ymd,bounds", [
+    ("20240210", ("20240201", "20240229")), ("20250228", ("20250201", "20250228")), ("20261231", ("20261201", "20261231")),
+])
+def test_month_bounds(ymd, bounds):
+    assert month_bounds(ymd) == bounds
+
+
+def test_month_span_crosses_the_year_and_defaults_to_one_month():
+    assert month_span("202511", "202602", 12) == [(2025, 11), (2025, 12), (2026, 1), (2026, 2)]
+    assert month_span("202512", "", 12) == [(2025, 12)]
+    assert len(month_span("202501", "202512", 12)) == 12
+
+
+@pytest.mark.parametrize("start,end,message", [
+    ("2026-01", "202602", "格式錯誤"),
+    ("202613", "202613", "格式錯誤"),
+    ("20261", "", "格式錯誤"),
+    ("202603", "202601", "不可晚於"),
+    ("202501", "202601", "最多 12 個月（目前 13 個月）"),
+])
+def test_month_span_rejections(start, end, message):
+    with pytest.raises(InvalidArgument, match=message):
+        month_span(start, end, 12)

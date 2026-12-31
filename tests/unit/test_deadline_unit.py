@@ -5,12 +5,18 @@ import time
 from datetime import datetime
 
 import pytest
+import requests
+import urllib3
 from fastmcp.exceptions import ToolError
 
 from tests.helpers import register_module_tools, scripted_server
+from tools.analytics import price_tools
+from tools.etf import monthly_stats
+from tools.history import margin_balance
+from tools.mops import major_news, monthly_revenue
 from tools.taifex import intraday
 from tools.tdcc import shareholding_distribution as tdcc
-from utils import deadline, taifex
+from utils import deadline, http_transport, taifex
 from utils.api_client import TWSEAPIClient
 from utils.circuit_breaker import CircuitBreaker
 from utils.deadline import request_timeout, time_budget
@@ -111,7 +117,40 @@ def test_no_request_is_sent_once_the_budget_is_spent():
         assert seen == []
 
 
-# ---------- 三條慢路徑都在預算內執行 ----------
+def test_retries_share_the_budget_instead_of_each_getting_the_full_timeout(monkeypatch):
+    """連不上的網站會重試：每次重試若都拿到完整的剩餘時間，3 秒的預算實際會跑 12 秒."""
+    attempts = []
+
+    def refuse(self):
+        attempts.append(self.timeout)
+        time.sleep(self.timeout)
+        raise urllib3.exceptions.ConnectTimeoutError(self, "connect timed out")
+
+    monkeypatch.setattr(urllib3.connection.HTTPConnection, "_new_conn", refuse)
+    monkeypatch.setattr(http_transport.UpstreamRetry, "MIN_BACKOFF", 0.05)
+    monkeypatch.setattr(http_transport, "RETRY_BACKOFF_FACTOR", 0.05)
+    monkeypatch.setattr(http_transport, "RETRY_JITTER", 0.0)
+    client = TWSEAPIClient(request_interval=0, cache_ttl=0, breaker=CircuitBreaker(threshold=0))
+    start = time.monotonic()
+    with time_budget(1.0), pytest.raises((DeadlineExceeded, requests.ConnectionError)):
+        client.fetch_json("http://127.0.0.1:9/", timeout=0.6)
+    assert time.monotonic() - start < 1.3
+    assert attempts[0] == 0.6 and attempts[1] < 0.4, "重試只能用預算剩下的時間"
+    assert len(attempts) == 2, "預算用完就不再重試"
+
+
+def test_waiting_for_another_request_to_the_same_site_counts_against_the_budget():
+    client = TWSEAPIClient(request_interval=0, cache_ttl=0)
+    lock = client._site_lock("127.0.0.1")
+    with lock:                                            # 另一條執行緒的請求正佔著這個網站
+        start = time.monotonic()
+        with time_budget(0.1), pytest.raises(DeadlineExceeded):
+            client.fetch_json("http://127.0.0.1:9/")
+    assert time.monotonic() - start < 1
+    assert not lock.locked()
+
+
+# ---------- 會連續發出多個請求的工具都在預算內執行 ----------
 
 class _BudgetProbe:
     """記下每次請求當下的預算，然後中止工具（不需要真的回資料）。"""
@@ -144,6 +183,35 @@ def test_tdcc_trend_runs_under_its_budget_and_the_latest_week_does_not():
     assert probe.budgets == [tdcc.TREND_BUDGET, None]
 
 
+@pytest.mark.parametrize("module, tool, kwargs, budget", [
+    (price_tools, "get_adjusted_price_history", {"code": "2330"}, price_tools.PRICES_BUDGET),
+    (price_tools, "get_technical_indicators", {"code": "2330"}, price_tools.PRICES_BUDGET),
+    (monthly_revenue, "get_company_monthly_revenue", {"code": "2330"}, monthly_revenue.REVENUE_BUDGET),
+    (major_news, "get_company_major_news", {"code": "2330"}, major_news.NEWS_BUDGET),
+    (major_news, "get_company_major_news", {}, major_news.NEWS_BUDGET),
+    (margin_balance, "get_margin_balance", {"date": "20260927"}, margin_balance.LOOKUP_BUDGET),
+], ids=lambda value: value if isinstance(value, str) else "")
+def test_tools_that_chain_requests_run_under_a_budget(module, tool, kwargs, budget):
+    probe = _BudgetProbe()
+    with pytest.raises(ToolError, match="查詢失敗"):
+        register_module_tools(module, probe)[tool](**kwargs)
+    assert probe.budgets == [budget]
+
+
+def test_etf_history_runs_under_its_budget(monkeypatch):
+    seen = []
+
+    def history(*_args):
+        seen.append(deadline._current.get().seconds)
+        return []
+
+    monkeypatch.setattr(monthly_stats, "report_months", lambda _client: ["202611", "202610"])
+    monkeypatch.setattr(monthly_stats, "etf_month", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(monthly_stats, "monthly_history", history)
+    assert "尚無月報資料" in register_module_tools(monthly_stats, _BudgetProbe())["get_etf_monthly_stats"]("0050")
+    assert seen == [monthly_stats.HISTORY_BUDGET]
+
+
 def test_budget_error_reaches_the_client_as_query_failed(monkeypatch):
     def spent(*args, **kwargs):
         raise DeadlineExceeded("超過 120 秒仍未完成（已送出 3 個請求）；已下載的交易日會快取，稍後再試會較快")
@@ -157,5 +225,5 @@ def test_budget_error_reaches_the_client_as_query_failed(monkeypatch):
 
 def test_walk_back_label_is_unchanged_when_data_is_found(clock):
     today = taifex.taipei_today()
-    parsed, label, error = taifex.fetch_period(lambda s, e: (["h"], [["r"]]), "", "", 31)
-    assert (label, error) == (f"{today:%Y%m%d}（最新交易日）", None) and isinstance(today, datetime)
+    _parsed, label = taifex.fetch_period(lambda s, e: (["h"], [["r"]]), "", "", 31)
+    assert label == f"{today:%Y%m%d}（最新交易日）" and isinstance(today, datetime)

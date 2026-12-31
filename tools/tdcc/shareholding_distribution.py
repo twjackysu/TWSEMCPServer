@@ -19,7 +19,7 @@ from pydantic import Field
 from sources.tdcc.levels import LevelHolding
 from sources.tdcc.opendata import latest_distribution
 from sources.tdcc.qry_stock import StockQuery, WeekDistribution
-from toolkit import handle_api_errors
+from toolkit import StockCode, handle_api_errors
 from utils import TWSEAPIClient, plain
 from utils.deadline import time_budget
 
@@ -162,7 +162,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
     @mcp.tool
     @handle_api_errors(use_code_param=True)
-    def get_shareholding_distribution(code: str, weeks: Annotated[int, Field(ge=1, le=MAX_WEEKS)] = 1) -> str:
+    def get_shareholding_distribution(code: StockCode, weeks: Annotated[int, Field(ge=1, le=MAX_WEEKS)] = 1) -> str:
         """查詢個股「集保戶股權分散表」，觀察籌碼集中度：預設最新一週的完整級距表；
         weeks > 1 時改為逐週趨勢（最多 13 週）：每週的總人數、千張大戶／400張以上／10張以下散戶的
         持股比例與人數，以及較前一週的增減，可看出大戶是在增持還是減持。
@@ -176,5 +176,4 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             code: 證券代號，例如 "2330"、"0050"
             weeks: 週數（預設 1＝最新一週的完整 17 級距表；2～13＝逐週趨勢，每多一週多一次查詢，較慢）
         """
-        code = code.strip()
         return _latest_week_table(code) if weeks == 1 else _weekly_trend(code, weeks)

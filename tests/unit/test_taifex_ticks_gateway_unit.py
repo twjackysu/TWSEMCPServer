@@ -46,6 +46,7 @@ def test_trades_of_one_contract_without_spreads():
         Trade("20260908", "202609", 84500, 47480.0, 272),
     ]
     assert trades(_client(tick_zip(*ROWS)), "20260908", "MTX")[0].month == "202609W2"
+    assert trades(_client(tick_zip(*ROWS)), "20260908", "T") == []  # 只是其他代號的一部分
 
 
 def test_trading_days_products_and_format_changes():
@@ -62,3 +63,9 @@ def test_trading_days_products_and_format_changes():
         trades(_client(tick_zip("20260908,TX     ,202609")), "20260908", "TX")
     with pytest.raises(UpstreamFormatError, match="不是 zip"):
         trades(_client(b"<html>not found</html>"), "20260908", "TX")
+    damaged = bytearray(tick_zip(*ROWS))
+    damaged[60] ^= 0xFF  # 下載到一半壞掉的 zip：CRC 不符，讀完才發現
+    with pytest.raises(UpstreamFormatError, match="不是 zip"):
+        trades(_client(bytes(damaged)), "20260908", "TX")
+    with pytest.raises(UpstreamFormatError, match="空檔案"):
+        trades(_client(tick_zip(header="")), "20260908", "TX")

@@ -33,11 +33,6 @@ def api_timeout():
     """API 請求超時時間."""
     return APIConfig.DEFAULT_TIMEOUT
 
-def pytest_configure(config):
-    config.addinivalue_line(
-        "markers", "offline: 不打網路的 unit test，不需要 rate limit 延遲"
-    )
-
 
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
 

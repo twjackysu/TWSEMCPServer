@@ -19,6 +19,7 @@ from tests.unit.test_bfiauu_gateway_unit import reply as bfiauu_reply
 from tests.unit.test_mi_qfiis_gateway_unit import reply as mi_qfiis_reply
 from tests.unit.test_twt93u_gateway_unit import reply as twt93u_reply
 from tests.unit.test_twtasu_gateway_unit import reply as twtasu_reply
+from tests.unit.test_tpex_openapi_gateway_unit import DAILY_CLOSE, INDEX_DAY, ODD_LOT
 import tools.otc.daily_close as otc_daily_close
 import tools.otc.index as otc_index
 import tools.otc.odd_lot as otc_odd_lot
@@ -119,19 +120,19 @@ CASES = [
         otc_daily_close,
         "get_otc_daily",
         {},
-        [{"SecuritiesCompanyCode": "6488", "CompanyName": "環球晶"}],
+        [DAILY_CLOSE],
     ),
     (
         otc_odd_lot,
         "get_otc_odd_lot",
         {},
-        [{"SecuritiesCompanyCode": "6488", "CompanyName": "環球晶"}],
+        [ODD_LOT],
     ),
     (
         otc_index,
         "get_otc_index",
         {},
-        [{"Date": TRADING_DATE, "Close": "250"}],
+        [INDEX_DAY],
     ),
 ]
 

@@ -17,6 +17,16 @@ import pydantic
 from fastmcp.exceptions import ToolError, ValidationError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 
+from .params import MONTH_PATTERN, REQUIRED_YEAR_PATTERN, YEAR_MONTH_PATTERN, YEAR_PATTERN
+
+# What a parameter with one of our patterns (toolkit.params) should look like.
+_YEAR_HINT = "必須是年度，西元（例如 2025）或民國（例如 114）皆可"
+_PATTERN_HINTS = {
+    YEAR_PATTERN: _YEAR_HINT,
+    REQUIRED_YEAR_PATTERN: _YEAR_HINT,
+    MONTH_PATTERN: "必須是 1～12",
+    YEAR_MONTH_PATTERN: "月份格式錯誤，請使用西元 YYYYMM，例如 \"202601\"",
+}
 
 # Replies keep the sources' ROC (民國) dates — 115/09/30, 115年09月30日, 1150930 — so a client that passes
 # one back as a date parameter gets the Gregorian value it meant, worked out.
@@ -67,9 +77,10 @@ def describe(error: Mapping[str, Any]) -> str:
         bound = ctx.get("le", ctx.get("lt"))
         return f"{name} 不可大於 {bound}（收到 {received!r}）" if kind == "less_than_equal" else f"{name} 必須小於 {bound}（收到 {received!r}）"
     if kind == "string_pattern_mismatch":
-        if r"\d{8}" in str(ctx.get("pattern", "")):  # toolkit.params.TradingDate
+        pattern = str(ctx.get("pattern", ""))
+        if r"\d{8}" in pattern:  # toolkit.params.TradingDate
             return describe_date_mismatch(name, received)
-        return f"{name} 格式不符（收到 {received!r}）"
+        return f"{name} {_PATTERN_HINTS.get(pattern, '格式不符')}（收到 {received!r}）"
     if kind == "value_error":  # an AfterValidator's ValueError, e.g. a date that does not exist
         return f"{name} {ctx.get('error')}（收到 {received!r}）"
     if kind.startswith("int_"):
