@@ -67,7 +67,7 @@ def test_a_failure_is_logged_once_with_its_arguments_and_url(monkeypatch, caplog
 
     monkeypatch.setattr(requests.Session, "request", refuse)
     tool = register_module_tools(basic_info, TWSEAPIClient(request_interval=0, cache_ttl=0))["get_company_profile"]
-    with caplog.at_level(logging.ERROR), pytest.raises(ToolError, match="^查詢失敗: refused$"):
+    with caplog.at_level(logging.ERROR), pytest.raises(ToolError, match="^查詢失敗: 來源網站目前無法連線（連線失敗（ConnectionError）），請稍後再試（不代表沒有資料）$"):
         tool(code="2330")
     assert [r.getMessage() for r in caplog.records] == ["Error in get_company_profile(code='2330'): refused"]
     assert "while fetching https://openapi.twse.com.tw/v1/opendata/t187ap03_L" in caplog.text

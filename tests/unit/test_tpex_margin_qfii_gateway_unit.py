@@ -90,7 +90,7 @@ def test_requests_no_data_and_changed_fields():
     otc_foreign_holdings(_client("/insti/qfii", route))
     otc_foreign_holdings(_client("/insti/qfii", route), "20250103")
     assert seen == [{"response": "json"}, {"response": "json", "date": "2025/01/03"}]
-    assert otc_margin_balances(_client("/margin/balance", margin_reply([], [])), "20260927").balances == []
+    assert otc_margin_balances(_client("/margin/balance", margin_reply([], [])), "20260927") is None
     with pytest.raises(UpstreamFormatError, match="券使用率"):
         otc_margin_balances(_client("/margin/balance", margin_reply(fields=MARGIN_FIELDS[:16] + ["券使用率"] +
                                                                      MARGIN_FIELDS[17:])), "20250103")

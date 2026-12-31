@@ -41,7 +41,8 @@ def scripted_server(*replies):
             self.send_response(status)
             for k, v in headers.items():
                 self.send_header(k, v)
-            self.send_header("Content-Length", str(len(body)))
+            if "Content-Length" not in headers:  # 測試可以宣告比 body 長的長度，模擬傳到一半停住
+                self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 

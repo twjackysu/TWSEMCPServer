@@ -132,7 +132,7 @@ HTML = b"<html><body>maintenance</body></html>"
 def test_a_reply_that_is_not_json_is_not_cached(bad):
     with scripted_server((200, {}, bad)) as (url, seen):
         client = TWSEAPIClient(request_interval=0, breaker=CircuitBreaker(threshold=0))
-        with pytest.raises(json.JSONDecodeError, match="回應不是合法 JSON"):
+        with pytest.raises(json.JSONDecodeError, match="回應不是合法 JSON|來源網站回傳非預期的網頁"):
             client.fetch_json(url, cache_ttl=600)
         assert client.fetch_json(url, cache_ttl=600) == {"ok": True}
         assert client.fetch_json(url, cache_ttl=600) == {"ok": True}

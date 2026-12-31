@@ -39,7 +39,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
         """
         prod, scope_label = SCOPES[scope]
         summary = otc_institutional_amounts(client, period, prod, date)
-        if not summary.amounts:
+        if summary is None:
             return (f"查無 {date or '最新交易日'} 的上櫃三大法人買賣金額（{PERIODS[period]}），"
                     "請確認該日期為交易日（非假日或週末）")
 

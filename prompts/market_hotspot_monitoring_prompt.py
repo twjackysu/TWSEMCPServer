@@ -19,7 +19,8 @@ def market_hotspot_monitoring(monitoring_scope: str = "comprehensive", date_filt
 - `get_twse_events(top=10)`：證交所活動與事件
 
 **市場活動指標：**
-- `get_real_time_trading_stats()`：即時市場統計
+- `get_market_gain_loss_statistics()`：漲跌家數與漲停、跌停家數（市場廣度）
+- `get_market_order_statistics(limit=1)`：全日委買、委賣與成交合計（收盤後公布）
 - `get_market_index_info(date, category, keyword)`：市場指數分析（可彈性篩選）
   - `get_market_index_info(category="major")`：快速掌握大盤概況
   - `get_market_index_info(category="sector")`：找出熱門類股

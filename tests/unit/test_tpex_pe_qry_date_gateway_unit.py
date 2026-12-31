@@ -55,9 +55,8 @@ def test_renamed_column_or_row_width_change_is_an_error():
         _report({"stat": "ok"})
 
 
-def test_a_day_without_trading_has_no_valuations_but_keeps_its_date():
-    report = _report({"date": "20250104", "stat": "ok", "tables": [{"fields": FIELDS, "data": []}]}, "20250104")
-    assert (report.date, report.valuations) == ("20250104", [])
+def test_a_day_without_trading_is_none():
+    assert _report({"date": "20250104", "stat": "ok", "tables": [{"fields": FIELDS, "data": []}]}, "20250104") is None
 
 
 def test_latest_day_sends_no_date():

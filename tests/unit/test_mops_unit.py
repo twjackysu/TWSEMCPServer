@@ -9,6 +9,7 @@ from datetime import date
 import pytest
 from fastmcp.exceptions import ToolError
 
+from sources.markup import parse_html_table, parse_html_tables
 from tests.helpers import register_module_tools
 from tests.offline import OfflineClient
 from tests.unit.test_mops_dividends_gateway_unit import common_row, preferred_row
@@ -22,8 +23,6 @@ from utils.mops import (
     leaf_titles,
     mops_legacy_post,
     mops_post,
-    parse_html_table,
-    parse_html_tables,
     report_month,
     to_roc_year,
 )

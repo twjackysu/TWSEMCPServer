@@ -13,11 +13,12 @@ from fastmcp.exceptions import ToolError
 
 import utils.taifex as taifex
 from sources.taifex.daily_report import has_regular_session
-from tests.helpers import register_module_tools
+from tests.helpers import register_module_tools, scripted_server
 from tests.offline import OfflineClient
 from tests.unit.test_taifex_institutional_gateway_unit import CONTRACTS_HEADER
-from tools.taifex import daily_market_report, institutional_details, large_traders_oi
-from utils.errors import InvalidArgument
+from tools.taifex import daily_market_report, futures_position, institutional_details, large_traders_oi
+from utils.api_client import TWSEAPIClient
+from utils.errors import InvalidArgument, UpstreamFormatError
 
 pytestmark = pytest.mark.offline
 
@@ -34,20 +35,59 @@ def _csv(header, rows) -> bytes:
     return ("\r\n".join(lines) + "\r\n").encode("cp950")
 
 
-HTML_NO_DATA = b'<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN">\r\n\r\n<head></head>\r\n\r\n'
+def taifex_page(text: str) -> bytes:
+    """期交所下載頁的提示頁（2026-12-31 實際回應的骨架）：UTF-8 的 HTML，內容是一個 alert."""
+    return ('<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN">\r\n\r\n<html><body><script>\r\n'
+            f'alert("{text}");\r\nwindow.location.replace("futContractsDateView");</script></body></html>').encode()
+
+
+HTML_NO_DATA = taifex_page("查無資料")
 
 
 # ---------- decode_and_parse_csv ----------
 
-def test_doctype_html_page_means_no_data():
-    """無資料日回的是 <!DOCTYPE HTML ...> 頁，以前只認 <html 開頭，會被當成一欄 CSV 解析."""
-    assert taifex.decode_and_parse_csv(HTML_NO_DATA) is None
+@pytest.mark.parametrize("notice", ["查無資料", "日期時間錯誤 DateTime error", "日期時間錯誤", "查詢區間不得超過三個月"])
+def test_taifex_s_own_notice_means_no_data(notice):
+    assert taifex.decode_and_parse_csv(taifex_page(notice)) is None
+    assert taifex.is_download_reply(taifex_page(notice))
+
+
+@pytest.mark.parametrize("page, message", [
+    ("<html><body>系統維護中，請稍後再試</body></html>".encode(), "來源網站維護中"),
+    ("<html><body>本系統進行例行維護</body></html>".encode("cp950"), "來源網站維護中"),
+    (b"<html><body>Under Maintenance</body></html>", "來源網站維護中"),
+    ("<HTML><title>404</title><body>很抱歉，網頁不存在</body></HTML>".encode("cp950"), "非預期的網頁"),
+    ("<html><body>本網站由資訊部維護</body></html>".encode(), "非預期的網頁"),  # 頁尾的「維護」不是維護中
+])
+def test_any_other_page_is_an_error_that_does_not_claim_there_is_no_data(page, message):
+    with pytest.raises(UpstreamFormatError, match=message) as info:
+        taifex.decode_and_parse_csv(page)
+    assert "不代表沒有資料" in str(info.value) and not taifex.is_download_reply(page)
+
+
+def test_an_empty_body_is_an_error():
+    with pytest.raises(UpstreamFormatError, match="空白"):
+        taifex.decode_and_parse_csv(b"")
+    assert not taifex.is_download_reply(b"") and taifex.is_download_reply("日期,契約\r\n".encode("cp950"))
+
+
+def test_a_maintenance_page_stops_the_latest_day_lookup_and_is_not_kept(monkeypatch):
+    """以前維護頁被當成「查無資料」：連查 15 天、快取 5 分鐘，最後告訴使用者那幾天沒有資料."""
+    page = "<html><body>系統維護中</body></html>".encode()
+    with scripted_server((200, {}, page), (200, {}, page)) as (url, seen):
+        monkeypatch.setattr("sources.taifex.institutional.FUT_AND_OPT_DATE_DOWN_URL", url)
+        client = TWSEAPIClient(request_interval=0)
+        fn = register_module_tools(futures_position, client)["get_futures_institutional"]
+        for _ in range(2):
+            with pytest.raises(ToolError, match="^查詢失敗: 來源網站維護中，請稍後再試（不代表沒有資料）$"):
+                fn()
+        assert len(seen) == 2
 
 
 def test_blank_lines_are_skipped_and_cp950_characters_decode():
     body = _csv(["日期", "商品(契約)", "商品名稱"], [["2026/09/29", "DS", "宏碁期貨"]]) + b"\r\n\r\n"
     header, rows = taifex.decode_and_parse_csv(body)
-    assert rows == [["2026/09/29", "DS", "宏碁期貨"]]
+    assert list(rows) == [["2026/09/29", "DS", "宏碁期貨"]]
 
 
 @pytest.mark.parametrize("value,expected", [("TXF", True), ("tx", True), ("臺股期貨", False), ("", False)])

@@ -14,9 +14,9 @@ layout checked 2005–2026.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from typing import NamedTuple
 
 from utils.api_client import TWSEAPIClient
 from utils.taifex import TAIFEX_DOWNLOAD_BASE
@@ -33,8 +33,7 @@ FUTURES_FIELDS = QUOTE_FIELDS + ("漲跌價", "漲跌%")
 OPTIONS_FIELDS = QUOTE_FIELDS + ("履約價", "買賣權")
 
 
-@dataclass(frozen=True)
-class FuturesQuote:
+class FuturesQuote(NamedTuple):
     day: date
     contract: str                  # 契約: TX, MTX, CDF …
     month: str                     # 到期月份(週別): "202501", "202501W2", spread "202501/202502"
@@ -52,8 +51,8 @@ class FuturesQuote:
     session: str                   # 交易時段: 一般 / 盤後
 
 
-@dataclass(frozen=True)
-class OptionQuote:
+class OptionQuote(NamedTuple):
+    # A month of TXO is 131,314 of these.
     day: date
     contract: str                  # 契約: TXO, TEO …
     month: str                     # 到期月份(週別): "202501", "202501W2", "202610F4"

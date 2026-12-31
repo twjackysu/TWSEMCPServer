@@ -1,11 +1,10 @@
-"""tools/company/esg.py 的三支全市場清單與 tools/market/statistics.py（不打網路）。"""
+"""tools/company/esg.py 的三支全市場清單（不打網路）。"""
 
 import pytest
 
 from tests.helpers import register_module_tools
 from tests.offline import OfflineClient
 from tools.company import esg
-from tools.market import statistics
 
 pytestmark = pytest.mark.offline
 
@@ -36,12 +35,3 @@ def test_a_company_with_any_of_the_inclusive_finance_figures_is_listed():
 def test_no_company_reporting_a_value_says_so(endpoint, tool):
     fn = register_module_tools(esg, OfflineClient({endpoint: [_row("2330", "台積電")]}))[tool]
     assert "無" in fn() or "沒有" in fn()
-
-
-def test_five_second_statistics_show_the_latest_rows():
-    rows = [{"Time": f"09000{i}", **{field: str(i) for field in statistics.CUMULATIVE_FIELDS.values()}} for i in range(5)]
-    tool = register_module_tools(statistics, OfflineClient({"/exchangeReport/MI_5MINS": rows}))["get_real_time_trading_stats"]
-    text = tool(limit=2)
-    assert text.startswith("最新5秒委託成交統計 (共 5 筆，顯示最新 2 筆):")
-    assert "時間: 090002" not in text and text.index("時間: 090003") < text.index("時間: 090004")
-    assert "  累計成交金額(百萬): 4" in text

@@ -9,13 +9,15 @@ have no download-page counterpart.
 
 import csv
 import io
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import date, datetime, timedelta
+from itertools import chain
 from typing import Literal, TypeVar
 
+from .api_client import is_not_html
 from .date_helper import LATEST_LOOKBACK_DAYS, check_order, taipei_today
 from .deadline import time_budget
-from .errors import InvalidArgument
+from .errors import InvalidArgument, UpstreamFormatError, page_message
 from .http_transport import BROWSER_USER_AGENT
 
 # TAIFEX requires a browser-like User-Agent (the default stock-mcp/1.0 gets HTML)
@@ -41,7 +43,12 @@ LATEST_LOOKUP_BUDGET = 60
 # contract's 三大法人 ~6,000 and one option contract ~23,000 a month.
 MAX_OUTPUT_ROWS = 300
 
-ParsedCsv = tuple[list[str], list[list[str]]]
+# How a download page says that it has nothing for a query, in an alert() of a small UTF-8 page: no data on that day, dates
+# outside what it keeps, more days than it serves at once. Checked 2026-12-31 (holiday, 1995, 2027, a year of large
+# traders); an unknown contract and most empty days are a CSV of just the header. Any other page is not an answer.
+NO_DATA_ALERTS = tuple(text.encode() for text in ("查無資料", "日期時間錯誤", "查詢區間不得超過"))
+
+ParsedCsv = tuple[list[str], Iterator[list[str]]]
 T = TypeVar("T")
 
 
@@ -72,35 +79,42 @@ def parse_date_range(
     return start_dt, end_dt
 
 
-def decode_and_parse_csv(body: bytes) -> ParsedCsv | None:
-    """Decode a Big5 (cp950) CSV response body from a www.taifex.com.tw download endpoint.
+def says_no_data(body: bytes) -> bool:
+    """Whether ``body`` is a download page's own notice that it has nothing for the query."""
+    return any(alert in body for alert in NO_DATA_ALERTS)
 
-    These endpoints return an HTML alert page (not an HTTP error status) when the query is
-    rejected (bad/out-of-range dates, missing contract), so that case is detected here and
-    signaled as None rather than surfaced as parsed rows. Returns (header, data_rows).
+
+def is_download_reply(body: bytes) -> bool:
+    """``cache_if`` for a download page: its CSV or its no-data notice, not a maintenance or error page or nothing at all."""
+    return says_no_data(body) or (is_not_html(body) and bool(body.strip()))
+
+
+def decode_and_parse_csv(body: bytes) -> ParsedCsv | None:
+    """(header, data rows) of a CSV from a www.taifex.com.tw download page, or None when TAIFEX says it has nothing.
+
+    The rows are read as they are asked for: a month of TXO is 12 MB and 131,314 rows, 180 MB as lists of strings.
+    A page that is neither the CSV nor TAIFEX's no-data notice raises ``UpstreamFormatError``: a site under maintenance
+    has not said that the day is empty.
     """
+    if not is_not_html(body):
+        if says_no_data(body):
+            return None
+        raise UpstreamFormatError(page_message(body))
+
     # cp950 (Microsoft's Big5) rather than Python's strict big5: TAIFEX's CSVs use its
     # extension characters, e.g. 碁 in 宏碁期貨, which big5 turns into mojibake.
-    text = body.decode("cp950", errors="replace")
-    # Rejected queries and days with nothing published yet come back as an HTML page
-    # (starting with <!DOCTYPE HTML ...> or <html>), never as CSV.
-    if "DateTime error" in text or text.lstrip().startswith("<"):
-        return None
-
-    rows = list(csv.reader(io.StringIO(text)))
-    if len(rows) < 2:
-        return None
-
-    header, data_rows = rows[0], rows[1:]
+    lines = csv.reader(io.TextIOWrapper(io.BytesIO(body), encoding="cp950", errors="replace", newline=""))
+    header = next(lines, None)
+    if header is None:
+        raise UpstreamFormatError("期交所回應是空白的，請稍後再試（不代表沒有資料）")
     # Tolerate a 1-column length mismatch: some endpoints (e.g. optDataDown) have a
     # trailing comma in the header row that isn't present in data rows.
     min_cols = max(len(header) - 1, 1)
     # Blank lines parse as [] — a day with nothing published yet comes back as a header
     # followed by blank lines.
-    data_rows = [r for r in data_rows if len(r) >= min_cols and r[0].strip()]
-    if not data_rows:
-        return None
-    return header, data_rows
+    rows = (r for r in lines if len(r) >= min_cols and r[0].strip())
+    first = next(rows, None)
+    return None if first is None else (header, chain([first], rows))
 
 
 def fetch_period(

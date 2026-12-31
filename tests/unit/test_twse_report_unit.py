@@ -10,8 +10,9 @@ from sources.twse.bwibbu_d import valuation_ratios
 from sources.twse.fmnptk import yearly_trading
 from sources.twse.fmsrfk import monthly_trading
 from sources.twse.fmtqik import market_turnover
+from sources.twse.mi_5mins import order_statistics
 from sources.twse.mi_5mins_hist import taiex_history
-from sources.twse.mi_index import index_quotes, stock_quotes
+from sources.twse.mi_index import index_quotes, market_breadth, stock_quotes
 from sources.twse.mi_margn import margin_balances
 from sources.twse.mi_qfiis import foreign_holdings
 from sources.twse.report import fetch_report
@@ -31,6 +32,7 @@ DAY = "20261227"
 READERS = {
     "T86": t86_flows, "MI_MARGN": margin_balances, "MI_QFIIS": foreign_holdings, "TWTB4U": day_trading,
     "FMTQIK": market_turnover, "MI_5MINS_HIST": taiex_history, "MI_INDEX 個股": stock_quotes, "MI_INDEX 指數": index_quotes,
+    "MI_INDEX 漲跌家數": market_breadth, "MI_5MINS": order_statistics,
     "BWIBBU_d": valuation_ratios, "BFI82U": institutional_amounts,
     "STOCK_DAY": lambda c: stock_day_month(c, "2330", 2026, 12), "STOCK_DAY_AVG": lambda c: monthly_closes(c, "2330"),
     "FMSRFK": lambda c: monthly_trading(c, "2330"), "FMNPTK": lambda c: yearly_trading(c, "2330", DAY),

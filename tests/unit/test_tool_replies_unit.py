@@ -48,7 +48,7 @@ def test_every_openapi_tool_says_so_when_the_source_has_no_data():
         checked += 1
         if not (reply.startswith(("查無", "目前沒有")) or "沒有" in reply):
             silent.append(f"{tool.name}: {reply!r}")
-    assert checked >= 100
+    assert checked >= 95
     assert not silent, silent
 
 

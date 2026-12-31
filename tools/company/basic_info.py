@@ -10,6 +10,7 @@ from toolkit import (
     StockCode,
     create_company_tool,
     create_list_tool,
+    dated,
     handle_api_errors,
     with_values,
 )
@@ -31,12 +32,31 @@ def _fmt_ownership_change(i):
     return result
 
 
-def _fmt_cumulative_voting(i):
-    result = f"- {i.get('公司名稱', 'N/A')} ({i.get('公司代號', 'N/A')}): {i.get('董監事選任方式', 'N/A')}"
-    meeting_date = i.get("股東常(臨時)會日期-日期", "")
-    if meeting_date:
-        result += f" (股東會日期: {meeting_date})"
-    return result + "\n"
+_ELECTED = {"是": "當選", "否": "未當選", "": "（尚無選舉結果）"}
+
+
+def _elections(rows: Sequence[TWSEDataItem]) -> list[TWSEDataItem]:
+    """One row per meeting that elects directors, its candidates by class and result under ``候選人``, of a feed with one row
+    per candidate (and one for each meeting without an election)."""
+    meetings: dict[tuple, TWSEDataItem] = {}
+    for r in rows:
+        if r.get("是否選任董監事") == "否" or not r.get("公司代號"):
+            continue
+        key = tuple(r.get(field) for field in ("公司代號", "股東常(臨時)會日期-日期", "股東常(臨時)會日期-常或臨時"))
+        candidates = meetings.setdefault(key, {**r, "候選人": {}})["候選人"]
+        if r.get("候選人姓名"):
+            elected = r.get("是否當選") or ""
+            result = f"{r.get('候選人類別', 'N/A')}{_ELECTED.get(elected, f'（是否當選：{elected}）')}"
+            candidates.setdefault(result, []).append(" ".join(r["候選人姓名"].split()))
+    return list(meetings.values())
+
+
+def _fmt_election(i):
+    nominated = "，採候選人提名制" if i.get("是否採候選人提名制選任董監事") == "是" else ""
+    lines = [f"- {i.get('公司名稱', 'N/A')} ({i.get('公司代號', 'N/A')}): 股東{i.get('股東常(臨時)會日期-常或臨時', '會')} "
+             f"{i.get('股東常(臨時)會日期-日期', 'N/A')}（{i.get('董監事選任方式', 'N/A')}{nominated}）"]
+    lines += [f"  {result}: {'、'.join(names)}" for result, names in i["候選人"].items()]
+    return "\n".join(lines) + "\n"
 
 
 def _fmt_proposal_exercise(i):
@@ -53,12 +73,35 @@ def _fmt_proposal_exercise(i):
 def _fmt_insufficient_shares(i):
     shortages = [f"{who}不足 {i[field]} 股" for who, field in (("董事", "全體董事不足股數"), ("監察人", "全體監察人不足股數"))
                  if not is_empty_or_na(i.get(field))]
-    return f"- {i.get('公司名稱', 'N/A')} ({i.get('公司代號', 'N/A')}): {', '.join(shortages)}\n"
+    return f"- {i.get('公司名稱', 'N/A').strip()} ({i.get('公司代號', 'N/A')}): {', '.join(shortages)}\n"
 
 
-def _companies(rows: Sequence[TWSEDataItem]) -> list[TWSEDataItem]:
-    """One row per company, by code, of a feed with one row per director."""
-    return sorted({r["公司代號"]: r for r in rows if r.get("公司代號")}.values(), key=lambda r: r["公司代號"])
+def _independent_directors(rows: Sequence[TWSEDataItem]) -> list[TWSEDataItem]:
+    """One row per independent director, by company, with the number of posts held elsewhere under ``兼任職數``, of a feed with
+    one row per post and other directors too.
+
+    The posts are counted, not named: from a director's second post on, the feed publishes the election date in place of
+    the other company's name (4,393 of 8,394 rows on 2026-12-31). 主要現職 names them.
+    """
+    directors: dict[tuple, TWSEDataItem] = {}
+    for r in rows:
+        if not r.get("公司代號") or "獨立" not in r.get("職稱", ""):
+            continue
+        director = directors.setdefault((r["公司代號"], r.get("姓名")), {**r, "兼任職數": 0})
+        director["兼任職數"] += bool((r.get("其他公司職稱") or r.get("目前兼任其他公司名稱") or "").strip())
+    return sorted(directors.values(), key=lambda r: r["公司代號"])
+
+
+def _fmt_independent_director(i):
+    posts = f"，兼任其他公司 {i['兼任職數']} 職" if i["兼任職數"] else ""
+    now = "、".join(" ".join(line.split()) for line in (i.get("主要現職") or "").splitlines() if line.strip())
+    return (f"- {i.get('公司名稱', 'N/A')} ({i['公司代號']}) {i['職稱']} {i.get('姓名', 'N/A')}（就任 {i.get('就任日期', 'N/A')}{posts}）"
+            f"{f': 主要現職 {now}' if now else ''}\n")
+
+
+def _fmt_disposal(i):
+    return (f"- {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')}): 處置期間 {i.get('DispositionPeriod', 'N/A')} | "
+            f"{i.get('DispositionMeasures', 'N/A')} | 原因 {i.get('ReasonsOfDisposition', 'N/A')} | 公布日期 {i.get('Date', 'N/A')}\n")
 
 
 def _fmt_meeting_announcement(i):
@@ -91,10 +134,11 @@ _INSUFFICIENT_MONTHS = ("連續不足達3個月", "連續不足達4個月", "連
 SIMPLE_LIST_TOOLS: list[ListToolSpec] = [
     ListToolSpec(
         endpoint="/announcement/punish", name="get_market_disposal_stocks",
-        summary="查詢集中市場公布處置股票。",
+        summary="查詢集中市場公布處置股票：處置期間、第幾次處置與原因。",
         label="集中市場公布處置股票", empty_data_type="集中市場公布處置股票",
         filter_field="Name", name_hint="股票名稱關鍵字（選填）",
-        formatter=lambda i: f"- {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')}): {i.get('DispositionMeasures', 'N/A')} - {i.get('ReasonsOfDisposition', 'N/A')}\n",
+        prepare=with_values("Code"),
+        formatter=_fmt_disposal,
     ),
     ListToolSpec(
         endpoint="/opendata/t187ap24_L", name="get_companies_with_ownership_changes",
@@ -108,14 +152,16 @@ SIMPLE_LIST_TOOLS: list[ListToolSpec] = [
         summary="查詢上市公司經營權及營業範圍異(變)動專區-經營權異動且營業範圍重大變更停止買賣公司。",
         label="經營權異動且營業範圍重大變更停止買賣公司資料",
         empty_data_type="經營權異動且營業範圍重大變更停止買賣公司",
-        formatter=lambda i: f"- {i.get('公司名稱', 'N/A')} ({i.get('公司代號', 'N/A')}): {i.get('停止買賣開始日', 'N/A')}\n",
+        prepare=with_values("公司代號"),  # with no such company the feed holds one blank row
+        formatter=lambda i: f"- {i.get('公司名稱', 'N/A')} ({i.get('公司代號', 'N/A')}): 停止買賣開始日 {i.get('停止買賣開始日', 'N/A')}\n",
     ),
     ListToolSpec(
         endpoint="/opendata/t187ap27_L", name="get_companies_ownership_changes_business_scope_trading",
         summary="查詢上市公司經營權及營業範圍異(變)動專區-經營權異動且營業範圍重大變更列為變更交易公司。",
         label="經營權異動且營業範圍重大變更列為變更交易公司資料",
         empty_data_type="經營權異動且營業範圍重大變更列為變更交易公司",
-        formatter=lambda i: f"- {i.get('公司名稱', 'N/A')} ({i.get('公司代號', 'N/A')}): {i.get('變更交易開始日', 'N/A')}\n",
+        prepare=with_values("公司代號"),
+        formatter=lambda i: f"- {i.get('公司名稱', 'N/A')} ({i.get('公司代號', 'N/A')}): 變更交易開始日 {i.get('變更交易開始日', 'N/A')}\n",
     ),
     ListToolSpec(
         endpoint="/opendata/t187ap33_L", name="get_company_ceo_dual_role",
@@ -126,10 +172,12 @@ SIMPLE_LIST_TOOLS: list[ListToolSpec] = [
     ),
     ListToolSpec(
         endpoint="/opendata/t187ap34_L", name="get_companies_cumulative_voting",
-        summary="查詢上市公司採累積投票制、全額連記法、候選人提名制選任董監事及當選資料彙總表。",
-        label="上市公司採累積投票制選任董監事資料", empty_data_type="上市公司採累積投票制選任董監事",
+        summary="查詢上市公司採累積投票制、全額連記法、候選人提名制選任董監事及當選資料彙總表："
+                "每場改選董監事的股東會，其董事與獨立董事候選人及是否當選。",
+        label="上市公司選任董監事的股東會資料", empty_data_type="上市公司選任董監事的股東會",
         filter_field="公司名稱", name_hint=_COMPANY_NAME_HINT,
-        formatter=_fmt_cumulative_voting,
+        prepare=_elections,
+        formatter=_fmt_election,
     ),
     ListToolSpec(
         endpoint="/opendata/t187ap35_L", name="get_company_shareholder_proposal_exercise",
@@ -148,11 +196,11 @@ SIMPLE_LIST_TOOLS: list[ListToolSpec] = [
     ),
     ListToolSpec(
         endpoint="/opendata/t187ap30_L", name="get_companies_with_independent_directors",
-        summary="查詢上市公司獨立董監事兼任情形彙總表。",
-        label="具有獨立董監事資料的上市公司", empty_data_type="上市公司獨立董監事兼任情形",
+        summary="查詢上市公司獨立董監事兼任情形彙總表：每位獨立董事的就任日期、兼任其他公司的職數與主要現職。",
+        label="上市公司獨立董事資料", empty_data_type="上市公司獨立董監事兼任情形",
         filter_field="公司名稱", name_hint=_COMPANY_NAME_HINT,
-        prepare=_companies,
-        formatter=lambda i: f"- {i.get('公司名稱', 'N/A')} ({i.get('公司代號', 'N/A')})\n",
+        prepare=_independent_directors,
+        formatter=_fmt_independent_director,
     ),
     ListToolSpec(
         endpoint="/opendata/t187ap38_L", name="get_company_shareholder_meeting_announcements",
@@ -196,12 +244,8 @@ SIMPLE_BASIC_INFO_TOOLS: list[CompanyToolSpec] = [
                     "根據股票代號查詢上市公司金管會證券期貨局裁罰案件專區。"),
     CompanyToolSpec("/opendata/t187ap29_A_L", "get_company_director_compensation",
                     "根據股票代號查詢上市公司董事酬金相關資訊。"),
-    CompanyToolSpec("/opendata/t187ap29_B_L", "get_company_supervisor_compensation",
-                    "根據股票代號查詢上市公司監察人酬金相關資訊。"),
     CompanyToolSpec("/opendata/t187ap29_C_L", "get_company_consolidated_director_compensation",
                     "根據股票代號查詢上市公司合併報表董事酬金相關資訊。"),
-    CompanyToolSpec("/opendata/t187ap29_D_L", "get_company_consolidated_supervisor_compensation",
-                    "根據股票代號查詢上市公司合併報表監察人酬金相關資訊。"),
     CompanyToolSpec("/opendata/t187ap23_L", "get_company_information_disclosure_violations",
                     "根據股票代號查詢上市公司違反資訊申報、重大訊息及說明記者會規定專區。"),
     CompanyToolSpec("/opendata/t187ap03_P", "get_public_company_profile",
@@ -230,7 +274,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
         listed = [f"{months}: {row[months]}" for row in rows for months in _INSUFFICIENT_MONTHS if (row.get(months) or "").strip()]
         if not listed:
             return MSG_NO_DATA.format(data_type="董監事持股不足法定成數連續達 3 個月以上的公司")
-        return "董監事持股不足法定成數連續達 3 個月以上的公司：\n\n" + "\n".join(listed)
+        return dated("董監事持股不足法定成數連續達 3 個月以上的公司", rows) + "：\n\n" + "\n".join(listed)
 
     @mcp.tool
     @handle_api_errors()
@@ -249,8 +293,9 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     @handle_api_errors()
     def get_company_board_pledged_shares() -> str:
         """查詢上市公司董事、監察人質權設定占董事及監察人實際持有股數彙總表。"""
-        ranges = [f"質權比例 {row.get('百分比', 'N/A')}%：\n{row['公司名稱']}"
-                  for row in client.fetch_data("/opendata/t187ap09_L") if row.get("公司名稱")]
+        rows = client.fetch_data("/opendata/t187ap09_L")
+        # 百分比 is published as "90 以上"
+        ranges = [f"質權比例 {'% '.join(row.get('百分比', 'N/A').split())}：\n{row['公司名稱']}" for row in rows if row.get("公司名稱")]
         if not ranges:
             return MSG_NO_DATA.format(data_type="董監事質權設定占實際持有股數")
-        return "董監事質權設定占實際持有股數資料：\n\n" + "\n\n".join(ranges)
+        return dated("董監事質權設定占實際持有股數資料", rows) + "：\n\n" + "\n\n".join(ranges)

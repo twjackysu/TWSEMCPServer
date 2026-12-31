@@ -8,7 +8,7 @@ data table under a two-row header (rowspan / colspan)::
                                                                                        最低 | 最高       起 | 迄
     1 | 2303 | 聯電 | 99/02/02 | 1 | 50,561,081,000 | 300,000,000 | 10.95 | 25.85 | 99/02/03 | 99/04/02 | Y | …
 
-Every few hundred rows a new ``<table>`` starts, header repeated; ``utils.mops.parse_html_tables`` splits them.
+Every few hundred rows a new ``<table>`` starts, header repeated; ``sources.markup.parse_html_tables`` splits them.
 Headers carry ``<br>`` line breaks and red notes such as (空白為尚在執行中), which are dropped before the
 columns are looked up by name. 買回達一定標準資料 is a button, so its cell is empty. Numbers have thousands
 separators; the 本次… columns are empty while a buyback is still running. A range without buybacks is a page
@@ -21,10 +21,11 @@ from decimal import Decimal
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import roc_date
 from utils.errors import UpstreamFormatError
-from utils.mops import mops_legacy_post, parse_html_tables
+from utils.mops import mops_legacy_post
 from utils.parse import decimal_or_none, int_or_none
 
 from ..columns import column_index
+from ..markup import parse_html_tables
 from ..replies import same_width
 from .legacy import UNEXPECTED_PAGE, two_row_header
 

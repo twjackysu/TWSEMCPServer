@@ -7,7 +7,7 @@ from decimal import Decimal
 
 import pytest
 
-from sources.twse.mi_index import index_quotes, stock_quotes
+from sources.twse.mi_index import Breadth, index_quotes, market_breadth, stock_quotes
 from tests.offline import OfflineClient
 from utils.errors import UpstreamFormatError
 
@@ -98,3 +98,36 @@ def test_latest_day_omits_date_and_past_day_sends_it():
     stock_quotes(_client(route))
     stock_quotes(_client(route), "24", "20260930")
     assert seen == [{"response": "json", "type": "ALLBUT0999"}, {"response": "json", "type": "24", "date": "20260930"}]
+
+
+# ---------- type=MS 漲跌證券數 ----------
+
+BREADTH_ROWS = [["上漲(漲停)", "5,948(54)", "554(24)"], ["下跌(跌停)", "4,843(232)", "412(0)"], ["持平", "1,046", "96"],
+                ["未成交", "27,206", "15"], ["無比價", "3,432", "14"]]
+
+
+def _breadth(rows=None, title="漲跌證券數合計", date="20261231"):
+    return _client({"stat": "OK", "date": date, "tables": [
+        {"title": "115年12月31日 大盤統計資訊", "fields": ["成交統計"], "data": [["總計"]]},
+        {"title": title, "fields": ["類型", "整體市場", "股票"], "data": BREADTH_ROWS if rows is None else rows}]})
+
+
+def test_breadth_splits_the_limit_count_from_the_total():
+    day = market_breadth(_breadth())
+    assert day.date == "20261231"
+    assert day.scopes == [Breadth("整體市場", 5948, 54, 4843, 232, 1046, 27206, 3432), Breadth("股票", 554, 24, 412, 0, 96, 15, 14)]
+
+
+def test_breadth_of_a_holiday_and_of_the_years_before_it_was_published():
+    assert market_breadth(_client({"stat": "很抱歉，沒有符合條件的資料!"}), "20261227") is None
+    assert market_breadth(_breadth(title="大盤成交統計", date="20090105"), "20090105") is None
+
+
+@pytest.mark.parametrize("client, date", [
+    (_breadth(title="漲跌家數"), "20261231"), (_breadth(title="漲跌家數"), ""),                  # 表改名
+    (_breadth([["漲", "1(0)", "1(0)"], *BREADTH_ROWS[1:]]), ""),                              # 類型改名
+    (_breadth([["上漲(漲停)", "5,948 / 54", "1(0)"], *BREADTH_ROWS[1:]]), ""),                  # 數字格式改變
+])
+def test_a_changed_breadth_table_is_an_error(client, date):
+    with pytest.raises(UpstreamFormatError, match="漲跌證券數合計"):
+        market_breadth(client, date)

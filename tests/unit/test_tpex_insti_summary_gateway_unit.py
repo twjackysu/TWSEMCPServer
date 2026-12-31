@@ -66,8 +66,8 @@ def test_renamed_column_or_row_width_change_is_an_error():
         _summary({"stat": "ok"})
 
 
-def test_a_period_without_data_has_no_amounts():
-    assert _summary(reply([], subtitle="")).amounts == []
+def test_a_period_without_data_is_none():
+    assert _summary(reply([], subtitle="")) is None and _summary(reply([[]], subtitle="")) is None
 
 
 def test_request_parameters():

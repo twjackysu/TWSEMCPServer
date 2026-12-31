@@ -30,8 +30,8 @@ def _routes(seen):
         seen["otc_quotes_date"] = params.get("date")
         row = ["6488", "環球晶", "945.00", "-3.00", "1", "1", "1", "9,000"] + ["0"] * 9
         if params.get("type") == "24":
-            return {"tables": [{"category": "半導體類", "fields": OTC_QUOTE_FIELDS, "data": [row]}]}
-        return {"tables": [{"fields": OTC_QUOTE_FIELDS, "data": [row]}]}
+            return {"stat": "ok", "tables": [{"category": "半導體類", "fields": OTC_QUOTE_FIELDS, "data": [row]}]}
+        return {"stat": "ok", "tables": [{"fields": OTC_QUOTE_FIELDS, "data": [row]}]}
 
     def listed_members(params, _b):
         if params.get("type") == "24":
@@ -44,7 +44,7 @@ def _routes(seen):
             ["2330", "台積電", "2,475.00", "0.89", 114, "28.69", "9.98", "115/2"],
             ["2317", "鴻海", "200.00", "5.00", 114, "-", "1.20", "115/2"]]},
         "/afterTrading/MI_INDEX": listed_members,
-        "/afterTrading/peQryDate": {"date": "20260929", "tables": [{"fields": PE_FIELDS, "data": [
+        "/afterTrading/peQryDate": {"stat": "ok", "date": "20260929", "tables": [{"fields": PE_FIELDS, "data": [
             ["6488", "環球晶", "45.87", "7.7", 114, "0.81", "4.67", "115Q2"]]}]},
         "/afterTrading/otc": otc_quotes,
         "/opendata/t187ap03_L": [{"公司代號": "2330", "產業別": "24"}],
@@ -120,7 +120,8 @@ def test_peers_report_median_rank_and_always_show_target():
     data = result.structured_content
     assert data["peer_count"] == 2 and data["median_pe"] == pytest.approx(37.28)
     assert data["pe_rank"] == {"position": 2, "of": 2} and data["pb_rank"] == {"position": 1, "of": 2}
-    assert [s["code"] for s in data["peers"]] == ["2330", "6488"] and data["not_shown"] == 1
+    assert [s["code"] for s in data["peers"]] == ["2330", "6488"] and data["not_shown"] == 0
+    assert "未列出" not in text  # 兩家都列出了，不能說還有一家
 
 
 def test_peers_of_an_unknown_stock_is_an_error():

@@ -11,7 +11,7 @@ def stock_trend_analysis_prompt(stock_symbol: str, period: str) -> str:
 - **短期分析（1–30 天）：**
   - **技術面**：`get_stock_daily_trading(stock_no=code)` — 個股日成交價量與統計資料
   - **技術面**：`get_technical_indicators(code)` — MA5/10/20/60、KD、RSI、MACD、布林通道（預設使用還原權息價）
-  - **技術面**：`get_real_time_trading_stats()` — 即時市場統計（每5秒更新）
+  - **技術面**：`get_market_gain_loss_statistics()` — 全市場漲跌家數（個股走勢與大盤是否同向）
   - **籌碼面**：`get_margin_balance(stock_no=code)` — 個股融資融券餘額
   - **籌碼面**：`get_shareholding_distribution(code, weeks=4)` — 集保戶股權分散逐週趨勢（千張大戶 vs 散戶持股比例與週變化）
   - **籌碼面**：`get_company_insider_holding_changes(code)` — 董監、經理人本月持股增減與設質
@@ -46,7 +46,7 @@ def stock_trend_analysis_prompt(stock_symbol: str, period: str) -> str:
 ### 分析流程（非結論範本，僅示意步驟）：
 
 **短期分析：**
-1. 呼叫 `get_stock_daily_trading(stock_no={stock_symbol})` 與 `get_real_time_trading_stats()`，依實際回傳的股價、成交量數據描述短期價量狀況。
+1. 呼叫 `get_stock_daily_trading(stock_no={stock_symbol})` 與 `get_market_gain_loss_statistics()`，依實際回傳的股價、成交量與全市場漲跌家數描述短期價量狀況。
 2. 呼叫 `get_technical_indicators({stock_symbol})`，依實際回傳的均線、KD、RSI、MACD、布林通道數值描述短期技術位置。
 3. 呼叫 `get_margin_balance(stock_no={stock_symbol})` 與 `get_foreign_investment_by_industry()`，依實際回傳數據描述融資融券與外資流向；再以 `get_shareholding_distribution({stock_symbol})` 與 `get_company_insider_holding_changes({stock_symbol})` 觀察大戶與內部人動向。
 4. 呼叫 `get_daily_day_trading_targets(stock_no={stock_symbol})`，依實際數據描述當沖熱度所反映的市場情緒。

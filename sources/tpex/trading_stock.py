@@ -21,13 +21,14 @@ from datetime import date
 from decimal import Decimal
 
 from utils.api_client import TWSEAPIClient
-from utils.date_helper import parse_roc_date, slash_date
+from utils.date_helper import parse_roc_date
 from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import month_cache_ttl
 from ..columns import column_index
-from ..replies import first_table, same_width
+from ..replies import same_width
+from .report import fetch_report
 
 TRADING_STOCK_URL = "https://www.tpex.org.tw/www/zh-tw/afterTrading/tradingStock"
 SOURCE = "afterTrading/tradingStock"
@@ -60,20 +61,15 @@ def trading_stock_month(client: TWSEAPIClient, code: str, year: int, month: int)
     """``code``'s trading days in ``year``-``month``, or None when it is not an OTC code: TPEx answers every code with
     an empty table, and only one it knows with its ``name`` (checked 2026-12-31 with stocks, ETFs and a future
     month). Raises ``UpstreamFormatError`` if the reply's shape or columns changed."""
-    resp = client.fetch_json(
-        TRADING_STOCK_URL,
-        params={"code": code, "date": slash_date(f"{year}{month:02d}01"), "response": "json"},
-        cache_ttl=month_cache_ttl(year, month),
-    )
-    table = first_table(resp, SOURCE)
-    data, name = table.get("data") or [], str(resp.get("name") or "").strip()
-    if not data:
+    report, table = fetch_report(client, TRADING_STOCK_URL, SOURCE, month_cache_ttl(year, month), f"{year}{month:02d}01", code=code)
+    name = str(report.get("name") or "").strip()
+    if not table["data"]:
         return TradingStockMonth(code=code, name=name, rows=[]) if name else None
     fields = ["".join(str(f).split()) for f in table.get("fields") or []]
     volume = next((name for name in VOLUME_FIELDS if name in fields), VOLUME_FIELDS[0])
     col = column_index(fields, FIELDS + (volume,), SOURCE)
     rows = []
-    for r in same_width(data, fields, SOURCE):
+    for r in same_width(table["data"], fields, SOURCE):
         day = parse_roc_date(r[col["日期"]])
         if day is None:
             raise UpstreamFormatError(f"{SOURCE} 日期格式已變更：{r[col['日期']]!r}")

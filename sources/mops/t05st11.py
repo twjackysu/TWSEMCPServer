@@ -16,8 +16,9 @@ kept as published. A month without a filing is a page saying 查無資料, an un
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
-from utils.mops import mops_legacy_post, parse_html_tables
+from utils.mops import mops_legacy_post
 
+from ..markup import parse_html_tables
 from .legacy import UNEXPECTED_PAGE
 
 NO_DATA_TEXTS = ("查無資料", "公司不存在")

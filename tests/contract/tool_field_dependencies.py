@@ -12,30 +12,29 @@ Extra fields added by TWSE are fine; missing required fields mean a tool is brok
 
 TOOL_REQUIRED_FIELDS: dict[str, list[str]] = {
     # --- market.py ---
-    "/Announcement/BFZFZU_T": ["Code", "Date", "Name", "Number"],
+    "/Announcement/BFZFZU_T": ["Code", "Date", "Name"],
     "/announcement/notetrans": ["Code", "Name", "RecentlyMetAttentionSecuritiesCriteria"],
     "/announcement/notice": ["ClosingPrice", "Code", "Date", "Name", "Number", "NumberOfAnnouncement", "PE", "TradingInfoForAttention"],
-    "/announcement/punish": ["Code", "DispositionMeasures", "Name", "ReasonsOfDisposition"],
-    "/exchangeReport/BFI84U": ["Code", "Name", "Reason"],
+    "/announcement/punish": ["Code", "Date", "DispositionMeasures", "DispositionPeriod", "Name", "ReasonsOfDisposition"],
+    "/exchangeReport/BFI84U": ["Code", "EndDate", "Name", "Reason", "StartDate"],
     "/exchangeReport/BFT41U": ["AskVolume", "BidVolume", "Code", "Name", "TradePrice", "TradeValue", "TradeVolume", "Transaction"],
-    "/exchangeReport/MI_INDEX4": ["Change", "Date", "FormosaIndex", "TradeValue"],
     "/exchangeReport/MI_INDEX20": ["Change", "ClosingPrice", "Code", "Date", "Dir", "Name", "Rank", "TradeVolume", "Transaction"],
     "/exchangeReport/STOCK_FIRST": ["Code", "Name", "TradeValue", "TradeVolume"],
     "/exchangeReport/TWT53U": ["Code", "Name", "TradePrice", "TradeVolume"],
     "/exchangeReport/TWT84U": ["Code", "Name", "TodayLimitDown", "TodayLimitUp"],
     "/exchangeReport/TWT85U": ["Code", "Name", "PeriodicCallAuctionTrading"],
-    "/exchangeReport/TWT88U": ["Code", "Name", "PriceUnderwritten"],
+    "/exchangeReport/TWT88U": ["1stTradingDate", "5thTradingDate", "AccTradingVolume", "BuySell", "Name", "PriceUnderwritten", "SecurCode",
+                               "SecurName", "TradingPrice", "TradingVolume"],
     "/exchangeReport/TWTAWU": ["Code", "Name", "TradingHaltDate", "TradingResumptionDate"],
-    "/exchangeReport/TWTBAU1": ["Code", "Name", "StartDate"],
-    "/exchangeReport/TWTBAU2": ["Code", "Name", "StartDate"],
-    "/block/BFIAUU_d": ["Date", "TradeValue", "TradeVolume"],
-    "/block/BFIAUU_m": ["Month", "TradeValue", "TradeVolume"],
-    "/block/BFIAUU_y": ["Month", "TradeValue", "TradeVolume"],
+    "/exchangeReport/TWTBAU1": ["Code", "EndDate", "Name", "Reason", "StartDate"],
+    "/block/BFIAUU_d": ["Class", "Date", "MarketSharePer", "TradeValue", "TradeVolume", "Type"],
+    "/block/BFIAUU_m": ["Class", "MarketSharePer", "Month", "TradeValue", "TradeVolume"],
+    "/block/BFIAUU_y": ["MarketSharePer", "Month", "TradeValue", "TradeVolume"],
     "/SBL/TWT96U": ["GRETAIAvailableVolume", "GRETAICode", "TWSEAvailableVolume", "TWSECode"],
-    "/opendata/twtazu_od": ["上漲", "下跌", "出表日期", "持平", "未成交", "漲停", "無比價", "跌停", "類型"],
 
-    # --- statistics.py ---
-    "/exchangeReport/MI_5MINS": ["AccAskOrders", "AccAskVolume", "AccBidOrders", "AccBidVolume", "AccTradeValue", "AccTradeVolume", "AccTransaction", "Time"],
+    # --- market/indices.py ---
+    "/indicesReport/FRMSA": ["Date", "FormosaIndex", "FormosaTotalReturnIndex"],
+    "/exchangeReport/MI_INDEX4": ["Change", "Date", "TradeValue"],
 
     # --- etf/info.py ---
     # get_etf_info 清單補上 SITCA 沒有的期信／外幣級別 ETF 時讀這些欄位；單檔查詢則逐欄全列。
@@ -47,14 +46,14 @@ TOOL_REQUIRED_FIELDS: dict[str, list[str]] = {
 
     # --- broker.py ---
     "/opendata/t187ap01": ["合計", "受託買賣", "自行買賣", "職位"],
-    "/opendata/t187ap19": ["出表日期", "公司總成交筆數", "成交月份", "成交筆數"],
-    "/opendata/t187ap20": ["券商代號", "券商名稱", "出表日期", "借方餘額", "會計科目名稱"],
-    "/opendata/t187ap21": ["券商代號", "券商名稱", "出表日期", "本月金額", "會計科目名稱"],
+    "/opendata/t187ap19": ["公司總成交筆數", "成交月份", "成交筆數"],
+    "/opendata/t187ap20": ["券商代號", "券商名稱", "借方餘額", "會計科目名稱"],
+    "/opendata/t187ap21": ["券商代號", "券商名稱", "本月金額", "會計科目名稱"],
     "/opendata/OpenData_BRK01": ["女性員工人數", "總人數", "男性員工人數", "證券商代號"],
     "/opendata/OpenData_BRK02": ["地址", "電話", "證券商代號", "證券商名稱"],
     "/brokerService/secRegData": ["BrokerageBusinessStartingDate", "Name", "SecuritiesFirmCode", "WealthManagementBusinessStartingDate"],
-    "/brokerService/brokerList": ["Address", "Code", "EstablishmentDate", "Name", "Telephone"],
-    "/opendata/t187ap18": ["券商(證券IB)簡稱", "設立日期", "證券代號"],
+    "/opendata/t187ap18": ["券商(證券IB)簡稱", "實收資本額（仟元）", "業務種類", "營業處所－承", "營業處所－經", "營業處所－自",
+                           "總經理", "證券代號", "負責人", "開業日期", "電話"],
 
     # --- company/basic_info.py ---
     "/opendata/t187ap08_L": ["全體監察人不足股數", "全體董事不足股數", "公司代號", "公司名稱"],
@@ -71,9 +70,10 @@ TOOL_REQUIRED_FIELDS: dict[str, list[str]] = {
     "/opendata/t187ap25_L": ["公司代號", "公司名稱", "季別", "年度", "營業範圍重大變更說明"],
     "/opendata/t187ap26_L": ["停止買賣開始日", "公司代號", "公司名稱"],
     "/opendata/t187ap27_L": ["公司代號", "公司名稱", "變更交易開始日"],
-    "/opendata/t187ap30_L": ["公司代號", "公司名稱"],
+    "/opendata/t187ap30_L": ["主要現職", "公司代號", "公司名稱", "其他公司職稱", "就任日期", "姓名", "目前兼任其他公司名稱", "職稱"],
     "/opendata/t187ap33_L": ["公司代號", "公司名稱", "董事長是否兼任總經理"],
-    "/opendata/t187ap34_L": ["公司代號", "公司名稱", "董監事選任方式", "股東常(臨時)會日期-日期"],
+    "/opendata/t187ap34_L": ["候選人姓名", "候選人類別", "公司代號", "公司名稱", "是否採候選人提名制選任董監事", "是否當選", "是否選任董監事",
+                             "董監事選任方式", "股東常(臨時)會日期-常或臨時", "股東常(臨時)會日期-日期"],
     "/opendata/t187ap35_L": ["公司代號", "公司名稱", "召開股東會日期", "提案內容", "股東依公司法第172條之1行使提案權-提案受理期間"],
     "/opendata/t187ap38_L": ["公司代號", "公司名稱"],
     "/opendata/t187ap41_L": ["公司代號", "公司名稱", "是否採電子投票", "股東常(臨時)會", "開會地點", "開會日期"],
@@ -108,7 +108,9 @@ TOOL_REQUIRED_FIELDS: dict[str, list[str]] = {
     "/opendata/t187ap46_L_20": ["公司代號", "公司名稱", "因與反競爭行為條例相關的法律訴訟而造成的金錢損失總額(仟元)", "報告年度"],
 
     # --- trading/warrants.py ---
-    # 只有清單模式的 _format_warrant_summary 硬編欄位；指定 code 時走
+    # t187ap37_L 只有清單模式的 _format_warrant_summary 硬編欄位；指定 code 時走
     # format_properties_with_values_multiline，不受欄位改名影響。
+    # t187ap43_L 兩欄都空白時當作沒有資料，欄位改名會被誤認成沒有資料。
+    "/opendata/t187ap43_L": ["人數", "日期"],
     "/opendata/t187ap37_L": ["最後交易日", "最新履約價格(元)/履約指數", "標的證券/指數", "權證代號", "權證簡稱", "權證類型", "類別"],
 }

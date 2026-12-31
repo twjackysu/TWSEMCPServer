@@ -1,4 +1,5 @@
-"""MI_INDEX: TWSE's after-close report for one trading day — per-stock quotes and the index board.
+"""MI_INDEX: TWSE's after-close report for one trading day — per-stock quotes, the index board and how many securities
+rose and fell.
 
 ``GET https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?response=json&type=<type>[&date=YYYYMMDD]``
 (no ``date`` = latest trading day). The reply has ``stat``, ``date`` (the day it covers) and a
@@ -14,6 +15,8 @@
 - ``IND``: index tables (價格指數／報酬指數 × 臺灣證券交易所／跨市場／臺灣指數公司) with columns
   指數 (報酬指數 in the return tables), 收盤指數, 漲跌(+/-) (HTML), 漲跌點數 (unsigned),
   漲跌百分比(%) (signed), 特殊處理註記.
+- ``MS``: 大盤統計資訊 and, from August 2011 on, "漲跌證券數合計" with columns 類型, 整體市場, 股票 and the rows
+  上漲(漲停) "5,948(54)", 下跌(跌停) "4,843(232)", 持平 "1,046", 未成交, 無比價.
 
 A non-trading day answers with another ``stat`` and no tables.
 """
@@ -23,6 +26,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from utils.api_client import TWSEAPIClient
+from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
@@ -37,6 +41,11 @@ QUOTE_FIELDS = ("證券代號", "證券名稱", "成交股數", "成交筆數", 
                 "漲跌(+/-)", "漲跌價差", "本益比")
 INDEX_FIELDS = ("收盤指數", "漲跌(+/-)", "漲跌點數", "漲跌百分比(%)")
 
+BREADTH_TABLE = "漲跌證券數合計"
+BREADTH_SCOPES = ("整體市場", "股票")
+BREADTH_SINCE = "20110810"  # the first day seen with the table (2011-07-11 has none)
+
+_COUNT_RE = re.compile(r"([\d,]+)(?:\(([\d,]+)\))?")
 _GROUP_RE = re.compile(re.escape(QUOTE_TABLE_MARK) + r"\((.*)\)\s*$")
 
 
@@ -99,6 +108,24 @@ class IndexBoard:
     tables: list[IndexTable]
 
 
+@dataclass(frozen=True)
+class Breadth:
+    scope: str         # 整體市場 (with funds, warrants …) or 股票
+    up: int            # 上漲, 漲停 included
+    limit_up: int      # 漲停
+    down: int
+    limit_down: int
+    unchanged: int     # 持平
+    untraded: int      # 未成交
+    incomparable: int  # 無比價
+
+
+@dataclass(frozen=True)
+class BreadthDay:
+    date: str              # YYYYMMDD of the day the reply covers
+    scopes: list[Breadth]
+
+
 def _fetch(client: TWSEAPIClient, select: str, date: str) -> dict | None:
     return found_report(client, MI_INDEX_URL, "MI_INDEX", day_cache_ttl(date), type=select, date=date)
 
@@ -135,6 +162,35 @@ def stock_quotes(client: TWSEAPIClient, select: str = "ALLBUT0999", date: str = 
     group = _GROUP_RE.search(title)
     return QuoteTable(date=str(resp.get("date") or date), title=title, group=group.group(1) if group else "",
                       quotes=quotes)
+
+
+def market_breadth(client: TWSEAPIClient, date: str = "") -> BreadthDay | None:
+    """How many securities rose, fell and stood still on ``date`` (YYYYMMDD, "" = latest), or None on a non-trading day
+    and before TWSE published it (``BREADTH_SINCE``)."""
+    resp = _fetch(client, "MS", date)
+    if resp is None:
+        return None
+    source = f"MI_INDEX {BREADTH_TABLE}"
+    table = next((t for t in resp.get("tables") or [] if BREADTH_TABLE in (t.get("title") or "")), None)
+    if table is None:
+        if date and date < BREADTH_SINCE:
+            return None
+        raise UpstreamFormatError(f"{source} 不在回應的 tables 中")
+    fields = field_names(table)
+    col = column_index(fields, ("類型", *BREADTH_SCOPES), source)
+    cells = {str(r[col["類型"]]).strip(): r for r in same_width(table.get("data") or [], fields, source)}
+
+    def count(kind: str, scope: str) -> tuple[int, int]:
+        """A cell's number and the one in brackets, 0 without brackets: "5,948(54)" → (5948, 54)."""
+        found = _COUNT_RE.fullmatch(str(cells[kind][col[scope]]).strip()) if kind in cells else None
+        if found is None:
+            raise UpstreamFormatError(f"{source} 找不到「{kind}」的家數：{table.get('data')}")
+        return int(found[1].replace(",", "")), int((found[2] or "0").replace(",", ""))
+
+    return BreadthDay(date=str(resp.get("date") or date), scopes=[
+        Breadth(scope, *count("上漲(漲停)", scope), *count("下跌(跌停)", scope), unchanged=count("持平", scope)[0],
+                untraded=count("未成交", scope)[0], incomparable=count("無比價", scope)[0])
+        for scope in BREADTH_SCOPES])
 
 
 def index_quotes(client: TWSEAPIClient, date: str = "") -> IndexBoard | None:

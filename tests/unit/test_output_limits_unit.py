@@ -43,7 +43,7 @@ def _warrant_basic(i):
 
 
 def _warrant_generic(i):
-    return {f"欄位{k}": f"{i}-{k}-值" for k in range(10)}
+    return {"權證代號": f"{i:06d}", **{f"欄位{k}": f"{i}-{k}-值" for k in range(10)}}
 
 
 WARRANT_ROUTES = {

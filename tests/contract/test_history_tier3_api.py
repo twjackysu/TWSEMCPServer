@@ -1,10 +1,12 @@
 """TWSE rwd contract tests for tools/history/exright_day_trading_indices.py:
-TWT49U（除權除息計算結果）、TWTB4U（當日沖銷交易）、MI_INDEX type=IND（指數收盤）。
+TWT49U（除權除息計算結果）、TWTB4U（當日沖銷交易）、MI_INDEX type=IND（指數收盤）；以及 tools/history/market_breadth.py：
+MI_INDEX type=MS（漲跌證券數）、MI_5MINS（每 5 秒委託成交統計）。
 """
 
 from datetime import date
 
-from sources.twse.mi_index import MI_INDEX_URL, index_quotes
+from sources.twse.mi_5mins import MI_5MINS_URL, order_statistics
+from sources.twse.mi_index import BREADTH_SCOPES, MI_INDEX_URL, index_quotes, market_breadth
 from sources.twse.twt49u import exright_results
 from sources.twse.twtb4u import TWTB4U_URL, day_trading
 from tests.helpers import fetch_or_skip, gateway_or_skip
@@ -58,9 +60,25 @@ class TestIndexBoardGateway:
         assert directions <= {"+", "-", ""} and directions & {"+", "-"}, f"漲跌欄格式已變更: {directions}"
 
 
+class TestMarketBreadthGateways:
+    """get_market_gain_loss_statistics 只透過 mi_index.market_breadth 讀 type=MS 的「漲跌證券數合計」表（找不到表、類型改名、
+    「5,948(54)」格式改變都會丟 UpstreamFormatError）；get_market_order_statistics 只透過 mi_5mins.order_statistics。"""
+
+    def test_fixed_day_parses_into_counts(self):
+        day = gateway_or_skip(market_breadth, FIXED_DATE)
+        assert day is not None and day.date == FIXED_DATE and [s.scope for s in day.scopes] == list(BREADTH_SCOPES)
+
+    def test_fixed_day_parses_into_running_totals(self):
+        """現在的每 5 秒一列（13:30:00），與 2011 年以前的每分鐘一列（13:30）."""
+        for date_, last in ((FIXED_DATE, "13:30:00"), ("20090105", "13:30")):
+            day = gateway_or_skip(order_statistics, date_)
+            assert day is not None and day.date == date_ and day.rows[-1].time == last
+            assert None not in vars(day.rows[-1]).values(), f"數字格式已變更：{day.rows[-1]}"
+
+
 def test_omitting_date_returns_latest_day():
-    """get_daily_day_trading_targets / get_market_index_info 不帶 date 時依賴上游回最新交易日."""
-    for url, params in [(TWTB4U_URL, {"selectType": "All"}), (MI_INDEX_URL, {"type": "IND"})]:
+    """這幾個端點的工具不帶 date 時依賴上游回最新交易日."""
+    for url, params in [(MI_INDEX_URL, {"type": "MS"}), (MI_5MINS_URL, {}), (TWTB4U_URL, {"selectType": "All"}), (MI_INDEX_URL, {"type": "IND"})]:
         resp = fetch_or_skip(url, params={**params, "response": "json"})
         assert resp.get("stat") == "OK" and len(str(resp.get("date", ""))) == 8, (
             f"{url} 不帶 date 時不再回傳最新交易日: {resp!r:.200}"

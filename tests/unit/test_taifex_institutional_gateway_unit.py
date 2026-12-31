@@ -32,6 +32,8 @@ from utils.errors import UpstreamFormatError
 
 pytestmark = pytest.mark.offline
 
+NO_DATA_PAGE = '<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN">\r\n<script>alert("查無資料");</script>'.encode()
+
 TOTAL_HEADER = ["日期", "身份別", "多方交易口數", "多方交易契約金額(百萬元)", "空方交易口數", "空方交易契約金額(百萬元)",
                 "多空交易口數淨額", "多空交易契約金額淨額(百萬元)", "多方未平倉口數", "多方未平倉契約金額(百萬元)",
                 "空方未平倉口數", "空方未平倉契約金額(百萬元)", "多空未平倉口數淨額", "多空未平倉契約金額淨額(百萬元)"]
@@ -149,15 +151,14 @@ def test_columns_are_found_by_name():
         _client("totalTableDateDown", csv(TOTAL_HEADER, TOTAL_ROWS)), DAY, DAY)
 
 
-def test_renamed_column_html_and_short_rows():
+def test_renamed_column_no_data_and_short_rows():
     renamed = csv(["日期", "身份別", "多方交易口數", "多方交易契約金額(千元)"] + TOTAL_HEADER[4:], TOTAL_ROWS)
     with pytest.raises(UpstreamFormatError, match=r"多方交易契約金額\(百萬元\)"):
         institutional_totals(_client("totalTableDateDown", renamed), DAY, DAY)
     # decode_and_parse_csv lets a row one cell short of the header through (some headers end with a comma)
     with pytest.raises(UpstreamFormatError, match="只有 6 欄"):
         put_call_ratios(_client("pcRatioDown", csv(PCR_HEADER, [PCR_ROWS[0][:6]])), DAY, DAY)
-    html = b'<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN">\r\n<head></head>\r\n'
-    assert option_large_traders(_client("largeTraderOptDown", html), DAY, DAY) is None
+    assert option_large_traders(_client("largeTraderOptDown", NO_DATA_PAGE), DAY, DAY) is None
 
 
 # ---------- 工具輸出：與改用 gateway 之前逐字相同 ----------

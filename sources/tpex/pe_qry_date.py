@@ -17,12 +17,12 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from utils.api_client import TWSEAPIClient
-from utils.date_helper import slash_date
 from utils.parse import decimal_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import first_table, same_width
+from ..replies import same_width
+from .report import found_report
 
 PE_QRY_DATE_URL = "https://www.tpex.org.tw/www/zh-tw/afterTrading/peQryDate"
 SOURCE = "afterTrading/peQryDate"
@@ -45,25 +45,20 @@ class OtcValuation:
 @dataclass(frozen=True)
 class OtcValuationReport:
     date: str                     # the day TPEx answered for, YYYYMMDD
-    valuations: list[OtcValuation]  # empty on a day without trading
+    valuations: list[OtcValuation]
 
 
-def otc_valuation_ratios(client: TWSEAPIClient, date: str = "") -> OtcValuationReport:
-    """Every OTC stock's P/E, dividend yield and P/B on ``date`` (YYYYMMDD; "" = latest day).
-    Raises ``UpstreamFormatError`` if the reply's shape or columns changed."""
-    params = {"response": "json"}
-    if date:
-        params["date"] = slash_date(date)
-    resp = client.fetch_json(PE_QRY_DATE_URL, params=params, cache_ttl=day_cache_ttl(date))
-    table = first_table(resp, SOURCE)
-    served = str(resp.get("date") or "")
-    data = table.get("data") or []
-    if not data:
-        return OtcValuationReport(date=served, valuations=[])
+def otc_valuation_ratios(client: TWSEAPIClient, date: str = "") -> OtcValuationReport | None:
+    """Every OTC stock's P/E, dividend yield and P/B on ``date`` (YYYYMMDD; "" = latest day), or None when TPEx
+    has none (not a trading day). Raises ``UpstreamFormatError`` if the reply's shape or columns changed."""
+    found = found_report(client, PE_QRY_DATE_URL, SOURCE, day_cache_ttl(date), date)
+    if found is None:
+        return None
+    served, table = found
     fields = field_names(table)
     col = column_index(fields, FIELDS + ((FISCAL,) if FISCAL in fields else ()), SOURCE)
     valuations = []
-    for r in same_width(data, fields, SOURCE):
+    for r in same_width(table["data"], fields, SOURCE):
         valuations.append(OtcValuation(
             code=str(r[col["股票代號"]]).strip(),
             name=str(r[col["公司名稱"]]).strip(),

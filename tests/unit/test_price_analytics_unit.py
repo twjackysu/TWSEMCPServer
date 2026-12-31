@@ -68,8 +68,8 @@ def _stock_day(params, _body):
 
 def _trading_stock(params, _body):
     if params["date"] != "2026/09/01":
-        return {"tables": [{"data": []}]}
-    return {"name": "環球晶", "tables": [{"fields": ["日 期", "成交張數", "成交仟元", "開盤", "最高", "最低", "收盤", "漲跌", "筆數"],
+        return {"stat": "ok", "tables": [{"data": []}]}
+    return {"stat": "ok", "name": "環球晶", "tables": [{"fields": ["日 期", "成交張數", "成交仟元", "開盤", "最高", "最低", "收盤", "漲跌", "筆數"],
                                        "data": [["115/09/30", "18,766", "1", "966", "1,035", "953", "1,035", "90", "1"]]}]}
 
 
@@ -94,7 +94,7 @@ def _counted(calls, name, reply):
 def test_an_unknown_code_costs_a_handful_of_requests_not_two_per_month():
     calls = []
     client = OfflineClient({"/exchangeReport/STOCK_DAY": _counted(calls, "STOCK_DAY", NOT_FOUND),
-                            "/afterTrading/tradingStock": _counted(calls, "tradingStock", {"name": "", "tables": [{"data": []}]}),
+                            "/afterTrading/tradingStock": _counted(calls, "tradingStock", {"stat": "ok", "name": "", "tables": [{"data": []}]}),
                             "/afterTrading/FMSRFK": _counted(calls, "FMSRFK", NOT_FOUND)})
     assert fetch_daily_bars(client, "9999", TWELVE_MONTHS) == (None, "", [])
     assert calls == ["STOCK_DAY", "tradingStock", "FMSRFK"], "每個月各問兩個市場要 24 個請求"
@@ -116,7 +116,7 @@ def test_a_listed_stock_without_trades_this_month_is_still_found():
         return {"stat": "OK", "title": "", "fields": fields, "data": [[115, 10, "1", "1", "1", "1", "1", "1", "1"]]}
 
     client = OfflineClient({"/exchangeReport/STOCK_DAY": _counted(calls, "STOCK_DAY", stock_day),
-                            "/afterTrading/tradingStock": {"name": "", "tables": [{"data": []}]},
+                            "/afterTrading/tradingStock": {"stat": "ok", "name": "", "tables": [{"data": []}]},
                             "/afterTrading/FMSRFK": _counted(calls, "FMSRFK", traded_months)})
     market, name, bars = fetch_daily_bars(client, "2330", [(2026, 9), (2026, 10), (2026, 11), (2026, 12)])
     assert (market, name, [b.day for b in bars]) == ("上市", "台積電", [date(2026, 10, 1)])
@@ -125,7 +125,7 @@ def test_a_listed_stock_without_trades_this_month_is_still_found():
 
 def test_an_otc_stock_without_trades_this_month_is_still_found():
     def trading_stock(params, body):
-        return {"name": "環球晶", "tables": [{"data": []}]} if params["date"] == "2026/10/01" else _trading_stock(params, body)
+        return {"stat": "ok", "name": "環球晶", "tables": [{"data": []}]} if params["date"] == "2026/10/01" else _trading_stock(params, body)
 
     client = OfflineClient({"/exchangeReport/STOCK_DAY": _stock_day, "/afterTrading/tradingStock": trading_stock})
     market, name, bars = fetch_daily_bars(client, "6488", [(2026, 9), (2026, 10)])

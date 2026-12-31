@@ -80,7 +80,6 @@ def test_an_unknown_code_is_none_and_a_month_without_trades_is_empty():
     assert _month(EMPTY, code="2330") is None
     month = _month({**EMPTY, "code": "6488", "name": "環球晶"})
     assert month is not None and (month.name, month.rows) == ("環球晶", [])
-    assert _month({**EMPTY, "tables": []}, code="2330") is None
 
 
 def test_requests_the_first_of_the_month():

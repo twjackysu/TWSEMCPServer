@@ -81,3 +81,29 @@ def test_a_caller_cannot_change_what_the_next_one_gets():
     client.cache_ttl = 60
     client.fetch_company_data("/x", "1101")[0]["公司名稱"] = "改掉"
     assert client.fetch_company_data("/x", "1101")[0]["公司名稱"] == "台泥"
+
+
+# ---------- 逐列解析：長清單只解析要顯示的那一頁 ----------
+
+def test_a_page_parses_its_own_rows_only(monkeypatch):
+    rows = CodeIndex(BODY, CODE_FIELDS).all
+    parsed = []
+    monkeypatch.setattr("utils.list_rows.json.loads", lambda text, loads=json.loads: parsed.append(1) or loads(text))
+    assert len(rows) == len(ROWS) and parsed == []
+    assert rows[1:3] == ROWS[1:3] and rows[-1] == ROWS[-1] and len(parsed) == 3
+    assert list(rows) == ROWS
+
+
+def test_fetch_rows_reads_the_same_rows_as_fetch_data():
+    client = OfflineClient({"/x": ROWS, "/empty": []})
+    assert list(client.fetch_rows("/x")) == client.fetch_data("/x") and not client.fetch_rows("/empty")
+
+
+# ---------- 來源以 HTML 實體發布的字 ----------
+
+def test_characters_published_as_html_entities_are_put_back_wherever_a_list_is_read():
+    """證交所 20 份清單把罕用字寫成 &#21843;：看不懂，用 name 篩選也查不到（2026-12-31 的回應）."""
+    published = [{"公司代號": "6285", "公司名稱": "&#21843;碁", "地址": "台&#63843;市", "網址": "https://x/?a=1&para=2", "備註": None}]
+    decoded = [{"公司代號": "6285", "公司名稱": "啓碁", "地址": "台北市", "網址": "https://x/?a=1&para=2", "備註": None}]
+    client = OfflineClient({"/x": published})
+    assert client.fetch_data("/x") == client.fetch_company_data("/x", "6285") == list(client.fetch_rows("/x")) == decoded

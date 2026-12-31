@@ -83,12 +83,64 @@ def test_board_shortage_lists_only_companies_with_a_shortage():
     assert "- 亞泥 (1102): 董事不足 1,000 股\n" in text and "- 嘉泥 (1103): 董事不足 5 股, 監察人不足 6 股\n" in text
 
 
-def test_independent_directors_feed_is_one_row_per_director_but_the_reply_one_per_company():
+def test_independent_directors_feed_is_one_row_per_post_but_the_reply_one_per_director():
+    """第二個兼職起，來源的「目前兼任其他公司名稱」填的是就任日期，所以只數職數，公司看主要現職."""
+    def row(code, company, title, name, post="", at="", now=""):
+        return {"出表日期": "1151230", "公司代號": code, "公司名稱": company, "職稱": title, "姓名": name, "就任日期": "1130521",
+                "主要現職": now, "目前兼任其他公司名稱": at, "其他公司職稱": post}
+
+    now = "國巨(股)公司 董事\r\n台灣航業(股)公司\t 獨立董事"
     fn = _company_tool("/opendata/t187ap30_L", [
-        {"公司代號": code, "公司名稱": name} for code, name in (("2330", "台積電"), ("1101", "台泥"), ("2330", "台積電"), ("", ""))
+        row("2330", "台積電", "董事", "甲"), row("2330", "台積電", "獨立董事", "乙"),
+        row("1101", "台泥", "獨立董事", "王金山", "法人董事代表人", "國巨(股)公司", now),
+        row("1101", "台泥", "獨立董事", "王金山", "獨立董事", "20240521", now),
+        row("", "", "", ""),
     ], "get_companies_with_independent_directors")
-    text = fn()
-    assert text.startswith("共有 2 筆") and text.index("1101") < text.index("2330") and text.count("2330") == 1
+    assert fn() == ("共有 2 筆上市公司獨立董事資料（出表日期 1151230）：\n\n"
+                    "- 台泥 (1101) 獨立董事 王金山（就任 1130521，兼任其他公司 2 職）: 主要現職 國巨(股)公司 董事、台灣航業(股)公司 獨立董事\n"
+                    "- 台積電 (2330) 獨立董事 乙（就任 1130521）\n")
+    assert "台積電" not in fn(name="台泥")
+
+
+def test_elections_feed_is_one_row_per_candidate_but_the_reply_one_per_meeting():
+    """以前每位候選人印一行一模一樣的「公司: 累積投票制」，看不到候選人與是否當選."""
+    def row(code, company, elects="是", kind="", name="", elected="", meeting="常會"):
+        return {"公司代號": code, "公司名稱": company, "股東常(臨時)會日期-常或臨時": meeting, "股東常(臨時)會日期-日期": "1150626",
+                "是否選任董監事": elects, "董監事選任方式": "累積投票制", "是否採候選人提名制選任董監事": "是" if elects == "是" else "",
+                "候選人類別": kind, "候選人姓名": name, "是否當選": elected}
+
+    fn = _company_tool("/opendata/t187ap34_L", [
+        row("1101", "台泥", elects="否"),
+        row("1102", "亞泥", kind="董事", name="甲", elected="是"), row("1102", "亞泥", kind="董事", name="乙", elected="否"),
+        row("1102", "亞泥", kind="董事", name="丙", elected="是"), row("1102", "亞泥", kind="獨立董事", name="丁"),
+        row("1102", "亞泥", kind="獨立董事", name="戊", elected="不適用"),
+        row("1102", "亞泥", kind="董事", name="己", elected="是", meeting="臨時會"),
+    ], "get_companies_cumulative_voting")
+    assert fn() == ("共有 2 筆上市公司選任董監事的股東會資料：\n\n"
+                    "- 亞泥 (1102): 股東常會 1150626（累積投票制，採候選人提名制）\n"
+                    "  董事當選: 甲、丙\n  董事未當選: 乙\n  獨立董事（尚無選舉結果）: 丁\n  獨立董事（是否當選：不適用）: 戊\n"
+                    "- 亞泥 (1102): 股東臨時會 1150626（累積投票制，採候選人提名制）\n  董事當選: 己\n")
+    assert fn(name="台泥").startswith("查無符合條件的")
+
+
+@pytest.mark.parametrize("endpoint, tool, row, shown", [
+    ("/opendata/t187ap10_L", "get_company_board_insufficient_shares_consecutive", {"連續不足達3個月": "2515"}, "2515"),
+    ("/opendata/t187ap09_L", "get_company_board_pledged_shares", {"百分比": "90 以上", "公司名稱": "3040 遠見 99.36"}, "質權比例 90% 以上：\n3040 遠見"),
+    ("/opendata/t187ap08_L", "get_company_board_insufficient_shares",
+     {"公司代號": "1225", "公司名稱": "福懋油      ", "全體董事不足股數": "5"}, "- 福懋油 (1225): 董事不足 5 股"),
+])
+def test_a_list_that_stopped_being_updated_shows_its_date(endpoint, tool, row, shown):
+    """這三份清單 2026-12-31 仍停在 1150819，回覆裡卻看不出來."""
+    text = _company_tool(endpoint, [{"出表日期": "1150819", **row}], tool)()
+    assert "（出表日期 1150819）：" in text.splitlines()[0] and shown in text
+
+
+@pytest.mark.parametrize("endpoint, tool", [
+    ("/opendata/t187ap26_L", "get_companies_ownership_changes_business_scope"),
+    ("/opendata/t187ap27_L", "get_companies_ownership_changes_business_scope_trading"),
+])
+def test_a_blank_row_is_no_company(endpoint, tool):
+    assert _company_tool(endpoint, [{"出表日期": "1151230", "公司代號": "", "公司名稱": ""}], tool)().startswith("目前沒有")
 
 
 def test_source_without_any_consecutive_shortage_is_said_plainly():

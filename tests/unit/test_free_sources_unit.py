@@ -38,7 +38,7 @@ def _insti_row(code, name):
 
 
 def test_otc_institutional_maps_column_groups():
-    client = OfflineClient({"/insti/dailyTrade": {"tables": [{"fields": INSTI_FIELDS, "data": [
+    client = OfflineClient({"/insti/dailyTrade": {"stat": "ok", "tables": [{"fields": INSTI_FIELDS, "data": [
         _insti_row("6488", "環球晶"), _insti_row("3105", "穩懋"),
     ]}]}})
     fn = register_module_tools(otc_history, client)["get_otc_institutional"]
@@ -53,7 +53,7 @@ def test_otc_history_sends_slash_date_and_rejects_bad_dates():
 
     def route(params, _body):
         seen.update(params)
-        return {"name": "環球晶", "tables": [{"fields": TRADING_STOCK_FIELDS, "data": [
+        return {"stat": "ok", "name": "環球晶", "tables": [{"fields": TRADING_STOCK_FIELDS, "data": [
             ["115/08/03", "15,388", "13,694,380", "870.00", "930.00", "843.00", "866.00", "11.00", "23,455"],
         ]}]}
 
@@ -68,7 +68,7 @@ def test_otc_defaults_to_latest_day_and_reports_its_date():
 
     def route(params, _body):
         seen.update(params)
-        return {"date": "20260929", "tables": [{"fields": INSTI_FIELDS, "data": [_insti_row("6488", "環球晶")]}]}
+        return {"stat": "ok", "date": "20260929", "tables": [{"fields": INSTI_FIELDS, "data": [_insti_row("6488", "環球晶")]}]}
 
     fn = register_module_tools(otc_history, OfflineClient({"/insti/dailyTrade": route}))["get_otc_institutional"]
     assert "20260929 上櫃三大法人買賣超" in fn()
@@ -76,7 +76,7 @@ def test_otc_defaults_to_latest_day_and_reports_its_date():
 
 
 def test_otc_empty_day_is_reported_as_non_trading_day():
-    client = OfflineClient({"/insti/dailyTrade": {"tables": [{"data": []}]}})
+    client = OfflineClient({"/insti/dailyTrade": {"stat": "ok", "tables": [{"data": []}]}})
     fn = register_module_tools(otc_history, client)["get_otc_institutional"]
     assert "請確認該日期為交易日" in fn("20260801")
 
@@ -350,6 +350,8 @@ def test_exchange_rates_range_drops_placeholder_and_reports_unknown_currency():
     assert "馬克" not in text  # "-" 代表停止報價的幣別
     assert "查無幣別「XYZ」" in fn(currency="XYZ")
     assert "查無 20270101" in fn("20270101") and "資料最新至 20260830" in fn("20270101")
+    with pytest.raises(ToolError, match="起始日期 20260802 不可晚於結束日期 20260801"):
+        fn("20260802", "20260801")
 
 
 def test_exchange_rates_long_range_keeps_the_last_days_and_says_so(monkeypatch):
@@ -380,7 +382,7 @@ def test_otc_daily_by_date_uses_stock_list_then_falls_back_to_all_securities():
         rows = [_quote_row("6488", "環球晶")]
         if params["type"] == "AL":
             rows.append(_quote_row("713046", "宜特凱基63購02"))
-        return {"date": "20260929", "tables": [{"fields": OTC_QUOTE_FIELDS, "data": rows}]}
+        return {"stat": "ok", "date": "20260929", "tables": [{"fields": OTC_QUOTE_FIELDS, "data": rows}]}
 
     fn = register_module_tools(otc_daily_close, OfflineClient({"/afterTrading/otc": route}))["get_otc_daily"]
     assert "6488 環球晶" in fn("20260929", stock_no="6488") and seen == ["EW"]
@@ -398,6 +400,6 @@ def test_otc_daily_latest_uses_openapi_with_average_price():
 
 def test_otc_valuation_shows_dividend_year_and_fiscal_quarter():
     rows = [["6488", "環球晶          ", "45.87", "7.7", 114, "0.81", "4.67", "115Q2"]]
-    payload = {"date": "20260929", "tables": [{"fields": PE_FIELDS, "data": rows}]}
+    payload = {"stat": "ok", "date": "20260929", "tables": [{"fields": PE_FIELDS, "data": rows}]}
     fn = register_module_tools(otc_valuation_holdings, OfflineClient({"/afterTrading/peQryDate": payload}))["get_otc_valuation"]
     assert "6488 環球晶 | 本益比: 45.87 | 殖利率: 0.81%（每股股利 7.7，股利年度 114）| 股價淨值比: 4.67（財報 115Q2）" in fn()

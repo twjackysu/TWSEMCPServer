@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 SERVED_SOURCES = enabled_sources(ServerConfig.INCLUDE_SOURCES, ServerConfig.EXCLUDE_SOURCES)
 
 # Sent once to every client at initialization (MCP `instructions`), so the date convention that holds
-# for all tools is not repeated in 176 tool descriptions. Replies keep the sources' ROC (民國) dates.
+# for all tools is not repeated in 171 tool descriptions. Replies keep the sources' ROC (民國) dates.
 SERVER_INSTRUCTIONS = f"""台灣證券市場資料：{'、'.join(name for tag, name in SOURCES.items() if tag in SERVED_SOURCES)}。
 
 日期慣例：

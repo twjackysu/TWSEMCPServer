@@ -28,7 +28,8 @@ from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import first_table, json_object, same_width
+from ..replies import json_object, same_width
+from .report import OK, checked_report
 
 EX_DAILY_Q_URL = "https://www.tpex.org.tw/www/zh-tw/bulletin/exDailyQ"
 SOURCE = "bulletin/exDailyQ"
@@ -71,16 +72,15 @@ def otc_exright_results(client: TWSEAPIClient, start: date | None = None,
         params.update(startDate=slash_date(f"{start:%Y%m%d}"), endDate=slash_date(f"{end:%Y%m%d}"))
     resp = json_object(client.fetch_json(EX_DAILY_Q_URL, params=params, cache_ttl=day_cache_ttl(f"{end:%Y%m%d}" if end else "")), SOURCE)
     stat, period = str(resp.get("stat") or ""), str(resp.get("date") or "")
-    if stat != "ok" and not isinstance(resp.get("tables"), list):
+    if stat and stat != OK and "tables" not in resp:
         return OtcExRightReport(stat=stat, period=period, results=[])  # TPEx's own reason for having nothing
-    table = first_table(resp, SOURCE)
-    data = table.get("data") or []
-    if not data:
+    table = checked_report(resp, SOURCE)["tables"][0]
+    if not table["data"]:
         return OtcExRightReport(stat=stat, period=period, results=[])
     fields = field_names(table)
     col = column_index(fields, FIELDS, SOURCE)
     results = []
-    for r in same_width(data, fields, SOURCE):
+    for r in same_width(table["data"], fields, SOURCE):
         day = parse_roc_date(r[col["除權息日期"]])
         if day is None:
             raise UpstreamFormatError(f"{SOURCE} 除權息日期格式已變更：{r[col['除權息日期']]!r}")

@@ -4,7 +4,7 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import cached_property
 from typing import Any, TypeVar
 from urllib.parse import urlsplit
@@ -14,9 +14,9 @@ import requests
 from .circuit_breaker import CircuitBreaker, failure_of_exception, failure_of_response, is_timeout
 from .config import APIConfig
 from .deadline import budget_exceeded, held, request_timeout
-from .errors import UpstreamFormatError
+from .errors import UpstreamFormatError, UpstreamNotJson, page_message
 from .http_transport import AttemptTimeout, new_site_session
-from .list_rows import CodeIndex
+from .list_rows import CodeIndex, decode_entities
 from .response_cache import ExpiringCache
 from .types import TWSEDataItem
 
@@ -43,13 +43,16 @@ class _Reply:
         try:
             return json.loads(text)
         except json.JSONDecodeError as e:
-            # Same type (callers and tests read e.doc), with a message the tool can show.
-            raise json.JSONDecodeError("回應不是合法 JSON（來源可能正在維護）", e.doc, e.pos) from None
+            # Still a JSONDecodeError (callers and tests read e.doc), with a message the tool can show.
+            message = "回應不是合法 JSON" if is_not_html(self.body) else page_message(self.body)
+            raise UpstreamNotJson(message, e.doc, e.pos) from None
 
     def rows(self) -> list[TWSEDataItem]:
         rows = self.json()
         if not isinstance(rows, list):
             raise UpstreamFormatError(f"回應不是資料列清單：{str(rows)[:300]}")
+        if b"&" in self.body:
+            return [decode_entities(row) if isinstance(row, dict) else row for row in rows]
         return rows
 
     @cached_property
@@ -290,6 +293,11 @@ class TWSEAPIClient:
         ``MSG_QUERY_FAILED``.
         """
         return self._fetch_list(endpoint, lambda reply: reply.by_code.rows(code), timeout)
+
+    def fetch_rows(self, endpoint: str, timeout: float = APIConfig.DEFAULT_TIMEOUT) -> Sequence[TWSEDataItem]:
+        """The rows of ``fetch_data``, each parsed only when it is read: for a page of a list with tens of thousands of rows
+        (every warrant). The list must publish a code column, like those of ``fetch_company_data``."""
+        return self._fetch_list(endpoint, lambda reply: reply.by_code.all, timeout)
 
     def fetch_latest_market_data(self, endpoint: str, count: int | None = None, timeout: float = APIConfig.DEFAULT_TIMEOUT) -> list[TWSEDataItem]:
         """Fetch the trailing ``count`` records of a list endpoint.

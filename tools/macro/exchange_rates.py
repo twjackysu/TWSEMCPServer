@@ -10,6 +10,7 @@ from fastmcp import FastMCP
 from sources.cbc.exchange_rates import exchange_rates
 from toolkit import TradingDate, handle_api_errors
 from utils import TWSEAPIClient, plain
+from utils.date_helper import check_order
 
 DEFAULT_DAYS = 10
 MAX_DAYS = 120
@@ -31,6 +32,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
             end_date: 結束日期 西元 YYYYMMDD（選填，預設到最新）。區間最多回傳 120 個交易日
             currency: 幣別關鍵字（選填），例如 "新台幣"、"NTD"、"JPY"、"人民幣"；可用逗號分隔多個
         """
+        check_order(start_date, end_date or start_date)
         table = exchange_rates(client, start_date, end_date, last=MAX_DAYS if start_date else DEFAULT_DAYS)
         if table is None:
             return "目前沒有央行匯率資料。"

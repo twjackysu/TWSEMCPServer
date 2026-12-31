@@ -5,7 +5,7 @@ everything that knows about MCP tools — the error boundary and the tool specs/
 """
 
 from .decorators import handle_api_errors
-from .factory import CompanyToolSpec, ListToolSpec, create_company_tool, create_list_tool, with_values
+from .factory import CompanyToolSpec, ListToolSpec, create_company_tool, create_list_tool, dated, with_values
 from .params import (
     Limit,
     Month,
@@ -43,5 +43,6 @@ __all__ = [
     "ListToolSpec",
     "create_company_tool",
     "create_list_tool",
+    "dated",
     "with_values",
 ]

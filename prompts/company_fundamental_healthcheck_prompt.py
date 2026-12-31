@@ -20,7 +20,7 @@ def company_fundamental_healthcheck(stock_symbol: str, depth: str = "standard") 
 
 **獲利能力：**
 - `get_company_income_statement(code, year, season)`：損益表（預設最新一季，可指定歷史季度比較）
-- `get_company_profitability_analysis(code)`：財務比率分析（毛利率、營益率、ROE 等）
+- `get_company_profitability_analysis(code)`：財務比率分析（毛利率、營業利益率、稅前與稅後純益率）
 
 **財務結構：**
 - `get_company_balance_sheet(code, year, season)`：資產負債表
