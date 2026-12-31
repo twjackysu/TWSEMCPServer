@@ -9,7 +9,6 @@ one call). The listed-market counterpart is get_exright_results_history (TWSE TW
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient, format_list_response, DEFAULT_DISPLAY_LIMIT
 from toolkit import Limit, Offset, StockCode, TradingDate, handle_api_errors, select_stocks
@@ -17,7 +16,7 @@ from utils.date_helper import roc_date
 from sources.tpex.ex_daily_q import OtcExRightResult, otc_exright_results
 
 
-def _text(value: Optional[Decimal]) -> str:
+def _text(value: Decimal | None) -> str:
     """A number as TPEx prints it here: no thousands separators, its published decimals ("0.00000000")."""
     return "--" if value is None else f"{value:f}"
 
@@ -32,7 +31,7 @@ def format_result(r: OtcExRightResult) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register OTC ex-rights/dividends tools."""
     _client = client or TWSEAPIClient.get_instance()
 

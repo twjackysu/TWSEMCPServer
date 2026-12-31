@@ -80,6 +80,58 @@ def test_market_detection_falls_back_to_otc_and_converts_lots_to_shares():
     assert bars == [Bar(date(2026, 9, 30), 966, 1035, 953, 1035, 18_766_000)]
 
 
+TWELVE_MONTHS = [(2026, m) for m in range(2, 13)] + [(2027, 1)]
+NOT_FOUND = {"stat": "很抱歉，沒有符合條件的資料!"}
+
+
+def _counted(calls, name, reply):
+    def route(params, body):
+        calls.append(name)
+        return reply(params, body) if callable(reply) else reply
+    return route
+
+
+def test_an_unknown_code_costs_a_handful_of_requests_not_two_per_month():
+    calls = []
+    client = OfflineClient({"/exchangeReport/STOCK_DAY": _counted(calls, "STOCK_DAY", NOT_FOUND),
+                            "/afterTrading/tradingStock": _counted(calls, "tradingStock", {"name": "", "tables": [{"data": []}]}),
+                            "/afterTrading/FMSRFK": _counted(calls, "FMSRFK", NOT_FOUND)})
+    assert fetch_daily_bars(client, "9999", TWELVE_MONTHS) == (None, "", [])
+    assert calls == ["STOCK_DAY", "tradingStock", "FMSRFK"], "每個月各問兩個市場要 24 個請求"
+
+
+def test_a_listed_stock_without_trades_this_month_is_still_found():
+    """停止買賣中的股票，或一月的第一個交易日之前：最新月份沒有成交，不代表代號不存在."""
+    calls = []
+
+    def stock_day(params, _body):
+        if params["date"] != "20261001":
+            return NOT_FOUND
+        return {"stat": "OK", "title": "115年10月 2330 台積電           各日成交資訊",
+                "fields": ["日期", "成交股數", "成交金額", "開盤價", "最高價", "最低價", "收盤價", "漲跌價差", "成交筆數", "註記"],
+                "data": [["115/10/01", "1,000", "1", "10.00", "10.00", "10.00", "10.00", "0", "1", ""]]}
+
+    def traded_months(params, _body):
+        fields = ["年度", "月份", "最高價", "最低價", "加權(A/B)平均價", "成交筆數", "成交金額(A)", "成交股數(B)", "週轉率(%)"]
+        return {"stat": "OK", "title": "", "fields": fields, "data": [[115, 10, "1", "1", "1", "1", "1", "1", "1"]]}
+
+    client = OfflineClient({"/exchangeReport/STOCK_DAY": _counted(calls, "STOCK_DAY", stock_day),
+                            "/afterTrading/tradingStock": {"name": "", "tables": [{"data": []}]},
+                            "/afterTrading/FMSRFK": _counted(calls, "FMSRFK", traded_months)})
+    market, name, bars = fetch_daily_bars(client, "2330", [(2026, 9), (2026, 10), (2026, 11), (2026, 12)])
+    assert (market, name, [b.day for b in bars]) == ("上市", "台積電", [date(2026, 10, 1)])
+    assert calls == ["STOCK_DAY", "FMSRFK", "STOCK_DAY"], "只查有成交的月份"
+
+
+def test_an_otc_stock_without_trades_this_month_is_still_found():
+    def trading_stock(params, body):
+        return {"name": "環球晶", "tables": [{"data": []}]} if params["date"] == "2026/10/01" else _trading_stock(params, body)
+
+    client = OfflineClient({"/exchangeReport/STOCK_DAY": _stock_day, "/afterTrading/tradingStock": trading_stock})
+    market, name, bars = fetch_daily_bars(client, "6488", [(2026, 9), (2026, 10)])
+    assert (market, name, len(bars)) == ("上櫃", "環球晶", 1)
+
+
 def test_listed_detection_parses_name_and_skips_untraded_days():
     payload = {"stat": "OK", "title": "115年09月 2330 台積電           各日成交資訊",
                "fields": ["日期", "成交股數", "成交金額", "開盤價", "最高價", "最低價", "收盤價", "漲跌價差", "成交筆數", "註記"],

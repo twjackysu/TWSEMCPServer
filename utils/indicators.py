@@ -7,9 +7,10 @@ smoothing, MACD(12,26,9) with DIF/MACD(signal)/OSC, Bollinger(20, 2σ population
 """
 
 from math import sqrt
-from typing import List, Optional, Sequence, Tuple, cast
+from typing import cast
+from collections.abc import Sequence
 
-Series = List[Optional[float]]
+Series = list[float | None]
 
 
 def sma(values: Sequence[float], n: int) -> Series:
@@ -59,7 +60,7 @@ def rsi(closes: Sequence[float], n: int = 14) -> Series:
 
 
 def kd(highs: Sequence[float], lows: Sequence[float], closes: Sequence[float],
-       n: int = 9, k_smooth: int = 3, d_smooth: int = 3) -> Tuple[Series, Series]:
+       n: int = 9, k_smooth: int = 3, d_smooth: int = 3) -> tuple[Series, Series]:
     """Stochastic KD as used in Taiwan: RSV over n days, K = (k-1)/k·K + 1/k·RSV, D likewise, both seeded at 50."""
     k_out: Series = [None] * len(closes)
     d_out: Series = [None] * len(closes)
@@ -74,7 +75,7 @@ def kd(highs: Sequence[float], lows: Sequence[float], closes: Sequence[float],
     return k_out, d_out
 
 
-def macd(closes: Sequence[float], fast: int = 12, slow: int = 26, signal: int = 9) -> Tuple[Series, Series, Series]:
+def macd(closes: Sequence[float], fast: int = 12, slow: int = 26, signal: int = 9) -> tuple[Series, Series, Series]:
     """Returns (DIF, MACD signal line, OSC histogram)."""
     fast_ema, slow_ema = ema(closes, fast), ema(closes, slow)
     dif: Series = [f - s if f is not None and s is not None else None for f, s in zip(fast_ema, slow_ema, strict=True)]
@@ -82,13 +83,13 @@ def macd(closes: Sequence[float], fast: int = 12, slow: int = 26, signal: int = 
     sig: Series = [None] * len(closes)
     if start is not None:
         # DIF is defined on every day from `start` on (both EMAs are), so the tail has no None.
-        tail = ema(cast(List[float], dif[start:]), signal)
+        tail = ema(cast(list[float], dif[start:]), signal)
         sig[start:] = tail
     osc: Series = [d - s if d is not None and s is not None else None for d, s in zip(dif, sig, strict=True)]
     return dif, sig, osc
 
 
-def bollinger(closes: Sequence[float], n: int = 20, width: float = 2.0) -> Tuple[Series, Series, Series]:
+def bollinger(closes: Sequence[float], n: int = 20, width: float = 2.0) -> tuple[Series, Series, Series]:
     """Returns (upper, middle, lower) bands."""
     mid = sma(closes, n)
     upper: Series = [None] * len(closes)

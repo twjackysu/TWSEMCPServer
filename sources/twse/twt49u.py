@@ -13,7 +13,6 @@ When there is nothing to report ``stat`` says why in TWSE's own words — "很�
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import parse_roc_date
@@ -22,7 +21,8 @@ from utils.parse import decimal_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import OK, fetch_report
 
 TWT49U_URL = "https://www.twse.com.tw/rwd/zh/exRight/TWT49U"
 SOURCE = "TWT49U"
@@ -35,14 +35,14 @@ class ExRightResult:
     day: date
     code: str
     name: str
-    close_before: Optional[Decimal]         # 除權息前收盤價
-    reference: Optional[Decimal]            # 除權息參考價
-    rights_and_dividend: Optional[Decimal]  # 權值+息值 (published to six decimals, e.g. 6.000035)
+    close_before: Decimal | None         # 除權息前收盤價
+    reference: Decimal | None            # 除權息參考價
+    rights_and_dividend: Decimal | None  # 權值+息值 (published to six decimals, e.g. 6.000035)
     kind: str                               # 權/息: "權", "息" or "權息"
-    limit_up: Optional[Decimal]             # 漲停價格
-    limit_down: Optional[Decimal]           # 跌停價格
-    opening_reference: Optional[Decimal]    # 開盤競價基準
-    ex_dividend_reference: Optional[Decimal]  # 減除股利參考價
+    limit_up: Decimal | None             # 漲停價格
+    limit_down: Decimal | None           # 跌停價格
+    opening_reference: Decimal | None    # 開盤競價基準
+    ex_dividend_reference: Decimal | None  # 減除股利參考價
     nav_per_share: str                      # 最近一次申報每股淨值 as published: "248.05", "" or "N/A"
     eps: str                                # 最近一次申報每股盈餘 as published: "49.33", "" or "N/A"
 
@@ -50,22 +50,19 @@ class ExRightResult:
 @dataclass(frozen=True)
 class ExRightReport:
     stat: str                     # "OK", or TWSE's reason for having nothing to report
-    results: List[ExRightResult]
+    results: list[ExRightResult]
 
     @property
     def found(self) -> bool:
-        return self.stat == "OK"
+        return self.stat == OK
 
 
 def exright_results(client: TWSEAPIClient, start: date, end: date) -> ExRightReport:
     """Every listed ex-rights / ex-dividend result between ``start`` and ``end`` (inclusive)."""
-    resp = json_object(client.fetch_json(
-        TWT49U_URL,
-        params={"startDate": f"{start:%Y%m%d}", "endDate": f"{end:%Y%m%d}", "response": "json"},
-        cache_ttl=day_cache_ttl(f"{end:%Y%m%d}"),
-    ), SOURCE)
-    stat = str(resp.get("stat") or "無回應")
-    if stat != "OK" or not resp.get("data"):
+    resp = fetch_report(client, TWT49U_URL, SOURCE, day_cache_ttl(f"{end:%Y%m%d}"),
+                        startDate=f"{start:%Y%m%d}", endDate=f"{end:%Y%m%d}")
+    stat = str(resp["stat"])
+    if stat != OK or not resp.get("data"):
         return ExRightReport(stat=stat, results=[])
     fields = field_names(resp)
     col = column_index(fields, FIELDS, SOURCE)

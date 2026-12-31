@@ -2,7 +2,7 @@
 analysis, etc.). The statements themselves (損益表/資產負債表/現金流量表) live in
 tools/mops/financial_statements.py."""
 
-from typing import Annotated, List, Literal, Optional
+from typing import Annotated, Literal
 from fastmcp import FastMCP
 from pydantic import Field
 from utils import TWSEAPIClient, TWSEDataItem, format_titled_list
@@ -39,7 +39,7 @@ def profitability_sort_field(order_by: str) -> str:
     return PROFITABILITY_SORT_FIELDS.get(order_by, order_by)
 
 
-def sort_companies(rows: List[TWSEDataItem], field: str, descending: bool) -> List[TWSEDataItem]:
+def sort_companies(rows: list[TWSEDataItem], field: str, descending: bool) -> list[TWSEDataItem]:
     """``rows`` by ``field``. A company without a figure there (about five publish no margin) goes last either way."""
     if field in TEXT_SORT_FIELDS:
         return sorted(rows, key=lambda r: str(r.get(field, "")), reverse=descending)
@@ -48,8 +48,8 @@ def sort_companies(rows: List[TWSEDataItem], field: str, descending: bool) -> Li
     return [r for _, r in known] + [r for v, r in values if v is None]
 
 
-# Simple tools: fetch_company_data(endpoint, code) → format as properties.
-SIMPLE_FINANCIAL_TOOLS: List[CompanyToolSpec] = [
+# Simple tools: every field of every row fetch_company_data(endpoint, code) finds.
+SIMPLE_FINANCIAL_TOOLS: list[CompanyToolSpec] = [
     CompanyToolSpec("/opendata/t187ap15_L", "get_company_quarterly_earnings_forecast_achievement",
                     "根據股票代號查詢上市公司截至各季綜合損益財測達成情形(簡式)。"),
     CompanyToolSpec("/opendata/t187ap16_L", "get_company_quarterly_audit_variance",
@@ -72,7 +72,7 @@ def format_profitability(row: TWSEDataItem) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register company financials tools with the MCP instance."""
 
     _client = client or TWSEAPIClient.get_instance()

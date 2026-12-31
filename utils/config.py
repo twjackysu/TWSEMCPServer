@@ -9,31 +9,31 @@ from typing import Final
 
 class APIConfig:
     """TWSE API configuration settings."""
-    
+
     # API Base URL
     BASE_URL: Final[str] = os.getenv(
         'TWSE_API_BASE_URL',
         'https://openapi.twse.com.tw/v1'
     )
-    
+
     # User Agent for API requests
     USER_AGENT: Final[str] = os.getenv(
         'TWSE_USER_AGENT',
         'stock-mcp/1.0'
     )
-    
+
     # Minimum interval between API requests (seconds) to avoid rate limiting
     REQUEST_INTERVAL: Final[float] = float(os.getenv(
         'TWSE_REQUEST_INTERVAL',
         '0.5'
     ))
-    
+
     # Default timeout for API requests (seconds)
     DEFAULT_TIMEOUT: Final[float] = float(os.getenv(
         'TWSE_API_TIMEOUT',
         '30.0'
     ))
-    
+
     # TLS certificate verification for every upstream (on by default; every host verifies,
     # see utils/http_transport.py). Setting it to false turns verification off everywhere — an
     # escape hatch for e.g. a TLS-intercepting corporate proxy, not something any upstream needs.
@@ -42,7 +42,7 @@ class APIConfig:
         'true'
     ).lower() in ('true', '1', 'yes')
 
-    # TTL (seconds) for the in-memory OpenAPI list-response cache in TWSEAPIClient.fetch_data.
+    # How long (seconds) TWSEAPIClient.fetch_data keeps an OpenAPI list in the response cache.
     # A single prompt often triggers several tools that hit the same endpoint (e.g. multiple
     # company-lookup tools reading the same full company list) within seconds of each other;
     # this avoids re-downloading the whole list for each one. Set to 0 to disable caching.
@@ -51,14 +51,14 @@ class APIConfig:
         '60'
     ))
 
-    # Upper bound on entries in the per-call response cache used by fetch_json / fetch_bytes
-    # when a tool passes ``cache_ttl``. Keys include query parameters, so without a bound a
+    # Upper bound on entries in the response cache: the OpenAPI lists (CACHE_TTL) and what fetch_json /
+    # fetch_bytes read when a tool passes ``cache_ttl``. Keys include query parameters, so without a bound a
     # long-running server would keep one entry per distinct query forever.
     RESPONSE_CACHE_MAX_ENTRIES: Final[int] = int(os.getenv(
         'TWSE_RESPONSE_CACHE_MAX_ENTRIES',
         '256'
     ))
-    # Bodies run from 1 KB to 5 MB, so the entry count alone does not bound memory. When a new
+    # Bodies run from 1 KB to 48 MB (every warrant), so the entry count alone does not bound memory. When a new
     # reply would exceed this many bytes, the oldest ones are dropped first.
     RESPONSE_CACHE_MAX_BYTES: Final[int] = int(os.getenv(
         'TWSE_RESPONSE_CACHE_MAX_BYTES',
@@ -83,7 +83,17 @@ class APIConfig:
 
 
 class ServerConfig:
-    """Which tools the server shows."""
+    """How the server runs (server.py) and which tools it shows."""
+
+    # Transport: HTTP on PORT, or stdio (what desktop clients start) when MCP_STDIO is 1 / true.
+    PORT: Final[int] = int(os.getenv(
+        'PORT',
+        '8000'
+    ))
+    STDIO: Final[bool] = os.getenv(
+        'MCP_STDIO',
+        'false'
+    ).lower() in ('true', '1')
 
     # Data sources to serve: comma-separated source tags (tools.SOURCES: twse, tpex, taifex, mops,
     # tdcc, sitca, ndc, cbc). INCLUDE empty = every source; EXCLUDE is taken off what INCLUDE leaves.
@@ -110,7 +120,7 @@ class ServerConfig:
 
 class DisplayConfig:
     """Display and formatting configuration."""
-    
+
     # Default number of records to display in list responses
     DEFAULT_DISPLAY_LIMIT: Final[int] = int(os.getenv(
         'DISPLAY_LIMIT',
@@ -120,7 +130,7 @@ class DisplayConfig:
 
 class TestConfig:
     """Test-specific configuration."""
-    
+
     # Delay between test requests (seconds)
     TEST_DELAY: Final[float] = float(os.getenv(
         'PYTEST_DELAY_SECONDS',

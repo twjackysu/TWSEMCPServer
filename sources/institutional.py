@@ -7,7 +7,6 @@ gateway adapts its layout to ``InstitutionalFlow``, so ranking and display code 
 """
 
 from dataclasses import dataclass
-from typing import List, Optional
 
 from utils.errors import UpstreamFormatError
 from utils.parse import int_or_none
@@ -17,8 +16,8 @@ from utils.parse import int_or_none
 class Trades:
     """Shares one investor group bought, sold and net bought. ``buy`` / ``sell`` are None where the
     source publishes only the net (T86's 自營商 total once it was split into 自行買賣 and 避險)."""
-    buy: Optional[int]
-    sell: Optional[int]
+    buy: int | None
+    sell: int | None
     net: int
 
 
@@ -27,12 +26,12 @@ class InstitutionalFlow:
     code: str
     name: str
     foreign: Trades                      # 外資（及陸資）, 外資自營商 included
-    foreign_ex_dealer: Optional[Trades]  # 外資及陸資（不含外資自營商）; None before T86 split it out
-    foreign_dealer: Optional[Trades]     # 外資自營商; None likewise
+    foreign_ex_dealer: Trades | None  # 外資及陸資（不含外資自營商）; None before T86 split it out
+    foreign_dealer: Trades | None     # 外資自營商; None likewise
     trust: Trades                        # 投信
     dealer: Trades                       # 自營商 total
-    dealer_self: Optional[Trades]        # 自營商（自行買賣）; None in T86's oldest layout
-    dealer_hedge: Optional[Trades]       # 自營商（避險）; None likewise
+    dealer_self: Trades | None        # 自營商（自行買賣）; None in T86's oldest layout
+    dealer_hedge: Trades | None       # 自營商（避險）; None likewise
     total_net: int                       # 三大法人買賣超
 
     def net(self, investor: str) -> int:
@@ -50,16 +49,16 @@ class InstitutionalFlow:
 class FlowDay:
     date: str    # YYYYMMDD the report is for
     title: str
-    flows: List[InstitutionalFlow]
+    flows: list[InstitutionalFlow]
 
 
 @dataclass(frozen=True)
 class InstitutionalAmount:
     """One row of a market-level 三大法人 amounts table (TWSE BFI82U, TPEx insti/summary)."""
     name: str             # 單位名稱 as published, stripped: "外資及陸資(不含外資自營商)", "外資自營商", "合計"
-    buy: Optional[int]    # 買進金額 (NT$)
-    sell: Optional[int]   # 賣出金額 (NT$)
-    net: Optional[int]    # 買賣差額 / 買賣超 (NT$) = buy - sell
+    buy: int | None    # 買進金額 (NT$)
+    sell: int | None   # 賣出金額 (NT$)
+    net: int | None    # 買賣差額 / 買賣超 (NT$) = buy - sell
 
 
 def shares(text, source: str, column: str) -> int:

@@ -14,7 +14,6 @@ trading has no rows. Same fields checked 2010–2026.
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import slash_date
@@ -32,25 +31,25 @@ FIELDS = ("排行", "代號", "名稱", "發行股數(A)", "僑外資及陸資�
 
 @dataclass(frozen=True)
 class OtcForeignHolding:
-    rank: Optional[int]               # 排行 by 持股比率
+    rank: int | None               # 排行 by 持股比率
     code: str
     name: str
-    issued_shares: Optional[int]      # 發行股數(A)
-    available_shares: Optional[int]   # 僑外資及陸資尚可投資股數 B = A × F − C
-    held_shares: Optional[int]        # 僑外資及陸資持有股數(C)
-    available_pct: Optional[Decimal]  # 尚可投資比率 D = B / A (%), published "12.13%"
-    held_pct: Optional[Decimal]       # 持股比率 E = C / A (%)
-    limit_pct: Optional[Decimal]      # 法令投資上限比率 F (%)
+    issued_shares: int | None      # 發行股數(A)
+    available_shares: int | None   # 僑外資及陸資尚可投資股數 B = A × F − C
+    held_shares: int | None        # 僑外資及陸資持有股數(C)
+    available_pct: Decimal | None  # 尚可投資比率 D = B / A (%), published "12.13%"
+    held_pct: Decimal | None       # 持股比率 E = C / A (%)
+    limit_pct: Decimal | None      # 法令投資上限比率 F (%)
     note: str                         # 備註: 已達上限, 禁止投資, ""
 
 
 @dataclass(frozen=True)
 class OtcForeignHoldingDay:
     date: str                         # the day TPEx answered for, YYYYMMDD
-    holdings: List[OtcForeignHolding]  # in TPEx's rank order; empty on a day without trading
+    holdings: list[OtcForeignHolding]  # in TPEx's rank order; empty on a day without trading
 
 
-def _percent(value) -> Optional[Decimal]:
+def _percent(value) -> Decimal | None:
     """"87.86%" → Decimal("87.86")."""
     return decimal_or_none(str(value).strip().removesuffix("%"))
 

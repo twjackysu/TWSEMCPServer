@@ -9,6 +9,12 @@ dependencies = [
     # Imported directly (mcp.types.ToolAnnotations, SDK v2 field names); FastMCP depends on it anyway.
     "mcp>=2.3.0",
     "requests>=2.32.4",
+    # Imported directly (utils/http_transport.py's TLS context and retries, utils/circuit_breaker.py's
+    # exception types); requests depends on both anyway.
+    "certifi>=2025.1.31",
+    "urllib3>=2.5.0",
+    # Imported directly (the tools' parameter types, toolkit/params.py); FastMCP depends on it anyway.
+    "pydantic>=2.11.7",
     # Imported directly by server.py's /health route; FastMCP serves HTTP with it anyway.
     "starlette>=1.9.0",
 ]

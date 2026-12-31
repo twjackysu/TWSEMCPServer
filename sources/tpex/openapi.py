@@ -13,14 +13,17 @@ Every reply is a list of objects with English names and string values, no parame
                                          "PriceEarningRatio": "21.41"}, …]
     tpex_disposal_information          [{"Date": "1151230", …, "DispositionPeriod": "1151231~1160107",
                                          "DispositionReasons": "連續3個營業日", "DisposalCondition": "* 公布日期：…"}, …]
+    mopsfin_t187ap03_O                 [{"Date": "1151231", "SecuritiesCompanyCode": "1240", "SecuritiesIndustryCode": "33", …}, …]
 
 Dates are ROC (1151230) except tpex_index's. Prices without a trade are "---", a missing P/E is "N/A". The daily quotes
-hold every security (~13,900 rows, 5.4 MB, mostly warrants); tpex_index covers the current month.
+hold every security (~13,900 rows, 5.4 MB, mostly warrants); tpex_index covers the current month; mopsfin_t187ap03_O is
+every OTC company's profile, its industry codes the same two digits as TWSE's 產業別.
 """
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.parse import decimal_or_none, int_or_none
@@ -36,25 +39,25 @@ class OtcClose:
     date: str                   # ROC, as published ("1151230")
     code: str
     name: str
-    close: Optional[Decimal]    # None when there was no trade ("---"); likewise the other prices
+    close: Decimal | None    # None when there was no trade ("---"); likewise the other prices
     change: str                 # as published: "+0.23", "-0.01", "---"
-    open: Optional[Decimal]
-    high: Optional[Decimal]
-    low: Optional[Decimal]
-    average: Optional[Decimal]
-    volume: Optional[int]       # TradingShares, 定價 trades included
-    value: Optional[int]        # TransactionAmount (NT$)
-    transactions: Optional[int]
+    open: Decimal | None
+    high: Decimal | None
+    low: Decimal | None
+    average: Decimal | None
+    volume: int | None       # TradingShares, 定價 trades included
+    value: int | None        # TransactionAmount (NT$)
+    transactions: int | None
 
 
 @dataclass(frozen=True)
 class OtcIndexDay:
     date: str                   # YYYYMMDD
-    open: Optional[Decimal]
-    high: Optional[Decimal]
-    low: Optional[Decimal]
-    close: Optional[Decimal]
-    change: Optional[Decimal]
+    open: Decimal | None
+    high: Decimal | None
+    low: Decimal | None
+    close: Decimal | None
+    change: Decimal | None
 
 
 @dataclass(frozen=True)
@@ -62,13 +65,13 @@ class OtcOddLot:
     date: str                   # ROC, as published
     code: str
     name: str
-    price: Optional[Decimal]
-    volume: Optional[int]       # TradeVolume (shares)
-    value: Optional[int]        # TradeAmount (NT$)
-    bid: Optional[Decimal]      # LastBestBidPrice
-    bid_volume: Optional[int]
-    ask: Optional[Decimal]      # LastBestAskPrice
-    ask_volume: Optional[int]
+    price: Decimal | None
+    volume: int | None       # TradeVolume (shares)
+    value: int | None        # TradeAmount (NT$)
+    bid: Decimal | None      # LastBestBidPrice
+    bid_volume: int | None
+    ask: Decimal | None      # LastBestAskPrice
+    ask_volume: int | None
 
 
 @dataclass(frozen=True)
@@ -77,8 +80,8 @@ class OtcWarning:
     code: str
     name: str
     reason: str                 # TradingInformation
-    close: Optional[Decimal]
-    pe: Optional[Decimal]       # None for "N/A" (a loss)
+    close: Decimal | None
+    pe: Decimal | None       # None for "N/A" (a loss)
 
 
 @dataclass(frozen=True)
@@ -91,17 +94,17 @@ class OtcDisposal:
     condition: str              # the whole announcement (several hundred characters)
 
 
-def _records(client: TWSEAPIClient, endpoint: str, fields: Sequence[str]) -> List[Dict[str, Any]]:
+def _records(client: TWSEAPIClient, endpoint: str, fields: Sequence[str]) -> list[dict[str, Any]]:
     reply = client.fetch_json(f"{BASE_URL}/{endpoint}", cache_ttl=LATEST_DAY_CACHE_TTL)
     return json_records(reply, ("Date", *fields), f"TPEx openapi {endpoint}")
 
 
-def _security(r: Dict[str, Any]) -> Dict[str, str]:
+def _security(r: dict[str, Any]) -> dict[str, str]:
     return {"date": str(r["Date"]).strip(), "code": str(r["SecuritiesCompanyCode"]).strip(),
             "name": str(r["CompanyName"]).strip()}
 
 
-def otc_daily_closes(client: TWSEAPIClient) -> List[OtcClose]:
+def otc_daily_closes(client: TWSEAPIClient) -> list[OtcClose]:
     """Every OTC security's quotes on the latest trading day, warrants included."""
     rows = _records(client, "tpex_mainboard_daily_close_quotes", (
         "SecuritiesCompanyCode", "CompanyName", "Close", "Change", "Open", "High", "Low", "Average", "TradingShares",
@@ -115,7 +118,7 @@ def otc_daily_closes(client: TWSEAPIClient) -> List[OtcClose]:
     ) for r in rows]
 
 
-def otc_index_days(client: TWSEAPIClient) -> List[OtcIndexDay]:
+def otc_index_days(client: TWSEAPIClient) -> list[OtcIndexDay]:
     """The OTC index's open, high, low and close for each trading day of the current month, oldest first."""
     rows = _records(client, "tpex_index", ("Open", "High", "Low", "Close", "Change"))
     return [OtcIndexDay(
@@ -124,7 +127,7 @@ def otc_index_days(client: TWSEAPIClient) -> List[OtcIndexDay]:
     ) for r in rows]
 
 
-def otc_odd_lots(client: TWSEAPIClient) -> List[OtcOddLot]:
+def otc_odd_lots(client: TWSEAPIClient) -> list[OtcOddLot]:
     """Every OTC security's odd-lot (零股) trading on the latest trading day."""
     rows = _records(client, "tpex_odd_stock", (
         "SecuritiesCompanyCode", "CompanyName", "Price", "TradeVolume", "TradeAmount", "LastBestBidPrice",
@@ -137,7 +140,7 @@ def otc_odd_lots(client: TWSEAPIClient) -> List[OtcOddLot]:
     ) for r in rows]
 
 
-def otc_warnings(client: TWSEAPIClient) -> List[OtcWarning]:
+def otc_warnings(client: TWSEAPIClient) -> list[OtcWarning]:
     """The OTC securities TPEx currently lists as 注意股票, with the reason."""
     rows = _records(client, "tpex_trading_warning_information", (
         "SecuritiesCompanyCode", "CompanyName", "TradingInformation", "ClosePrice", "PriceEarningRatio"))
@@ -147,7 +150,7 @@ def otc_warnings(client: TWSEAPIClient) -> List[OtcWarning]:
     ) for r in rows]
 
 
-def otc_disposals(client: TWSEAPIClient) -> List[OtcDisposal]:
+def otc_disposals(client: TWSEAPIClient) -> list[OtcDisposal]:
     """The OTC securities currently under disposal (處置股票), with the period, reason and measures."""
     rows = _records(client, "tpex_disposal_information", (
         "SecuritiesCompanyCode", "CompanyName", "DispositionPeriod", "DispositionReasons", "DisposalCondition"))
@@ -155,3 +158,9 @@ def otc_disposals(client: TWSEAPIClient) -> List[OtcDisposal]:
         **_security(r), period=str(r["DispositionPeriod"]).strip(), reason=str(r["DispositionReasons"]).strip(),
         condition=str(r["DisposalCondition"]).strip(),
     ) for r in rows]
+
+
+def otc_industry_codes(client: TWSEAPIClient) -> dict[str, str]:
+    """OTC company code → its two-digit industry code ("" for a company TPEx gives none)."""
+    rows = _records(client, "mopsfin_t187ap03_O", ("SecuritiesCompanyCode", "SecuritiesIndustryCode"))
+    return {str(r["SecuritiesCompanyCode"]).strip(): str(r["SecuritiesIndustryCode"]).strip() for r in rows}

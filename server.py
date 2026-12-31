@@ -58,11 +58,9 @@ if ServerConfig.MAX_RESPONSE_BYTES:
 async def health(request: Request) -> PlainTextResponse:
     return PlainTextResponse("ok")
 
+
 if __name__ == "__main__":
-    import os
-    port = int(os.getenv("PORT", "8000"))
-    if os.getenv("MCP_STDIO", "").lower() in ("1", "true"):
-        # docker run -i --rm -e MCP_STDIO=1 ...
+    if ServerConfig.STDIO:
         mcp.run(transport="stdio")
     else:
-        mcp.run(transport="http", host="0.0.0.0", port=port)
+        mcp.run(transport="http", host="0.0.0.0", port=ServerConfig.PORT)

@@ -5,7 +5,7 @@ history is read month by month by 基金統編 because the older months have no 
 """
 
 from decimal import Decimal
-from typing import Annotated, List, Literal, Optional, Tuple
+from typing import Annotated, Literal
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -33,7 +33,7 @@ def _yi(value: Decimal, signed: bool = False) -> str:
     return f"{value / 10**8:{'+' if signed else ''},.1f} 億"
 
 
-def format_month(m: EtfMonth, previous: Optional[EtfMonth] = None) -> str:
+def format_month(m: EtfMonth, previous: EtfMonth | None = None) -> str:
     change = f"，較前月 {m.holders - previous.holders:+,.0f}" if previous is not None else ""
     return (
         f"規模 {_yi(m.scale)}（市占 {m.market_share}）| 淨值 {m.nav} | 受益權單位數 {m.units:,.0f} | "
@@ -43,7 +43,7 @@ def format_month(m: EtfMonth, previous: Optional[EtfMonth] = None) -> str:
     )
 
 
-def same_class(rows: List[EtfMonth], latest: EtfMonth) -> Optional[EtfMonth]:
+def same_class(rows: list[EtfMonth], latest: EtfMonth) -> EtfMonth | None:
     """The row of ``latest``'s share class among one fund's rows of another month (a fund has a row per class)."""
     return (next((r for r in rows if r.code == latest.code), None)
             or next((r for r in rows if r.share_class == latest.share_class), None)
@@ -51,7 +51,7 @@ def same_class(rows: List[EtfMonth], latest: EtfMonth) -> Optional[EtfMonth]:
 
 
 def monthly_history(client: TWSEAPIClient, latest: EtfMonth, latest_ym: str,
-                    months: List[str]) -> List[Tuple[str, EtfMonth]]:
+                    months: list[str]) -> list[tuple[str, EtfMonth]]:
     """(YYYYMM, row) for each of ``months`` (newest first) until the one before the fund existed."""
     series = []
     for ym in months:
@@ -62,7 +62,7 @@ def monthly_history(client: TWSEAPIClient, latest: EtfMonth, latest_ym: str,
     return series
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register the ETF monthly statistics tool."""
     _client = client or TWSEAPIClient.get_instance()
 

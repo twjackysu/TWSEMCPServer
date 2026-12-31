@@ -77,7 +77,7 @@ def test_changed_titles_or_rows_are_an_error():
     renamed = [{"main": "代號"}] + COMPANY_TITLES[1:]
     with pytest.raises(UpstreamFormatError, match="公司代號"):
         company_news(OfflineClient({"/mops/api/t05st01": ok({"titles": renamed, "data": [["2330"] * 6]})}), "2330", 115)
-    with pytest.raises(UpstreamFormatError, match="對不上"):
+    with pytest.raises(UpstreamFormatError, match="資料列有"):
         market_news(OfflineClient({"/mops/api/t05st02": ok({"titles": MARKET_TITLES, "data": [["115/10/21"] * 5]})}),
                     "20261021")
 

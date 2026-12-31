@@ -16,7 +16,7 @@ layout checked 2005–2026.
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import List, Optional, Sequence, Union
+from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.taifex import TAIFEX_DOWNLOAD_BASE
@@ -38,17 +38,17 @@ class FuturesQuote:
     day: date
     contract: str                  # 契約: TX, MTX, CDF …
     month: str                     # 到期月份(週別): "202501", "202501W2", spread "202501/202502"
-    open: Optional[Decimal]        # None where TAIFEX prints "-" (no trade)
-    high: Optional[Decimal]
-    low: Optional[Decimal]
-    close: Optional[Decimal]
-    change: Optional[Decimal]      # 漲跌價
+    open: Decimal | None        # None where TAIFEX prints "-" (no trade)
+    high: Decimal | None
+    low: Decimal | None
+    close: Decimal | None
+    change: Decimal | None      # 漲跌價
     change_pct: str                # 漲跌% as published: "0.59%", "-"
-    volume: Optional[int]          # 成交量 (contracts)
-    settlement: Optional[Decimal]  # 結算價
-    open_interest: Optional[int]   # 未沖銷契約數
-    best_bid: Optional[Decimal]    # 最後最佳買價
-    best_ask: Optional[Decimal]    # 最後最佳賣價
+    volume: int | None          # 成交量 (contracts)
+    settlement: Decimal | None  # 結算價
+    open_interest: int | None   # 未沖銷契約數
+    best_bid: Decimal | None    # 最後最佳買價
+    best_ask: Decimal | None    # 最後最佳賣價
     session: str                   # 交易時段: 一般 / 盤後
 
 
@@ -57,21 +57,21 @@ class OptionQuote:
     day: date
     contract: str                  # 契約: TXO, TEO …
     month: str                     # 到期月份(週別): "202501", "202501W2", "202610F4"
-    strike: Optional[Decimal]      # 履約價 as published ("20500.0000")
+    strike: Decimal | None      # 履約價 as published ("20500.0000")
     call_put: str                  # 買賣權: 買權 / 賣權
-    open: Optional[Decimal]
-    high: Optional[Decimal]
-    low: Optional[Decimal]
-    close: Optional[Decimal]
-    volume: Optional[int]
-    settlement: Optional[Decimal]
-    open_interest: Optional[int]
-    best_bid: Optional[Decimal]
-    best_ask: Optional[Decimal]
+    open: Decimal | None
+    high: Decimal | None
+    low: Decimal | None
+    close: Decimal | None
+    volume: int | None
+    settlement: Decimal | None
+    open_interest: int | None
+    best_bid: Decimal | None
+    best_ask: Decimal | None
     session: str
 
 
-def futures_quotes(client: TWSEAPIClient, contract: str, start: date, end: date) -> Optional[List[FuturesQuote]]:
+def futures_quotes(client: TWSEAPIClient, contract: str, start: date, end: date) -> list[FuturesQuote] | None:
     """Every futures quote of ``contract`` (or ALL_CONTRACTS) from ``start`` to ``end``, or None when TAIFEX has
     none. Raises ``UpstreamFormatError`` if the columns changed."""
     table = download_table(client, FUT_DATA_DOWN_URL, "futDataDown", FUTURES_FIELDS, start, end,
@@ -98,7 +98,7 @@ def futures_quotes(client: TWSEAPIClient, contract: str, start: date, end: date)
     ) for r in rows]
 
 
-def option_quotes(client: TWSEAPIClient, contract: str, start: date, end: date) -> Optional[List[OptionQuote]]:
+def option_quotes(client: TWSEAPIClient, contract: str, start: date, end: date) -> list[OptionQuote] | None:
     """Every option quote of ``contract`` (or ALL_CONTRACTS) from ``start`` to ``end``, or None when TAIFEX has
     none. Raises ``UpstreamFormatError`` if the columns changed."""
     table = download_table(client, OPT_DATA_DOWN_URL, "optDataDown", OPTIONS_FIELDS, start, end,
@@ -125,7 +125,7 @@ def option_quotes(client: TWSEAPIClient, contract: str, start: date, end: date) 
     ) for r in rows]
 
 
-def has_regular_session(quotes: Sequence[Union[FuturesQuote, OptionQuote]]) -> bool:
+def has_regular_session(quotes: Sequence[FuturesQuote | OptionQuote]) -> bool:
     """A day counts as the latest trading day only once its 一般 (regular) session is in.
 
     During the regular session the download pages already list today's date with just the overnight

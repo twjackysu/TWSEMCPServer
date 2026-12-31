@@ -12,7 +12,6 @@ i 資料日期, j 資料時間, k 標的類型. Values come as numbers or string
 """
 
 from dataclasses import dataclass
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
@@ -31,24 +30,24 @@ FIELDS = "abcdefghij"
 class EtfNav:
     code: str
     name: str
-    units: Optional[float]       # 已發行受益權單位數
-    change: Optional[float]      # units created (+) or redeemed (-) since the day before
-    price: Optional[float]
-    est_nav: Optional[float]     # 預估淨值
-    premium: Optional[float]     # 預估折溢價 %, negative = discount
-    prior_nav: Optional[float]   # 前一營業日淨值; None before it is struck
+    units: float | None       # 已發行受益權單位數
+    change: float | None      # units created (+) or redeemed (-) since the day before
+    price: float | None
+    est_nav: float | None     # 預估淨值
+    premium: float | None     # 預估折溢價 %, negative = discount
+    prior_nav: float | None   # 前一營業日淨值; None before it is struck
     prior_nav_text: str          # the same as published ("112.0600", "未結出")
     date: str                    # YYYYMMDD
     time: str                    # HH:MM:SS
 
     @property
-    def scale(self) -> Optional[float]:
+    def scale(self) -> float | None:
         """Fund size in NT$: units × the prior NAV (the estimated one before that is struck)."""
         nav = self.prior_nav if self.prior_nav is not None else self.est_nav
         return self.units * nav if self.units is not None and nav is not None else None
 
 
-def etf_navs(client: TWSEAPIClient) -> List[EtfNav]:
+def etf_navs(client: TWSEAPIClient) -> list[EtfNav]:
     """Every ETF in the feed, issuer by issuer. Raises ``UpstreamFormatError`` if the groups or fields changed."""
     groups = json_object(client.fetch_json(MIS_ALL_ETF_URL, cache_ttl=CACHE_TTL), SOURCE).get("a1")
     if not isinstance(groups, list):

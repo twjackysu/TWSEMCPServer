@@ -17,7 +17,6 @@ saying 查無所需資料. Same 20 columns checked 2005–2026 for 上市, 上�
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import roc_date
@@ -26,6 +25,7 @@ from utils.mops import mops_legacy_post, parse_html_tables
 from utils.parse import decimal_or_none, int_or_none
 
 from ..columns import column_index
+from ..replies import same_width
 from .legacy import UNEXPECTED_PAGE, two_row_header
 
 SOURCE = "t35sc09"
@@ -46,19 +46,19 @@ class Buyback:
     name: str                            # 公司名稱
     resolution_date: str                 # 董事會決議日期 as published (ROC "114/04/10", "99/02/02")
     purpose: str                         # 買回目的 code: 1 轉讓股份予員工, 2 股權轉換, 3 維護公司信用及股東權益
-    amount_cap: Optional[Decimal]        # 買回股份總金額上限 (元)
-    planned_shares: Optional[int]        # 預定買回股數
-    price_low: Optional[Decimal]         # 買回價格區間 最低 (元)
-    price_high: Optional[Decimal]
+    amount_cap: Decimal | None        # 買回股份總金額上限 (元)
+    planned_shares: int | None        # 預定買回股數
+    price_low: Decimal | None         # 買回價格區間 最低 (元)
+    price_high: Decimal | None
     period_start: str                    # 預定買回期間 起, as published (ROC)
     period_end: str
     completed: str                       # 是否執行完畢: Y / N
-    bought_shares: Optional[int]         # 本次已買回股數; None while the buyback is still running
-    cancelled_shares: Optional[int]      # 本次執行完畢已註銷或轉讓股數
-    pct_of_planned: Optional[Decimal]    # 本次已買回股數佔預定買回股數比例 (%)
-    bought_amount: Optional[Decimal]     # 本次已買回總金額 (元)
-    average_price: Optional[Decimal]     # 本次平均每股買回價格 (元)
-    pct_of_issued: Optional[Decimal]     # 本次買回股數佔公司已發行股份總數比例 (%)
+    bought_shares: int | None         # 本次已買回股數; None while the buyback is still running
+    cancelled_shares: int | None      # 本次執行完畢已註銷或轉讓股數
+    pct_of_planned: Decimal | None    # 本次已買回股數佔預定買回股數比例 (%)
+    bought_amount: Decimal | None     # 本次已買回總金額 (元)
+    average_price: Decimal | None     # 本次平均每股買回價格 (元)
+    pct_of_issued: Decimal | None     # 本次買回股數佔公司已發行股份總數比例 (%)
     unfinished_reason: str               # 本次未執行完畢之原因 ("" when none)
 
 
@@ -69,7 +69,7 @@ def _name(cell: str) -> str:
     return name
 
 
-def treasury_buybacks(client: TWSEAPIClient, market: str, start: str, end: str) -> Optional[List[Buyback]]:
+def treasury_buybacks(client: TWSEAPIClient, market: str, start: str, end: str) -> list[Buyback] | None:
     """Buybacks resolved on from ``start`` to ``end`` (西元 YYYYMMDD) in ``market`` (sii / otc / rotc / pub), in
     MOPS's order, or None when MOPS has none. Raises ``UpstreamFormatError`` on a page without the table (MOPS
     restricting access, or a redesign) or a changed header."""
@@ -85,11 +85,8 @@ def treasury_buybacks(client: TWSEAPIClient, market: str, start: str, end: str) 
     col = column_index(names, FIELDS, SOURCE)
     seq = col["序號"]
     buybacks = []
-    for r in rows:
-        if len(r) <= seq or not r[seq].isdigit():
-            continue  # titles, headers, 家數合計 and the other totals under the table
-        if len(r) != len(names):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 格，表頭有 {len(names)} 欄：{r}")
+    numbered = [r for r in rows if len(r) > seq and r[seq].isdigit()]  # not titles, headers, 家數合計 and the totals below it
+    for r in same_width(numbered, names, SOURCE):
         buybacks.append(Buyback(
             code=r[col["公司代號"]],
             name=r[col["公司名稱"]],

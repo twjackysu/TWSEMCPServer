@@ -11,7 +11,6 @@ only be told apart by order (``GROUPS``). Every row is checked against the sums 
 a reordering fails there instead of showing one group's numbers under another's name.
 """
 
-from typing import Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import slash_date
@@ -28,7 +27,7 @@ GROUPS = ("foreign_ex_dealer", "foreign_dealer", "foreign", "trust", "dealer_sel
 FIELDS = ["代號", "名稱"] + ["買進股數", "賣出股數", "買賣超股數"] * len(GROUPS) + ["三大法人買賣超股數合計"]
 
 
-def tpex_flows(client: TWSEAPIClient, sect: str = "EW", date: str = "") -> Optional[FlowDay]:
+def tpex_flows(client: TWSEAPIClient, sect: str = "EW", date: str = "") -> FlowDay | None:
     """Every OTC security's 三大法人 flows on ``date`` (YYYYMMDD; "" = latest day); None when TPEx has none."""
     params = {"type": "Daily", "sect": sect, "response": "json"}
     if date:

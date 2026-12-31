@@ -6,7 +6,6 @@ TWSE legacy APIs return dates in ROC format (e.g., "114/01/02" for 2025-01-02).
 
 import calendar
 from datetime import date, datetime, timedelta, timezone
-from typing import List, Optional, Tuple
 
 from .errors import InvalidArgument
 
@@ -53,13 +52,13 @@ def slash_date(ymd: str) -> str:
     return f"{ymd[:4]}/{ymd[4:6]}/{ymd[6:]}"
 
 
-def month_bounds(ymd: str) -> Tuple[str, str]:
+def month_bounds(ymd: str) -> tuple[str, str]:
     """'20240210' → ('20240201', '20240229'): the first and last day of its month."""
     last = calendar.monthrange(int(ymd[:4]), int(ymd[4:6]))[1]
     return f"{ymd[:6]}01", f"{ymd[:6]}{last:02d}"
 
 
-def month_span(start: str, end: str, max_months: int) -> List[Tuple[int, int]]:
+def month_span(start: str, end: str, max_months: int) -> list[tuple[int, int]]:
     """Every (year, month) from ``start`` to ``end`` (YYYYMM; ``end`` "" means ``start``), oldest first.
 
     ``InvalidArgument`` for a value that is not a month, a start after the end, or a span over ``max_months``.
@@ -80,37 +79,16 @@ def month_span(start: str, end: str, max_months: int) -> List[Tuple[int, int]]:
     return [(m // 12, m % 12 + 1) for m in months]
 
 
-def parse_roc_date(text: str) -> Optional[date]:
-    """'115/09/01' or '115年09月01日' → date(2026, 9, 1); None when it is not such a date."""
-    parts = str(text).replace("年", "/").replace("月", "/").replace("日", "").strip().split("/")
-    try:
-        return date(int(parts[0]) + 1911, int(parts[1]), int(parts[2]))
-    except (ValueError, IndexError):
-        return None
-
-
-def roc_to_ad(roc_date: str) -> str:
-    """
-    Convert ROC date to AD date.
-
-    Args:
-        roc_date: ROC date string, e.g. "114/01/02" or "1140102"
-
-    Returns:
-        AD date string in "YYYY-MM-DD" format, e.g. "2025-01-02"
-    """
-    roc_date = roc_date.strip()
-
-    if "/" in roc_date:
-        parts = roc_date.split("/")
-        roc_year = int(parts[0])
-        month = parts[1]
-        day = parts[2]
+def parse_roc_date(text: str) -> date | None:
+    """'115/09/01', '115年09月01日' or '1150901' → date(2026, 9, 1); None when it is not such a date."""
+    text = str(text).strip()
+    if text.isdigit():
+        parts = [text[:-4], text[-4:-2], text[-2:]]
     else:
-        # Format: "1140102" (7 digits: YYY + MM + DD)
-        roc_year = int(roc_date[:-4])
-        month = roc_date[-4:-2]
-        day = roc_date[-2:]
-
-    ad_year = roc_year + 1911
-    return f"{ad_year}-{month}-{day}"
+        parts = text.replace("年", "/").replace("月", "/").replace("日", "").split("/")
+    try:
+        year, month, day = map(int, parts)
+        # A Gregorian year is a source that changed its calendar, not the year 3937.
+        return date(year + 1911, month, day) if year < 1000 else None
+    except ValueError:
+        return None

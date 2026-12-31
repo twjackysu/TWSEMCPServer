@@ -11,14 +11,15 @@ The columns changed twice; every layout is read by name:
 - 19 fields (since 2017-12-18): 外資 split into 外陸資(不含外資自營商) and 外資自營商
 """
 
-from typing import Callable, List, Optional, Tuple
+from collections.abc import Callable
 
 from utils.api_client import TWSEAPIClient
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, field_names
 from ..institutional import FlowDay, InstitutionalFlow, Trades, shares
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 T86_URL = "https://www.twse.com.tw/rwd/zh/fund/T86"
 SOURCE = "T86"
@@ -39,24 +40,23 @@ DEALER_NET = "自營商買賣超股數"
 TOTAL_NET = "三大法人買賣超股數"
 
 
-def t86_flows(client: TWSEAPIClient, select_type: str = "ALLBUT0999", date: str = "") -> Optional[FlowDay]:
-    """Every security's 三大法人 flows on ``date`` (YYYYMMDD; "" = latest day); None when TWSE has none."""
-    params = {"response": "json", "selectType": select_type}
-    if date:
-        params["date"] = date
-    resp = json_object(client.fetch_json(T86_URL, params=params, cache_ttl=day_cache_ttl(date)), SOURCE)
-    if resp.get("stat") != "OK":
+def t86_flows(client: TWSEAPIClient, select_type: str = "ALLBUT0999", date: str = "", code: str = "") -> FlowDay | None:
+    """Every security's 三大法人 flows on ``date`` (YYYYMMDD; "" = latest day), or only ``code``'s; None when TWSE has
+    none for that day."""
+    resp = found_report(client, T86_URL, SOURCE, day_cache_ttl(date), selectType=select_type, date=date)
+    if resp is None:
         return None
     rows = resp.get("data") or []
     flows = []
     if rows:
         fields = field_names(resp)
         parse = _row_parser(fields)
-        flows = [parse(r) for r in same_width(rows, fields, SOURCE)]
+        at = column_index(fields, ["證券代號"], SOURCE)["證券代號"]
+        flows = [parse(r) for r in same_width(rows, fields, SOURCE) if not code or str(r[at]).strip() == code]
     return FlowDay(date=str(resp.get("date") or ""), title=str(resp.get("title") or ""), flows=flows)
 
 
-def _row_parser(fields: List[str]) -> Callable[[List[str]], InstitutionalFlow]:
+def _row_parser(fields: list[str]) -> Callable[[list[str]], InstitutionalFlow]:
     """A reader for rows of whichever layout ``fields`` describes."""
     split_foreign = FOREIGN_EX_DEALER[0] in fields
     split_dealer = DEALER_SELF[0] in fields
@@ -65,8 +65,8 @@ def _row_parser(fields: List[str]) -> Callable[[List[str]], InstitutionalFlow]:
     groups += [DEALER_SELF, DEALER_HEDGE] if split_dealer else [DEALER]
     col = column_index(fields, ["證券代號", "證券名稱", DEALER_NET, TOTAL_NET, *(n for g in groups for n in g)], SOURCE)
 
-    def parse(r: List[str]) -> InstitutionalFlow:
-        def counts(group) -> Tuple[int, int, int]:
+    def parse(r: list[str]) -> InstitutionalFlow:
+        def counts(group) -> tuple[int, int, int]:
             buy, sell, net = (shares(r[col[name]], SOURCE, name) for name in group)
             return buy, sell, net
 

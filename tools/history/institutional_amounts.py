@@ -10,21 +10,26 @@ Read through the BFI82U gateway (``sources.twse.bfi82u``).
 """
 
 from datetime import datetime, timedelta
-from typing import Optional
 
 from fastmcp import FastMCP
 from sources.twse.bfi82u import institutional_amounts
 from utils import TWSEAPIClient, printed
 from toolkit import TradingDate, handle_api_errors
+from utils.deadline import time_budget
 from utils.institutional import PERIODS, Period, week_start, yi
 
+# Time for one call's requests (utils/deadline.py): the latest day, then up to five days to find the week's first
+# trading day.
+AMOUNTS_BUDGET = 60
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register TWSE market-level institutional amount tools."""
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool
     @handle_api_errors()
+    @time_budget(AMOUNTS_BUDGET, "可改查單日（period=day）")
     def get_market_institutional_amounts_history(date: TradingDate = "", period: Period = "day") -> str:
         """查詢上市市場「整體」三大法人（外資及陸資、投信、自營商）的買賣金額：買進、賣出與買賣超金額（市場層級總額，
         不是個股）：預設最新交易日，可查任意過去交易日，也可查整週或整月的累計金額。
@@ -39,7 +44,6 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             date: 日期 西元 YYYYMMDD（選填，留空＝最新交易日）。period 為 week／month 時指該日所在的週或月
             period: day（單日，預設）、week（該週合計）、month（該月合計，當月為月初至今）
         """
-        date = date
         anchor = datetime.strptime(date, "%Y%m%d") if date else None
 
         if period == "day":

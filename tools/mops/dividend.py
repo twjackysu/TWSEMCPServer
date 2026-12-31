@@ -4,7 +4,6 @@ Replaces the OpenAPI t187ap45_L tool, which only listed the latest board resolut
 listed companies; this covers OTC/emerging/public companies and quarterly dividends too.
 """
 
-from typing import List, Optional
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from sources.mops.dividends import Dividend, YearType, dividend_history
@@ -17,7 +16,7 @@ MAX_YEARS = 10
 YEAR_TYPE_LABELS = {"dividend": "股利所屬年度", "board": "董事會決議年度"}  # YearType
 
 
-def format_dividends(dividends: List[Dividend], label: str) -> List[str]:
+def format_dividends(dividends: list[Dividend], label: str) -> list[str]:
     """One stock class as a heading and a line per distribution."""
     if not dividends:
         return []
@@ -26,12 +25,12 @@ def format_dividends(dividends: List[Dividend], label: str) -> List[str]:
         for d in dividends]
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register MOPS dividend history tools."""
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_company_dividend(code: StockCode, start_year: Year = "", end_year: Year = "",
                              year_type: YearType = "dividend") -> str:
         """查詢公司股利分派（公開資訊觀測站）：預設近兩年，也可回溯多年評估配息穩定性。

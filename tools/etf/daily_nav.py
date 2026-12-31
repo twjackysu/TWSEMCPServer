@@ -1,7 +1,7 @@
 """ETF units outstanding, estimated NAV and premium/discount — today, every issuer (TWSE MIS all_etf.txt, read by
 ``sources.twse.mis_etf``)."""
 
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Literal
 
 from fastmcp import FastMCP
 from sources.twse.mis_etf import EtfNav, etf_navs
@@ -31,7 +31,7 @@ def format_row(r: EtfNav) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register the ETF daily NAV / premium tool."""
     _client = client or TWSEAPIClient.get_instance()
 

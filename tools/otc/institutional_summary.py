@@ -7,7 +7,7 @@ and its two parts, 投信, 自營商合計 and its two parts, 三大法人合計
 exactly; the website endpoint adds past dates, weekly / monthly totals and prod=0.
 """
 
-from typing import Literal, Optional
+from typing import Literal
 
 from fastmcp import FastMCP
 from utils import TWSEAPIClient, printed
@@ -20,7 +20,7 @@ SCOPES = {"stocks": (STOCKS, "上櫃股票"), "all": (ALL_SECURITIES, "上櫃有
 Scope = Literal["stocks", "all"]  # SCOPES
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register OTC institutional summary tools."""
     _client = client or TWSEAPIClient.get_instance()
 

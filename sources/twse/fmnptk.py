@@ -16,7 +16,6 @@ read. A code TWSE does not list answers another ``stat``.
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
@@ -24,7 +23,8 @@ from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import year_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 FMNPTK_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/FMNPTK"
 SOURCE = "FMNPTK"
@@ -34,27 +34,26 @@ FIELDS = ("年度", "成交股數", "成交金額", "成交筆數", "最高價",
 @dataclass(frozen=True)
 class YearlyTrading:
     year: int                        # 年度 (ROC)
-    volume: Optional[int]            # 成交股數
-    value: Optional[int]             # 成交金額 (元)
-    transactions: Optional[int]      # 成交筆數
-    high: Optional[Decimal]          # 最高價
+    volume: int | None            # 成交股數
+    value: int | None             # 成交金額 (元)
+    transactions: int | None      # 成交筆數
+    high: Decimal | None          # 最高價
     high_date: str                   # its day, M/DD as published ("10/05")
-    low: Optional[Decimal]           # 最低價
+    low: Decimal | None           # 最低價
     low_date: str
-    average_close: Optional[Decimal]  # 收盤平均價
+    average_close: Decimal | None  # 收盤平均價
 
 
-def _names(fields: List[str]) -> List[str]:
+def _names(fields: list[str]) -> list[str]:
     """A 日期 column is named after the price before it: 最高價, 日期 → 最高價, 最高價/日期."""
     return [f"{fields[i - 1]}/{f}" if f == "日期" and i else f for i, f in enumerate(fields)]
 
 
-def yearly_trading(client: TWSEAPIClient, code: str, date: str) -> Optional[List[YearlyTrading]]:
+def yearly_trading(client: TWSEAPIClient, code: str, date: str) -> list[YearlyTrading] | None:
     """``code``'s yearly trading up to the year of ``date`` (YYYYMMDD), oldest first, or None when TWSE has none
     (not a listed code). Raises ``UpstreamFormatError`` if the reply changed."""
-    resp = json_object(client.fetch_json(FMNPTK_URL, params={"response": "json", "date": date, "stockNo": code},
-                             cache_ttl=year_cache_ttl(int(date[:4]))), SOURCE)
-    if resp.get("stat") != "OK":
+    resp = found_report(client, FMNPTK_URL, SOURCE, year_cache_ttl(int(date[:4])), stockNo=code, date=date)
+    if resp is None:
         return None
     tables = [t for t in resp.get("tables") or [] if isinstance(t, dict)]
     table = next((t for t in tables if "年度" in (t.get("fields") or [])), None)

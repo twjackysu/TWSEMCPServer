@@ -9,20 +9,18 @@ Which field holds the listing date depends on the endpoint (TWSE's swagger descr
 - /company/applylistingForeign: ``ListingDate`` is 股票上市買賣日期; there is no ApprovedListingDate.
 """
 
-from typing import List, Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient
-from utils.date_helper import roc_to_ad
+from utils.date_helper import parse_roc_date
 from utils.types import TWSEDataItem
 from toolkit import ListToolSpec, create_list_tool
 
 
 def _date(value) -> str:
-    """A TWSE ROC date ("1151020", "0890310") as "2026-10-20"; "—" when blank."""
+    """A TWSE ROC date ("1151020", "0890310") as "2026-10-20"; "—" when blank, anything else as it is."""
     text = str(value or "").strip()
-    if text.isdigit() and len(text) == 7:
-        return roc_to_ad(text)
-    return text or "—"
+    day = parse_roc_date(text)
+    return str(day) if day else text or "—"
 
 
 def _application_formatter(listing_date_field: str):
@@ -62,7 +60,7 @@ def normalize_local_application(row: TWSEDataItem) -> TWSEDataItem:
 
 _COMPANY_NAME_HINT = "公司名稱關鍵字（選填）"
 
-LISTING_TOOLS: List[ListToolSpec] = [
+LISTING_TOOLS: list[ListToolSpec] = [
     ListToolSpec(
         endpoint="/company/applylistingForeign", name="get_foreign_companies_applying_for_listing",
         summary="查詢外國公司向證交所申請第一上市之公司。",
@@ -95,7 +93,7 @@ LISTING_TOOLS: List[ListToolSpec] = [
 ]
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register company listing tools with the MCP instance."""
 
     for spec in LISTING_TOOLS:

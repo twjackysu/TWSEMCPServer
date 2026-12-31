@@ -22,12 +22,13 @@ import csv
 import io
 import zipfile
 from dataclasses import dataclass
-from typing import List, Literal, Optional, Tuple
+from typing import Literal
 
 from utils.api_client import TWSEAPIClient, is_not_html, is_zip
 from utils.errors import UpstreamFormatError
 
 from ..columns import column_index
+from ..replies import same_width
 
 # data.gov.tw/dataset/6099 景氣指標及燈號 (zip of CSVs)
 BUSINESS_CYCLE_ZIP_URL = (
@@ -58,27 +59,23 @@ DATE = "Date"
 class MonthRow:
     year: int                          # 西元, from Date
     month: int
-    values: Tuple[Optional[str], ...]  # one per MonthlyTable.columns, as published without padding; None for "-" or ""
+    values: tuple[str | None, ...]  # one per MonthlyTable.columns, as published without padding; None for "-" or ""
 
 
 @dataclass(frozen=True)
 class MonthlyTable:
-    columns: Tuple[str, ...]  # the series after Date, as published ("景氣對策信號綜合分數", "PMI")
-    rows: List[MonthRow]      # oldest month first
+    columns: tuple[str, ...]  # the series after Date, as published ("景氣對策信號綜合分數", "PMI")
+    rows: list[MonthRow]      # oldest month first
 
 
-def _monthly_table(text: str, source: str) -> Optional[MonthlyTable]:
+def _monthly_table(text: str, source: str) -> MonthlyTable | None:
     rows = list(csv.reader(io.StringIO(text)))
     if len(rows) < 2:
         return None
     header = [c.strip() for c in rows[0]]
     date_col = column_index(header, (DATE,), source)[DATE]
     months = []
-    for r in rows[1:]:
-        if not any(c.strip() for c in r):
-            continue
-        if len(r) != len(header):
-            raise UpstreamFormatError(f"{source} 資料列有 {len(r)} 欄，表頭有 {len(header)} 欄：{r}")
+    for r in same_width((r for r in rows[1:] if any(c.strip() for c in r)), header, source):
         ym = r[date_col].strip()
         if len(ym) != 6 or not ym.isdigit():
             raise UpstreamFormatError(f"{source} 的 Date 不再是 YYYYMM：{r}")
@@ -87,7 +84,7 @@ def _monthly_table(text: str, source: str) -> Optional[MonthlyTable]:
     return MonthlyTable(columns=tuple(h for i, h in enumerate(header) if i != date_col), rows=months)
 
 
-def business_cycle(client: TWSEAPIClient, table: Table) -> Optional[MonthlyTable]:
+def business_cycle(client: TWSEAPIClient, table: Table) -> MonthlyTable | None:
     """One 6099 table (``CYCLE_TABLES``), or None when its CSV has no rows. Raises ``UpstreamFormatError`` when
     the download is not a zip, the CSV is not in it, or its layout changed."""
     body = client.fetch_bytes(BUSINESS_CYCLE_ZIP_URL, timeout=60, cache_ttl=CACHE_TTL, cache_if=is_zip)
@@ -103,7 +100,7 @@ def business_cycle(client: TWSEAPIClient, table: Table) -> Optional[MonthlyTable
     return _monthly_table(text, filename)
 
 
-def pmi(client: TWSEAPIClient) -> Optional[MonthlyTable]:
+def pmi(client: TWSEAPIClient) -> MonthlyTable | None:
     """The 6100 PMI / NMI table, or None when the CSV has no rows. Raises ``UpstreamFormatError`` if its layout
     changed."""
     body = client.fetch_bytes(PMI_CSV_URL, timeout=60, cache_ttl=CACHE_TTL, cache_if=is_not_html)

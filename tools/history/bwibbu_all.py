@@ -5,7 +5,6 @@ only served the latest day, and on 2026-09-29 carried exactly the same 1083 stoc
 values as this endpoint, which also has 股利年度 and 財報年/季.
 """
 
-from typing import Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, printed
 from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
@@ -20,7 +19,7 @@ def format_valuation(v: Valuation) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register market valuation tools."""
     _client = client or TWSEAPIClient.get_instance()
 

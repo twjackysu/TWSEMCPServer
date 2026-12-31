@@ -7,7 +7,6 @@ Read through the MI_MARGN gateway (``sources.twse.mi_margn``).
 """
 
 from datetime import datetime, timedelta
-from typing import Optional, Tuple
 from fastmcp import FastMCP
 from sources.twse.mi_margn import DETAIL_FIELDS, MarginBalance, MarginDay, margin_balances
 from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, printed
@@ -18,7 +17,7 @@ from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, ha
 LOOKUP_BUDGET = 60  # seconds for the walk back to a trading day; normally one to four requests
 
 
-def latest_balances(client: TWSEAPIClient, date: str) -> Tuple[Optional[MarginDay], str]:
+def latest_balances(client: TWSEAPIClient, date: str) -> tuple[MarginDay | None, str]:
     """The balances of ``date`` or, when it is not a trading day, of the last one before it; with their date."""
     if not date:  # without a date the endpoint serves the latest trading day
         day = margin_balances(client)
@@ -51,7 +50,7 @@ def format_balance(b: MarginBalance) -> str:
 COLUMNS = "欄位: " + " | ".join(field.split("/")[-1] for field in DETAIL_FIELDS) + "\n"
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register margin balance tools."""
     _client = client or TWSEAPIClient.get_instance()
 

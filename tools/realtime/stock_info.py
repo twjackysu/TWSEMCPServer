@@ -1,6 +1,5 @@
 """Real-time stock quote tool from mis.twse.com.tw."""
 
-from typing import List, Optional
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from sources.twse.mis_quotes import Quote, realtime_quotes
@@ -10,7 +9,7 @@ from toolkit import StockCode, handle_api_errors
 MARKETS = {"tse": "上市", "otc": "上櫃"}
 
 
-def format_quote(q: Quote) -> List[str]:
+def format_quote(q: Quote) -> list[str]:
     change = ""
     if q.price is not None and q.previous_close:
         points = q.price - q.previous_close
@@ -27,13 +26,13 @@ def format_quote(q: Quote) -> List[str]:
     return lines
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register real-time quote tools."""
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool
     @handle_api_errors()
-    def get_realtime_quote(stock_nos: List[StockCode]) -> str:
+    def get_realtime_quote(stock_nos: list[StockCode]) -> str:
         """查詢台灣股票盤中即時報價（目前股價），支援同時查詢多支股票。
         上市股與上櫃股皆可查，系統自動判斷市場。
         盤後回傳最後成交價。

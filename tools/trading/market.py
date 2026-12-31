@@ -1,6 +1,5 @@
 """Market trading tools for TWSE data."""
 
-from typing import List, Optional
 from fastmcp import FastMCP
 from utils import (
     TWSEAPIClient,
@@ -26,7 +25,7 @@ def _fmt_notice(i):
 
 
 # Simple list tools that follow: fetch → optional name filter → paginate.
-SIMPLE_LIST_TOOLS: List[ListToolSpec] = [
+SIMPLE_LIST_TOOLS: list[ListToolSpec] = [
     ListToolSpec(
         endpoint="/exchangeReport/TWT88U", name="get_stocks_no_price_change_first_five_days",
         summary="查詢上市個股首五日無漲跌幅。",
@@ -184,7 +183,7 @@ def format_lending_market(title: str, paged: Paged[TWSEDataItem], prefix: str) -
     return "\n".join(lines + ([paged.more()] if paged.more() else [])) + "\n"
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register market trading tools with the MCP instance."""
 
     _client = client or TWSEAPIClient.get_instance()

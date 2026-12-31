@@ -3,19 +3,20 @@
 Each raises ``UpstreamFormatError`` naming the source and showing the start of what came back.
 """
 
-from typing import Any, Dict, Iterable, Iterator, List, Sequence
+from typing import Any
+from collections.abc import Iterable, Iterator, Sequence
 
 from utils.errors import UpstreamFormatError
 
 
-def json_object(reply: Any, source: str) -> Dict[str, Any]:
+def json_object(reply: Any, source: str) -> dict[str, Any]:
     """``reply`` if it is a JSON object."""
     if not isinstance(reply, dict):
         raise UpstreamFormatError(f"{source} 回應不是 JSON 物件：{str(reply)[:120]}")
     return reply
 
 
-def first_table(reply: Any, source: str) -> Dict[str, Any]:
+def first_table(reply: Any, source: str) -> dict[str, Any]:
     """The first of a TPEx website reply's ``tables``; {} when the list is empty."""
     tables = reply.get("tables") if isinstance(reply, dict) else None
     if not isinstance(tables, list):
@@ -32,7 +33,7 @@ def same_width(rows: Iterable[Any], fields: Sequence[str], source: str) -> Itera
         yield row
 
 
-def json_records(reply: Any, fields: Sequence[str], source: str) -> List[Dict[str, Any]]:
+def json_records(reply: Any, fields: Sequence[str], source: str) -> list[dict[str, Any]]:
     """An OpenAPI reply, which is a list of objects keyed by column name: checked to be one whose rows have every one
     of ``fields``. An empty list is a day without data, not a change."""
     if not isinstance(reply, list) or not all(isinstance(r, dict) for r in reply):

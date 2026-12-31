@@ -6,7 +6,6 @@ that month / year; these endpoints return the whole year / all years. Read throu
 FMSRFK / FMNPTK gateways (``sources.twse.fmsrfk`` / ``sources.twse.fmnptk``).
 """
 
-from typing import Optional
 from fastmcp import FastMCP
 from sources.twse.fmnptk import yearly_trading
 from sources.twse.fmsrfk import monthly_trading
@@ -15,12 +14,12 @@ from utils.date_helper import taipei_today
 from toolkit import StockCode, TradingDate, handle_api_errors
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register TWSE per-stock monthly/yearly history tools."""
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_stock_monthly_trading(stock_no: StockCode, date: TradingDate = "") -> str:
         """查詢上市個股月成交資訊（每月一筆：最高價、最低價、加權平均價、成交量值、週轉率）。
         預設今年至今每個月，也可查過去年度的全部 12 個月。
@@ -48,7 +47,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         return "\n".join(lines)
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_stock_yearly_trading(stock_no: StockCode) -> str:
         """查詢個股歷年成交資訊（最高價、最低價、收盤平均價），資料可回溯數十年。
         與 get_stock_monthly_trading（單一年度逐月）互補，此工具是「每年一筆」的長期彙總，

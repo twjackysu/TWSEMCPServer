@@ -7,7 +7,6 @@ coverage TWSE stocks get from tools/history/. Each is read through its gateway i
 """
 
 import re
-from typing import Optional
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from utils import TWSEAPIClient, format_list_response, printed, DEFAULT_DISPLAY_LIMIT
@@ -23,7 +22,7 @@ from sources.tpex.trading_stock import trading_stock_month
 OTC_SECTS = {"": "EW", "stock": "EW", "etf": "EE", "all": "AL"}  # stock = EW minus 00-prefixed ETFs
 
 
-def otc_sect(category: str) -> Optional[str]:
+def otc_sect(category: str) -> str | None:
     """insti/dailyTrade ``sect`` for a category: a key of OTC_SECTS or a two-character industry code."""
     category = category.strip().lower()
     if category in OTC_SECTS:
@@ -31,7 +30,7 @@ def otc_sect(category: str) -> Optional[str]:
     return category.upper() if re.fullmatch(r"[0-9a-z]{2}", category) else None
 
 
-def _net(trades: Optional[Trades]) -> str:
+def _net(trades: Trades | None) -> str:
     return "-" if trades is None else f"{trades.net:,}"
 
 
@@ -63,12 +62,12 @@ def format_totals(day: OtcMarginDay) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register TPEx website tools."""
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_otc_stock_history(code: StockCode, date: RequiredTradingDate) -> str:
         """查詢上櫃個股「指定月份」的每日成交資訊（日K／K線、歷史股價：開高低收、成交量值）。
         與 get_otc_daily（單日收盤行情，可看整個市場）不同，這是單一股票整月的走勢，可查任意過去月份。
@@ -81,7 +80,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             date: 該月任一天，格式 西元 YYYYMMDD，例如 "20260801"（會回傳 2026 年 8 月整月）
         """
         month = trading_stock_month(_client, code, int(date[:4]), int(date[4:6]))
-        if month is None:
+        if month is None or not month.rows:
             return f"查無上櫃股票 {code} 在 {date[:6]} 的成交資料（請確認為上櫃股票代號，上市股票請用 get_stock_history）"
 
         lines = [f"【{code} {month.name} 上櫃個股日成交資訊 {date[:4]}-{date[4:6]}】（共 {len(month.rows)} 個交易日）"]

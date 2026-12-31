@@ -1,16 +1,23 @@
 """Market statistics tools."""
 
-from typing import Optional
 from fastmcp import FastMCP
-from utils import (
-    TWSEAPIClient,
-    MSG_NO_DATA,
-)
+from utils import TWSEAPIClient, MSG_NO_DATA
 from toolkit import Limit, handle_api_errors
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
-    """Register market statistics tools with the MCP instance."""
+# MI_5MINS's cumulative figures, in the order shown.
+CUMULATIVE_FIELDS = {
+    "累計委買筆數": "AccBidOrders",
+    "累計委買數量": "AccBidVolume",
+    "累計委賣筆數": "AccAskOrders",
+    "累計委賣數量": "AccAskVolume",
+    "累計成交筆數": "AccTransaction",
+    "累計成交數量": "AccTradeVolume",
+    "累計成交金額(百萬)": "AccTradeValue",
+}
 
+
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+    """Register market statistics tools with the MCP instance."""
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool
@@ -27,28 +34,9 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         if not data:
             return MSG_NO_DATA.format(data_type="每5秒委託成交統計")
 
-        recent_data = data[-limit:] if len(data) > limit else data
-
-        result = f"最新5秒委託成交統計 (共 {len(data)} 筆，顯示最新 {len(recent_data)} 筆):\n\n"
-
-        for item in recent_data:
-            time = item.get("Time", "N/A")
-            acc_bid_orders = item.get("AccBidOrders", "N/A")
-            acc_bid_volume = item.get("AccBidVolume", "N/A")
-            acc_ask_orders = item.get("AccAskOrders", "N/A")
-            acc_ask_volume = item.get("AccAskVolume", "N/A")
-            acc_transaction = item.get("AccTransaction", "N/A")
-            acc_trade_volume = item.get("AccTradeVolume", "N/A")
-            acc_trade_value = item.get("AccTradeValue", "N/A")
-
-            result += f"時間: {time}\n"
-            result += f"  累計委買筆數: {acc_bid_orders}\n"
-            result += f"  累計委買數量: {acc_bid_volume}\n"
-            result += f"  累計委賣筆數: {acc_ask_orders}\n"
-            result += f"  累計委賣數量: {acc_ask_volume}\n"
-            result += f"  累計成交筆數: {acc_transaction}\n"
-            result += f"  累計成交數量: {acc_trade_volume}\n"
-            result += f"  累計成交金額(百萬): {acc_trade_value}\n"
-            result += "\n"
-
-        return result.strip()
+        latest = data[-limit:]
+        blocks = [f"最新5秒委託成交統計 (共 {len(data)} 筆，顯示最新 {len(latest)} 筆):"]
+        for item in latest:
+            blocks.append("\n".join([f"時間: {item.get('Time', 'N/A')}",
+                                     *(f"  {label}: {item.get(field, 'N/A')}" for label, field in CUMULATIVE_FIELDS.items())]))
+        return "\n\n".join(blocks)

@@ -14,14 +14,14 @@
 ``data``. Companies paying quarterly have a row per quarter. Cells may hold HTML (the articles of association link).
 """
 
-import re
 from dataclasses import dataclass
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Literal
 
 from utils.api_client import TWSEAPIClient
 from utils.mops import leaf_titles, mops_post
 
 from ..columns import column_index
+from ..markup import strip_tags
 from ..replies import same_width
 
 SOURCE = "t05st09_2"
@@ -42,23 +42,22 @@ COLUMNS = (
     "法定盈餘公積轉增資配股（元/股）",
     "資本公積轉增資配股（元/股）",
 )
-_TAG_RE = re.compile(r"<[^>]+>")
 
 
 @dataclass(frozen=True)
 class Dividend:
     stock: str               # "2882A 國泰特" for preferred stock, "" for common stock
-    values: Dict[str, str]   # COLUMNS → the value as published, without HTML ("114年第4季", "6.00003573", "不適用")
+    values: dict[str, str]   # COLUMNS → the value as published, without HTML ("114年第4季", "6.00003573", "不適用")
 
 
 @dataclass(frozen=True)
 class DividendHistory:
     name: str                    # companyAbbreviation
-    common: List[Dividend]       # newest first
-    preferred: List[Dividend]
+    common: list[Dividend]       # newest first
+    preferred: list[Dividend]
 
 
-def _section(section: Optional[Dict[str, Any]], preferred: bool) -> List[Dividend]:
+def _section(section: dict[str, Any] | None, preferred: bool) -> list[Dividend]:
     data = (section or {}).get("data") or []
     if not data:
         return []
@@ -66,14 +65,14 @@ def _section(section: Optional[Dict[str, Any]], preferred: bool) -> List[Dividen
     col = column_index(names, COLUMNS + ((PREFERRED_NAME,) if preferred else ()), SOURCE)
 
     def text(row, name: str) -> str:
-        return _TAG_RE.sub("", str(row[col[name]])).strip()
+        return strip_tags(row[col[name]])
 
     return [Dividend(stock=text(r, PREFERRED_NAME) if preferred else "", values={c: text(r, c) for c in COLUMNS})
             for r in same_width(data, names, SOURCE)]
 
 
 def dividend_history(client: TWSEAPIClient, code: str, first_year: int, last_year: int,
-                     year_type: YearType = "dividend") -> Optional[DividendHistory]:
+                     year_type: YearType = "dividend") -> DividendHistory | None:
     """``code``'s distributions for the ROC years ``first_year`` to ``last_year``, counted by the year they belong to
     ("dividend") or the year the board resolved them ("board"); None when MOPS has no such company or years. Raises
     ``UpstreamFormatError`` if a column is gone or a row does not match the titles."""

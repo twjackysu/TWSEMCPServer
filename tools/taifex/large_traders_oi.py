@@ -9,10 +9,9 @@ Neither page has a contract filter (any extra field is ignored), so every reques
 commodities (~340 futures, ~36 options) and filtering is local.
 """
 
-from typing import List, Optional, Union
 from fastmcp import FastMCP
 from sources.taifex.large_traders import LargeTraderPosition, futures_large_traders, option_large_traders
-from utils import TWSEAPIClient, cap_rows, plain
+from utils import TWSEAPIClient, format_capped_rows, plain
 from toolkit import TradingDate, handle_api_errors
 from utils.taifex import CallPut, fetch_period, is_side
 
@@ -22,8 +21,7 @@ MAX_SPAN_DAYS = 31
 MAX_OUTPUT_ROWS = 300
 
 _TYPE_LABELS = {"0": "所有交易人", "1": "特定法人"}
-# 999912 (openapi) and 999999 (download pages) are the same all-months total.
-_SETTLE_LABELS = {"666666": "所有月份合計", "999912": "所有月份總計", "999999": "所有月份總計"}
+_SETTLE_LABELS = {"666666": "所有月份合計", "999999": "所有月份總計"}
 
 
 def month_label(code: str) -> str:
@@ -37,7 +35,7 @@ def _positions(r: LargeTraderPosition) -> str:
             f"前十大: 多 {plain(r.top10_buy)} / 空 {plain(r.top10_sell)} | 市場總未平倉: {plain(r.market_oi)}")
 
 
-def of_contract(rows: List[LargeTraderPosition], contract: str, kind: str, label: str) -> Union[List[LargeTraderPosition], str]:
+def of_contract(rows: list[LargeTraderPosition], contract: str, kind: str, label: str) -> list[LargeTraderPosition] | str:
     """``contract``'s rows, or the reply to give instead: the contracts there are, when it is blank or not among them."""
     contract = contract.strip().upper()
     if not contract:
@@ -48,7 +46,7 @@ def of_contract(rows: List[LargeTraderPosition], contract: str, kind: str, label
         f"查無契約 {contract} 在 {label} 的大額交易人資料（留空 contract 可列出可用代碼）")
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool
@@ -74,11 +72,9 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         if isinstance(rows, str):
             return rows
 
-        total = len(rows)
-        shown, cap_note = cap_rows(rows, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date")
-        lines = [f"【期貨大額交易人未沖銷部位】{rows[0].contract}（{rows[0].name}）| {label}（共 {total} 筆{cap_note}）\n"]
-        lines += [f"{r.day:%Y/%m/%d} | {_positions(r)}" for r in shown]
-        return "\n".join(lines)
+        return format_capped_rows(f"【期貨大額交易人未沖銷部位】{rows[0].contract}（{rows[0].name}）| {label}",
+                                  rows, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date",
+                                  lambda shown: (f"{r.day:%Y/%m/%d} | {_positions(r)}" for r in shown))
 
     @mcp.tool
     @handle_api_errors()
@@ -107,8 +103,6 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         if not rows:
             return f"查無契約 {contract} 在 {label} 的{call_put}大額交易人資料"
 
-        total = len(rows)
-        shown, cap_note = cap_rows(rows, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date，或加上 call_put")
-        lines = [f"【選擇權大額交易人未沖銷部位】{rows[0].contract}（{rows[0].name}）| {label}（共 {total} 筆{cap_note}）\n"]
-        lines += [f"{r.day:%Y/%m/%d} | {r.call_put} | {_positions(r)}" for r in shown]
-        return "\n".join(lines)
+        return format_capped_rows(f"【選擇權大額交易人未沖銷部位】{rows[0].contract}（{rows[0].name}）| {label}",
+                                  rows, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date，或加上 call_put",
+                                  lambda shown: (f"{r.day:%Y/%m/%d} | {r.call_put} | {_positions(r)}" for r in shown))

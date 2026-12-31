@@ -105,6 +105,17 @@ def test_oldest_entry_is_evicted_at_capacity(clock):
     assert len(client._response_cache) == 2
 
 
+def test_openapi_lists_share_the_bounded_cache(clock):
+    """fetch_data 的清單曾放在另一個沒有上限的快取：權證清單一份解析後就佔 84 MB."""
+    client = _CountingClient(bodies={f"https://openapi.twse.com.tw/v1/{n}": b'[{"Code": "%d"}]' % n for n in range(4)})
+    client._response_cache.max_size = 40  # 放得下兩份
+    for n in (0, 1, 2, 2):
+        assert client.fetch_data(f"/{n}") == [{"Code": str(n)}]
+    assert len(client.calls) == 3 and len(client._response_cache) == 2
+    client.fetch_data("/0")
+    assert len(client.calls) == 4, "最舊的一份已被淘汰"
+
+
 def test_callers_cannot_mutate_cached_data(clock):
     client = _CountingClient()
     first = client.fetch_json("https://x/a", cache_ttl=30)

@@ -3,7 +3,8 @@
     "twse_stock_server": {
       "type": "stdio",
       "command": "uv",
-      "args": ["run", "${workspaceFolder}\\server.py"]
+      "args": ["run", "${workspaceFolder}\\server.py"],
+      "env": { "MCP_STDIO": "1" }
     },
     "docker_twstockmcpserver": {
       "command": "docker",

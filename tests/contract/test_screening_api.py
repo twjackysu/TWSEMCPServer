@@ -1,15 +1,13 @@
 """Contract tests for services/market_snapshot.py (get_stock_screener / get_industry_peers)."""
 
-from tests.helpers import fetch_or_skip, gateway_or_skip, records_or_skip
+from tests.helpers import gateway_or_skip, records_or_skip
 from utils.api_client import TWSEAPIClient
 from sources.tpex.daily_quotes import otc_daily_quotes
+from sources.tpex.openapi import otc_industry_codes
 from sources.tpex.pe_qry_date import otc_valuation_ratios
 from sources.twse.bwibbu_d import valuation_ratios
 from sources.twse.mi_index import stock_quotes
-from services.market_snapshot import (
-    LISTED_PROFILE_ENDPOINT,
-    TPEX_PROFILE_URL,
-)
+from services.market_snapshot import LISTED_PROFILE_ENDPOINT
 
 FIXED_DATE = "20250103"
 
@@ -19,11 +17,10 @@ def test_industry_codes_share_one_system_across_markets():
     （台積電與環球晶都是 24），同業比較才能跨市場合併."""
     listed = records_or_skip(TWSEAPIClient.get_instance().fetch_data(LISTED_PROFILE_ENDPOINT), LISTED_PROFILE_ENDPOINT)
     tsmc = next(r for r in listed if r.get("公司代號") == "2330")
-    otc = records_or_skip(fetch_or_skip(TPEX_PROFILE_URL), "mopsfin_t187ap03_O")
-    gw = next((r for r in otc if str(r.get("SecuritiesCompanyCode", "")).strip() == "6488"), None)
-    assert gw is not None, "mopsfin_t187ap03_O 找不到 6488，代號欄位可能已變更"
-    assert tsmc.get("產業別") == "24" and str(gw.get("SecuritiesIndustryCode")).strip() == "24", (
-        f"產業代碼體系已變更：2330={tsmc.get('產業別')!r}，6488={gw.get('SecuritiesIndustryCode')!r}"
+    otc = gateway_or_skip(otc_industry_codes)
+    records_or_skip(list(otc), "mopsfin_t187ap03_O")
+    assert tsmc.get("產業別") == "24" and otc.get("6488") == "24", (
+        f"產業代碼體系已變更：2330={tsmc.get('產業別')!r}，6488={otc.get('6488')!r}"
     )
 
 

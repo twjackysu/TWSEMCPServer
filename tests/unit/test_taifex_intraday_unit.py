@@ -4,15 +4,14 @@
 """
 
 import io
-import time
 import zipfile
-from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 
 import pytest
 from fastmcp.exceptions import ToolError
 
-from sources.taifex.ticks import trades
+from sources.taifex.ticks import ticks_cache_ttl, trades
 from tests.helpers import register_module_tools
 from tests.offline import OfflineClient
 from tests.unit.test_taifex_openapi_gateway_unit import MONTHLY
@@ -71,22 +70,10 @@ def _intraday_fn():
     return register_module_tools(intraday, client)["get_futures_intraday"]
 
 
-class _YieldingDict(OrderedDict):
-    """寫入後讓出執行緒 5ms，把「寫入後、讀回前」這段 race 的時間窗撐大到每次都會發生."""
-
-    def __setitem__(self, key, value):
-        super().__setitem__(key, value)
-        time.sleep(0.005)
-
-
 def test_parsed_ticks_cache_survives_concurrent_eviction(monkeypatch):
-    """工具在 worker thread 並行執行；快取只放 1 筆時，每次呼叫都會擠掉別人剛放進去的資料.
-
-    沒加鎖時，一個呼叫剛寫入的 key 會在讀回之前被另一個呼叫淘汰（KeyError → 查詢失敗）。
-    在有 GIL 的 CPython 上這段時間窗極短，所以用 _YieldingDict 把它撐大。
-    """
-    monkeypatch.setattr(intraday, "MAX_PARSED", 1)
-    monkeypatch.setattr(intraday, "OrderedDict", _YieldingDict)
+    """工具在 worker thread 並行執行；快取只放得下一個商品時，每次呼叫都會擠掉別人剛放進去的資料，
+    剛解析好的結果仍要直接回給自己（不能從快取讀回）."""
+    monkeypatch.setattr(intraday, "MAX_CACHED_TRADES", 9)  # TX 一天 9 筆
     fn = _intraday_fn()
     contracts = ["TX", "MTX", "CDF", "QFF"]
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -95,10 +82,42 @@ def test_parsed_ticks_cache_survives_concurrent_eviction(monkeypatch):
         assert text.startswith(f"【{contract} 202610 盤中走勢】"), text[:80]
 
 
+def _parsed_days(monkeypatch, max_trades=intraday.MAX_CACHED_TRADES):
+    """ParsedDays 與它每次掃檔要的商品清單."""
+    monkeypatch.setattr(intraday, "MAX_CACHED_TRADES", max_trades)
+    passes = []
+    monkeypatch.setattr(intraday, "trades", lambda client, day, contracts: passes.append(sorted(contracts)) or trades(client, day, contracts))
+    return intraday.ParsedDays(OfflineClient({"Daily_2026_10_16.zip": _zip(DAY_1016), "Daily_2026_10_19.zip": _zip(NIGHT_ONLY_1019)})), passes
+
+
+def test_several_contracts_are_read_in_one_pass_over_the_file(monkeypatch):
+    parsed, passes = _parsed_days(monkeypatch)
+    assert parsed.latest_day(["20261019", "20261016"], "day", ["CDF", "QFF"]) == "20261016"
+    ticks = parsed.ticks("20261016", ["CDF", "QFF"])
+    assert {c: len(t) for c, t in ticks.items()} == {"CDF": 1, "QFF": 2}
+    assert passes == [["CDF", "QFF", "TX"]] * 2, "每個檔案只掃一次；接著要讀的商品在找最新交易日時就一起解析"
+    assert len(parsed.ticks("20261016", ["TX", "MTX"])["MTX"]) == 1 and passes[2:] == [["MTX"]], "只補掃快取沒有的"
+
+
+def test_parsed_trades_kept_in_memory_are_bounded(monkeypatch):
+    parsed, passes = _parsed_days(monkeypatch, max_trades=10)
+    parsed.ticks("20261016", ["TX"])    # 9 筆
+    parsed.ticks("20261016", ["QFF"])   # 2 筆：超過 10 筆上限，TX 先出去
+    parsed.ticks("20261016", ["QFF"])
+    parsed.ticks("20261016", ["TX"])
+    assert passes == [["TX"], ["QFF"], ["TX"]]
+
+
+def test_the_newest_file_is_read_again_once_it_may_have_grown(monkeypatch):
+    """日盤開盤前，最新的檔案只有夜盤；當天的資料只能留 10 分鐘，過去的交易日不會再變."""
+    monkeypatch.setattr("sources.taifex.ticks.taipei_today", lambda: datetime(2026, 10, 19, 9))
+    assert ticks_cache_ttl("20261019") == 600 and ticks_cache_ttl("20261016") == 6 * 3600
+
+
 # ---------- parsing and bars ----------
 
 def test_bars_align_to_session_start_and_fold_closing_auction():
-    ticks = trades(OfflineClient({"Daily_2026_10_16.zip": _zip(DAY_1016)}), "20261016", "TX")
+    ticks = trades(OfflineClient({"Daily_2026_10_16.zip": _zip(DAY_1016)}), "20261016", ["TX"])["TX"]
     assert len(ticks) == 9  # 價差單不計入
     day = [t for t in ticks if t.month == "202610" and intraday.session_of(t.time) == "day"]
     bars = intraday.build_bars(day, 5, intraday.DAY_START, intraday.DAY_END)

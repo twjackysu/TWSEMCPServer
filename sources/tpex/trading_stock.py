@@ -19,7 +19,6 @@ thousands of shares and value in NT$ thousands, and 漲跌 has no "+" sign. The 
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import parse_roc_date, slash_date
@@ -40,35 +39,36 @@ VOLUME_FIELDS = ("成交張數", "成交仟股")  # from 2025-01 / before
 @dataclass(frozen=True)
 class TradingStockRow:
     day: date
-    lots: Optional[int]             # 成交張數 / 成交仟股 (1 張 = 1,000 shares)
-    value_thousands: Optional[int]  # 成交仟元 (NT$ thousand)
-    open: Optional[Decimal]         # Decimal keeps the printed digits ("1085.00"); None on "--"
-    high: Optional[Decimal]
-    low: Optional[Decimal]
-    close: Optional[Decimal]
+    lots: int | None             # 成交張數 / 成交仟股 (1 張 = 1,000 shares)
+    value_thousands: int | None  # 成交仟元 (NT$ thousand)
+    open: Decimal | None         # Decimal keeps the printed digits ("1085.00"); None on "--"
+    high: Decimal | None
+    low: Decimal | None
+    close: Decimal | None
     change: str                     # 漲跌 exactly as published: "50.00", "-0.50", "0.00"
-    transactions: Optional[int]     # 筆數
+    transactions: int | None     # 筆數
 
 
 @dataclass(frozen=True)
 class TradingStockMonth:
     code: str
-    name: str                       # "" if TPEx gives none
-    rows: List[TradingStockRow]
+    name: str
+    rows: list[TradingStockRow]     # empty for a month without trades
 
 
-def trading_stock_month(client: TWSEAPIClient, code: str, year: int, month: int) -> Optional[TradingStockMonth]:
-    """``code``'s trading days in ``year``-``month``, or None when TPEx has none (not an OTC code,
-    or no trades that month). Raises ``UpstreamFormatError`` if the reply's shape or columns changed."""
+def trading_stock_month(client: TWSEAPIClient, code: str, year: int, month: int) -> TradingStockMonth | None:
+    """``code``'s trading days in ``year``-``month``, or None when it is not an OTC code: TPEx answers every code with
+    an empty table, and only one it knows with its ``name`` (checked 2026-12-31 with stocks, ETFs and a future
+    month). Raises ``UpstreamFormatError`` if the reply's shape or columns changed."""
     resp = client.fetch_json(
         TRADING_STOCK_URL,
         params={"code": code, "date": slash_date(f"{year}{month:02d}01"), "response": "json"},
         cache_ttl=month_cache_ttl(year, month),
     )
     table = first_table(resp, SOURCE)
-    data = table.get("data") or []
+    data, name = table.get("data") or [], str(resp.get("name") or "").strip()
     if not data:
-        return None
+        return TradingStockMonth(code=code, name=name, rows=[]) if name else None
     fields = ["".join(str(f).split()) for f in table.get("fields") or []]
     volume = next((name for name in VOLUME_FIELDS if name in fields), VOLUME_FIELDS[0])
     col = column_index(fields, FIELDS + (volume,), SOURCE)
@@ -88,4 +88,4 @@ def trading_stock_month(client: TWSEAPIClient, code: str, year: int, month: int)
             change=str(r[col["漲跌"]]),
             transactions=int_or_none(r[col["筆數"]]),
         ))
-    return TradingStockMonth(code=code, name=str(resp.get("name") or ""), rows=rows)
+    return TradingStockMonth(code=code, name=name, rows=rows)

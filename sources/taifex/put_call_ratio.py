@@ -12,7 +12,6 @@ Columns are found by name; same layout checked 2005–2026.
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.taifex import TAIFEX_DOWNLOAD_BASE
@@ -26,15 +25,15 @@ FIELDS = ("日期", "賣權成交量", "買權成交量", "買賣權成交量比
 @dataclass(frozen=True)
 class PutCallRatioDay:
     day: date
-    put_volume: Optional[int]       # 賣權成交量 (contracts)
-    call_volume: Optional[int]
-    volume_ratio: Optional[Decimal]  # 買賣權成交量比率%, as published ("101.07")
-    put_oi: Optional[int]           # 賣權未平倉量
-    call_oi: Optional[int]
-    oi_ratio: Optional[Decimal]      # 買賣權未平倉量比率%
+    put_volume: int | None       # 賣權成交量 (contracts)
+    call_volume: int | None
+    volume_ratio: Decimal | None  # 買賣權成交量比率%, as published ("101.07")
+    put_oi: int | None           # 賣權未平倉量
+    call_oi: int | None
+    oi_ratio: Decimal | None      # 買賣權未平倉量比率%
 
 
-def put_call_ratios(client: TWSEAPIClient, start: date, end: date) -> Optional[List[PutCallRatioDay]]:
+def put_call_ratios(client: TWSEAPIClient, start: date, end: date) -> list[PutCallRatioDay] | None:
     """Every trading day's Put/Call Ratio from ``start`` to ``end`` in TAIFEX's order, or None when it has none
     (including a range it rejects)."""
     table = download_table(client, PC_RATIO_DOWN_URL, "pcRatioDown", FIELDS, start, end)

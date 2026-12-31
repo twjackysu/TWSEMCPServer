@@ -40,13 +40,13 @@ def _client(body):
 
 
 def test_trades_of_one_contract_without_spreads():
-    assert trades(_client(tick_zip(*ROWS)), "20260908", "TX") == [
+    assert trades(_client(tick_zip(*ROWS)), "20260908", ["TX"])["TX"] == [
         Trade("20260907", "202609", 150000, 47513.0, 56),
         Trade("20260908", "202609", 0, 47319.0, 2),
         Trade("20260908", "202609", 84500, 47480.0, 272),
     ]
-    assert trades(_client(tick_zip(*ROWS)), "20260908", "MTX")[0].month == "202609W2"
-    assert trades(_client(tick_zip(*ROWS)), "20260908", "T") == []  # 只是其他代號的一部分
+    assert trades(_client(tick_zip(*ROWS)), "20260908", ["MTX"])["MTX"][0].month == "202609W2"
+    assert trades(_client(tick_zip(*ROWS)), "20260908", ["T"]) == {"T": []}  # 只是其他代號的一部分
 
 
 def test_trading_days_products_and_format_changes():
@@ -56,16 +56,21 @@ def test_trading_days_products_and_format_changes():
     with pytest.raises(UpstreamFormatError, match="找不到任何檔案連結"):
         trading_days(OfflineClient({"dlFutPrevious30DaysSalesData": b"<html>changed</html>"}))
     with pytest.raises(UpstreamFormatError, match="成交價格"):
-        trades(_client(tick_zip(*ROWS, header=HEADER.replace("成交價格", "價格"))), "20260908", "TX")
+        trades(_client(tick_zip(*ROWS, header=HEADER.replace("成交價格", "價格"))), "20260908", ["TX"])
     with pytest.raises(UpstreamFormatError, match="格式已變更"):
-        trades(_client(tick_zip("20260908,TX     ,202609     ,084500,N/A,272,-,-,*")), "20260908", "TX")
+        trades(_client(tick_zip("20260908,TX     ,202609     ,084500,N/A,272,-,-,*")), "20260908", ["TX"])
     with pytest.raises(UpstreamFormatError, match="欄數不足"):
-        trades(_client(tick_zip("20260908,TX     ,202609")), "20260908", "TX")
+        trades(_client(tick_zip("20260908,TX     ,202609")), "20260908", ["TX"])
     with pytest.raises(UpstreamFormatError, match="不是 zip"):
-        trades(_client(b"<html>not found</html>"), "20260908", "TX")
+        trades(_client(b"<html>not found</html>"), "20260908", ["TX"])
     damaged = bytearray(tick_zip(*ROWS))
     damaged[60] ^= 0xFF  # 下載到一半壞掉的 zip：CRC 不符，讀完才發現
     with pytest.raises(UpstreamFormatError, match="不是 zip"):
-        trades(_client(bytes(damaged)), "20260908", "TX")
+        trades(_client(bytes(damaged)), "20260908", ["TX"])
     with pytest.raises(UpstreamFormatError, match="空檔案"):
-        trades(_client(tick_zip(header="")), "20260908", "TX")
+        trades(_client(tick_zip(header="")), "20260908", ["TX"])
+
+
+def test_several_contracts_come_from_one_pass():
+    both = trades(_client(tick_zip(*ROWS)), "20260908", ["TX", "MTX"])
+    assert both == {c: trades(_client(tick_zip(*ROWS)), "20260908", [c])[c] for c in ("TX", "MTX")} and all(both.values())

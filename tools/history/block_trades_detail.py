@@ -1,6 +1,5 @@
 """TWSE block trade (鉅額交易) daily detail, per-transaction, from BFIAUU (sources/twse/bfiauu.py)."""
 
-from typing import Optional
 from fastmcp import FastMCP
 from utils import (
     TWSEAPIClient,
@@ -16,7 +15,7 @@ def format_trade(t: BlockTrade) -> str:
     return f"{t.code} {t.name} | {kind} | 價:{printed(t.price)} 量:{printed(t.volume)} 金額:{printed(t.value)}"
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register TWSE block trade detail tools."""
     _client = client or TWSEAPIClient.get_instance()
 

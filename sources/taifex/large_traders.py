@@ -14,7 +14,6 @@ every month together. Columns are found by name; same layout checked 2005–2026
 
 from dataclasses import dataclass
 from datetime import date
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.taifex import TAIFEX_DOWNLOAD_BASE
@@ -34,16 +33,16 @@ class LargeTraderPosition:
     name: str                  # 商品名稱(契約名稱): 臺股期貨(TX+MTX/4+TMF/20), 臺指 …
     month: str                 # 到期月份(週別): 202611, 202611W1, 999999 (all months), 666666
     trader_type: str           # 交易人類別 as published: "0" 所有交易人, "1" 特定法人
-    top5_buy: Optional[int]    # 前五大交易人買方 (contracts)
-    top5_sell: Optional[int]
-    top10_buy: Optional[int]
-    top10_sell: Optional[int]
-    market_oi: Optional[int]   # 全市場未沖銷部位數
+    top5_buy: int | None    # 前五大交易人買方 (contracts)
+    top5_sell: int | None
+    top10_buy: int | None
+    top10_sell: int | None
+    market_oi: int | None   # 全市場未沖銷部位數
     call_put: str = ""         # 買賣權 (options only): 買權 / 賣權
 
 
 def _positions(client: TWSEAPIClient, url: str, source: str, start: date, end: date,
-               options: bool) -> Optional[List[LargeTraderPosition]]:
+               options: bool) -> list[LargeTraderPosition] | None:
     table = download_table(client, url, source, FIELDS + (("買賣權",) if options else ()), start, end)
     if table is None:
         return None
@@ -63,11 +62,11 @@ def _positions(client: TWSEAPIClient, url: str, source: str, start: date, end: d
     ) for r in rows]
 
 
-def futures_large_traders(client: TWSEAPIClient, start: date, end: date) -> Optional[List[LargeTraderPosition]]:
+def futures_large_traders(client: TWSEAPIClient, start: date, end: date) -> list[LargeTraderPosition] | None:
     """Every futures commodity's large-trader positions from ``start`` to ``end``, or None when TAIFEX has none."""
     return _positions(client, LARGE_TRADER_FUT_DOWN_URL, "largeTraderFutDown", start, end, False)
 
 
-def option_large_traders(client: TWSEAPIClient, start: date, end: date) -> Optional[List[LargeTraderPosition]]:
+def option_large_traders(client: TWSEAPIClient, start: date, end: date) -> list[LargeTraderPosition] | None:
     """Every option commodity's large-trader positions from ``start`` to ``end``, or None when TAIFEX has none."""
     return _positions(client, LARGE_TRADER_OPT_DOWN_URL, "largeTraderOptDown", start, end, True)

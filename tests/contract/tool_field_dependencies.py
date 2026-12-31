@@ -9,10 +9,8 @@ Tests use this to check: required fields ⊆ live API response fields.
 Extra fields added by TWSE are fine; missing required fields mean a tool is broken.
 """
 
-from typing import Dict, List
 
-
-TOOL_REQUIRED_FIELDS: Dict[str, List[str]] = {
+TOOL_REQUIRED_FIELDS: dict[str, list[str]] = {
     # --- market.py ---
     "/Announcement/BFZFZU_T": ["Code", "Date", "Name", "Number"],
     "/announcement/notetrans": ["Code", "Name", "RecentlyMetAttentionSecuritiesCriteria"],

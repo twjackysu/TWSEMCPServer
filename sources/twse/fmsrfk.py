@@ -13,7 +13,6 @@ another ``stat``. Same layout checked 2005–2026.
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import taipei_today
@@ -22,7 +21,8 @@ from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import year_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 FMSRFK_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/FMSRFK"
 SOURCE = "FMSRFK"
@@ -33,30 +33,27 @@ FIELDS = ("年度", "月份", "最高價", "最低價", "加權(A/B)平均價", 
 class MonthlyTrading:
     year: int                      # 年度 (ROC)
     month: int                     # 月份
-    high: Optional[Decimal]        # 最高價
-    low: Optional[Decimal]         # 最低價
-    average: Optional[Decimal]     # 加權(A/B)平均價 = 成交金額 / 成交股數
-    transactions: Optional[int]    # 成交筆數
-    value: Optional[int]           # 成交金額(A) (元)
-    volume: Optional[int]          # 成交股數(B)
-    turnover: Optional[Decimal]    # 週轉率(%)
+    high: Decimal | None        # 最高價
+    low: Decimal | None         # 最低價
+    average: Decimal | None     # 加權(A/B)平均價 = 成交金額 / 成交股數
+    transactions: int | None    # 成交筆數
+    value: int | None           # 成交金額(A) (元)
+    volume: int | None          # 成交股數(B)
+    turnover: Decimal | None    # 週轉率(%)
 
 
 @dataclass(frozen=True)
 class MonthlyTradingYear:
     title: str                     # "114年2330 台積電           月成交資訊"
-    months: List[MonthlyTrading]
+    months: list[MonthlyTrading]
 
 
-def monthly_trading(client: TWSEAPIClient, code: str, date: str = "") -> Optional[MonthlyTradingYear]:
+def monthly_trading(client: TWSEAPIClient, code: str, date: str = "") -> MonthlyTradingYear | None:
     """``code``'s monthly trading in the year of ``date`` (YYYYMMDD; "" = this year), or None when TWSE has none
     (not a listed code). Raises ``UpstreamFormatError`` if the reply changed."""
-    params = {"response": "json", "stockNo": code}
-    if date:
-        params["date"] = date
     year = int(date[:4]) if date else taipei_today().year
-    resp = json_object(client.fetch_json(FMSRFK_URL, params=params, cache_ttl=year_cache_ttl(year)), SOURCE)
-    if resp.get("stat") != "OK":
+    resp = found_report(client, FMSRFK_URL, SOURCE, year_cache_ttl(year), stockNo=code, date=date)
+    if resp is None:
         return None
     title = str(resp.get("title") or "")
     data = resp.get("data") or []

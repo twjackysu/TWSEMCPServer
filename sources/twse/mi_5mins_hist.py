@@ -13,16 +13,16 @@ Dates before ROC 100 are padded (" 94/01/03"). Same layout checked 2005–2026.
 from dataclasses import dataclass
 from datetime import date as Date
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
-from utils.date_helper import parse_roc_date, taipei_today
+from utils.date_helper import parse_roc_date
 from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none
 
-from ..caching import month_cache_ttl
+from ..caching import day_month_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 MI_5MINS_HIST_URL = "https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST"
 SOURCE = "MI_5MINS_HIST"
@@ -32,28 +32,24 @@ FIELDS = ("日期", "開盤指數", "最高指數", "最低指數", "收盤指�
 @dataclass(frozen=True)
 class IndexDay:
     day: Date
-    open: Optional[Decimal]
-    high: Optional[Decimal]
-    low: Optional[Decimal]
-    close: Optional[Decimal]
+    open: Decimal | None
+    high: Decimal | None
+    low: Decimal | None
+    close: Decimal | None
 
 
 @dataclass(frozen=True)
 class IndexMonth:
     date: str                    # YYYYMMDD TWSE served
     title: str                   # "114年01月 發行量加權股價指數歷史資料"
-    days: List[IndexDay]
+    days: list[IndexDay]
 
 
-def taiex_history(client: TWSEAPIClient, date: str = "") -> Optional[IndexMonth]:
+def taiex_history(client: TWSEAPIClient, date: str = "") -> IndexMonth | None:
     """TAIEX OHLC for every trading day of the month of ``date`` (YYYYMMDD; "" = this month), or None when TWSE
     answers with anything but OK. Raises ``UpstreamFormatError`` if the reply changed."""
-    params = {"response": "json"}
-    if date:
-        params["date"] = date
-    month = (int(date[:4]), int(date[4:6])) if date else (taipei_today().year, taipei_today().month)
-    resp = json_object(client.fetch_json(MI_5MINS_HIST_URL, params=params, cache_ttl=month_cache_ttl(*month)), SOURCE)
-    if resp.get("stat") != "OK":
+    resp = found_report(client, MI_5MINS_HIST_URL, SOURCE, day_month_cache_ttl(date), date=date)
+    if resp is None:
         return None
     served, title = str(resp.get("date") or date), str(resp.get("title") or "")
     data = resp.get("data") or []

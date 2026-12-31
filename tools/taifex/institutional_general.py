@@ -6,10 +6,9 @@ get_institutional_total_history; on 2026-09-29 the three identity rows matched t
 endpoint (served as CSV that day) value for value.
 """
 
-from typing import Optional
 from fastmcp import FastMCP
-from sources.taifex.institutional import institutional_totals
-from utils import TWSEAPIClient, cap_rows, plain
+from sources.taifex.institutional import IdentityPositions, institutional_totals
+from utils import TWSEAPIClient, format_capped_rows, plain
 from toolkit import TradingDate, handle_api_errors
 from utils.taifex import fetch_period
 
@@ -18,7 +17,16 @@ MAX_SPAN_DAYS = 92
 MAX_OUTPUT_ROWS = 300
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def format_total(r: IdentityPositions) -> str:
+    p = r.positions
+    return (f"{r.day:%Y/%m/%d} | {r.identity}\n"
+            f"  交易量: 多 {plain(p.long_volume)} / 空 {plain(p.short_volume)} / 淨 {plain(p.net_volume)}\n"
+            f"  交易金額(百萬): 多 {plain(p.long_value)} / 空 {plain(p.short_value)} / 淨 {plain(p.net_value)}\n"
+            f"  未平倉口數: 多 {plain(p.long_oi)} / 空 {plain(p.short_oi)} / 淨 {plain(p.net_oi)}\n"
+            f"  未平倉契約價值(百萬): 多 {plain(p.long_oi_value)} / 空 {plain(p.short_oi_value)} / 淨 {plain(p.net_oi_value)}")
+
+
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool
@@ -39,17 +47,5 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         if rows is None:
             return f"查無 {label} 的三大法人期貨+選擇權總表資料，日期區間可能超出資料保存範圍（約近 3 年內）"
 
-        total = len(rows)
-        shown, cap_note = cap_rows(rows, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date")
-        lines = [f"【三大法人整體交易總表（期貨+選擇權）】{label}（共 {total} 筆{cap_note}）\n"]
-        for r in shown:
-            p = r.positions
-            lines.append(
-                f"{r.day:%Y/%m/%d} | {r.identity}\n"
-                f"  交易量: 多 {plain(p.long_volume)} / 空 {plain(p.short_volume)} / 淨 {plain(p.net_volume)}\n"
-                f"  交易金額(百萬): 多 {plain(p.long_value)} / 空 {plain(p.short_value)} / 淨 {plain(p.net_value)}\n"
-                f"  未平倉口數: 多 {plain(p.long_oi)} / 空 {plain(p.short_oi)} / 淨 {plain(p.net_oi)}\n"
-                f"  未平倉契約價值(百萬): 多 {plain(p.long_oi_value)} / 空 {plain(p.short_oi_value)} / "
-                f"淨 {plain(p.net_oi_value)}"
-            )
-        return "\n".join(lines)
+        return format_capped_rows(f"【三大法人整體交易總表（期貨+選擇權）】{label}", rows, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date",
+                                  lambda shown: map(format_total, shown))

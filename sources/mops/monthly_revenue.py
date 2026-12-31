@@ -14,15 +14,14 @@ order. Months before IFRS (checked: 2009-12, 2010-01) answer ``yymm`` only, with
 """
 
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import parse_roc_date, roc_year_of
-from utils.errors import UpstreamFormatError
-from utils.mops import leaf_titles, mops_post
+from utils.mops import leaf_titles, mops_post, report_form
 from utils.parse import int_or_none
 
 from ..columns import column_index
+from ..replies import same_width
 
 CURRENT_MONTH_LABEL = "本月"  # the month's revenue; the tool's month-on-month change compares it across months
 
@@ -36,25 +35,20 @@ class RevenueItem:
 @dataclass(frozen=True)
 class MonthlyRevenue:
     name: str                          # companyAbbreviation; "" when MOPS leaves it out
-    period: Optional[Tuple[int, int]]  # (西元 year, month) of yymm; None without one
-    items: List[RevenueItem]           # in MOPS's order; empty for a month without a report
+    period: tuple[int, int] | None  # (西元 year, month) of yymm; None without one
+    items: list[RevenueItem]           # in MOPS's order; empty for a month without a report
 
     @property
-    def current(self) -> Optional[int]:
+    def current(self) -> int | None:
         """本月 revenue (仟元), or None."""
         return next((int_or_none(i.value) for i in self.items if i.label == CURRENT_MONTH_LABEL), None)
 
 
-def monthly_revenue(client: TWSEAPIClient, code: str, year: Optional[int] = None,
-                    month: Optional[int] = None) -> Optional[MonthlyRevenue]:
+def monthly_revenue(client: TWSEAPIClient, code: str, year: int | None = None,
+                    month: int | None = None) -> MonthlyRevenue | None:
     """``code``'s revenue report for ``year``-``month`` (西元), or the latest one without them; None when MOPS has
     none. Raises ``UpstreamFormatError`` if the titles changed."""
-    if year is None or month is None:
-        body = {"companyId": code, "dataType": "1", "year": "", "month": "", "subsidiaryCompanyId": ""}
-    else:
-        body = {"companyId": code, "dataType": "2", "year": str(roc_year_of(f"{year}{month:02d}01")),
-                "month": str(month), "subsidiaryCompanyId": ""}
-    result = mops_post(client, "t05st10_ifrs", body)
+    result = mops_post(client, "t05st10_ifrs", report_form(code, year and roc_year_of(f"{year}0101"), month=month))
     if result is None:
         return None
     yymm = str(result.get("yymm") or "")
@@ -64,9 +58,7 @@ def monthly_revenue(client: TWSEAPIClient, code: str, year: Optional[int] = None
     if data:
         names = leaf_titles(result.get("titles") or [])
         col = column_index(names, ("項目", "營業收入淨額"), "t05st10_ifrs")
-        for r in data:
-            if not isinstance(r, list) or len(r) != len(names):
-                raise UpstreamFormatError(f"t05st10_ifrs 資料列與 titles 對不上（{len(names)} 欄）：{str(r)[:200]}")
-            items.append(RevenueItem(label=str(r[col["項目"]]).strip(), value=str(r[col["營業收入淨額"]]).strip()))
+        items = [RevenueItem(label=str(r[col["項目"]]).strip(), value=str(r[col["營業收入淨額"]]).strip())
+                 for r in same_width(data, names, "t05st10_ifrs")]
     return MonthlyRevenue(name=str(result.get("companyAbbreviation") or "").strip(),
                           period=(day.year, day.month) if day else None, items=items)

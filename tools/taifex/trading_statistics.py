@@ -1,6 +1,5 @@
 """TAIFEX annual and monthly trading volume statistics."""
 
-from typing import Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient, plain
 from toolkit import handle_api_errors
@@ -9,7 +8,7 @@ from sources.taifex.openapi import Market, annual_volumes, monthly_statistics
 MARKETS = {"futures": "期貨", "options": "選擇權"}  # Market
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool

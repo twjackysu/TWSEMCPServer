@@ -26,7 +26,8 @@ the swagger file (``/swagger.json``): "ProprietaryTraders" is 期貨自營商, "
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
+from typing import Any, Literal
+from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.parse import decimal_or_none, int_or_none
@@ -58,8 +59,8 @@ class OptionDelta:
     contract: str
     side: str                       # 買權 / 賣權
     month: str                      # "202701", weekly "202701W1"
-    strike: Optional[Decimal]
-    delta: Optional[Decimal]
+    strike: Decimal | None
+    delta: Decimal | None
     settlement_day: str             # YYYYMMDD
 
 
@@ -67,19 +68,19 @@ class OptionDelta:
 class OpenInterestChange:
     """All stock-index options together (股價指數類選擇權)."""
     date: str                       # YYYYMMDD
-    open_interest: Optional[int]
+    open_interest: int | None
     previous_date: str
-    previous_open_interest: Optional[int]
-    change: Optional[int]
+    previous_open_interest: int | None
+    change: int | None
 
 
 @dataclass(frozen=True)
 class IndexMargin:
     date: str                       # YYYYMMDD
     product: str                    # "臺股期貨"
-    clearing: Optional[Decimal]     # 元
-    maintenance: Optional[Decimal]
-    initial: Optional[Decimal]
+    clearing: Decimal | None     # 元
+    maintenance: Decimal | None
+    initial: Decimal | None
 
 
 @dataclass(frozen=True)
@@ -99,25 +100,25 @@ class AnnualVolume:
     year: str                       # 西元
     contract: str
     name: str
-    volume: Optional[int]
-    trading_days: Optional[int]
-    daily_average: Optional[int]
+    volume: int | None
+    trading_days: int | None
+    daily_average: int | None
 
 
 @dataclass(frozen=True)
 class InvestorVolume:
     investor: str                   # a label of INVESTORS
-    buy: Optional[int]
-    sell: Optional[int]
+    buy: int | None
+    sell: int | None
 
 
 @dataclass(frozen=True)
 class MonthlyStatistics:
     month: str                      # YYYYMM
     product: str                    # "股價指數期貨"
-    total: Optional[int]            # one side
-    open_interest: Optional[int]    # at the end of the month
-    investors: Tuple[InvestorVolume, ...]
+    total: int | None            # one side
+    open_interest: int | None    # at the end of the month
+    investors: tuple[InvestorVolume, ...]
 
 
 @dataclass(frozen=True)
@@ -128,16 +129,16 @@ class StockFutures:
 
 
 def _records(client: TWSEAPIClient, endpoint: str, fields: Sequence[str],
-             ttl: float = LATEST_DAY_CACHE_TTL) -> List[Dict[str, Any]]:
+             ttl: float = LATEST_DAY_CACHE_TTL) -> list[dict[str, Any]]:
     reply = client.fetch_json(f"{BASE_URL}/{endpoint}", headers=TAIFEX_HEADERS, cache_ttl=ttl)
     return json_records(reply, fields, f"TAIFEX openapi {endpoint}")
 
 
-def _text(r: Dict[str, Any], field: str) -> str:
+def _text(r: dict[str, Any], field: str) -> str:
     return str(r[field]).strip()
 
 
-def option_deltas(client: TWSEAPIClient) -> List[OptionDelta]:
+def option_deltas(client: TWSEAPIClient) -> list[OptionDelta]:
     """Every option series' delta (~8,200)."""
     rows = _records(client, "DailyOptionsDelta", (
         "Contract", "CallPut", "ContractMonth(Week)", "StrikePrice", "Delta", "ContractSettlementDay"))
@@ -148,7 +149,7 @@ def option_deltas(client: TWSEAPIClient) -> List[OptionDelta]:
     ) for r in rows]
 
 
-def index_options_oi_change(client: TWSEAPIClient) -> Optional[OpenInterestChange]:
+def index_options_oi_change(client: TWSEAPIClient) -> OpenInterestChange | None:
     """The stock-index options' open interest today and the trading day before, or None without data."""
     rows = _records(client, "va01", ("Date", "OpenInterest", "PreviousDay", "PreviousDayOpenInterest", "Change"))
     if not rows:
@@ -159,7 +160,7 @@ def index_options_oi_change(client: TWSEAPIClient) -> Optional[OpenInterestChang
         previous_open_interest=int_or_none(r["PreviousDayOpenInterest"]), change=int_or_none(r["Change"]))
 
 
-def index_margins(client: TWSEAPIClient) -> List[IndexMargin]:
+def index_margins(client: TWSEAPIClient) -> list[IndexMargin]:
     """The margin each stock-index futures and options product requires."""
     rows = _records(client, "IndexFuturesAndOptionsMargining", (
         "Date", "Contract", "ClearingMargin", "MaintenanceMargin", "InitialMargin"))
@@ -169,7 +170,7 @@ def index_margins(client: TWSEAPIClient) -> List[IndexMargin]:
     ) for r in rows]
 
 
-def stock_futures_margins(client: TWSEAPIClient) -> List[StockFuturesMargin]:
+def stock_futures_margins(client: TWSEAPIClient) -> list[StockFuturesMargin]:
     """The margin rate of every stock futures contract."""
     rows = _records(client, "SingleStockFuturesMargining", (
         "Date", "Contract", "UnderlyingSecurityCode", "ContractName", "GroupLevel", "ClearingMarginRate",
@@ -181,7 +182,7 @@ def stock_futures_margins(client: TWSEAPIClient) -> List[StockFuturesMargin]:
     ) for r in rows]
 
 
-def annual_volumes(client: TWSEAPIClient) -> List[AnnualVolume]:
+def annual_volumes(client: TWSEAPIClient) -> list[AnnualVolume]:
     """Every futures product's trading volume in each year since 1998."""
     rows = _records(client, "AnnualTradingVolume", (
         "YYYY", "Contract", "ContractName", "Volume", "NumberOfTradingDays", "AvgDailyTradingVolume"))
@@ -192,7 +193,7 @@ def annual_volumes(client: TWSEAPIClient) -> List[AnnualVolume]:
     ) for r in rows]
 
 
-def monthly_statistics(client: TWSEAPIClient, market: Market) -> List[MonthlyStatistics]:
+def monthly_statistics(client: TWSEAPIClient, market: Market) -> list[MonthlyStatistics]:
     """Last month's trading of each futures or options product class, by investor group."""
     rows = _records(client, MONTHLY_STATISTICS[market], (
         "YYYYMM", "ContactName", "TotalVolume", "MonthEndOpenInterest",
@@ -205,7 +206,7 @@ def monthly_statistics(client: TWSEAPIClient, market: Market) -> List[MonthlySta
     ) for r in rows]
 
 
-def stock_futures(client: TWSEAPIClient, stock_code: str) -> List[StockFutures]:
+def stock_futures(client: TWSEAPIClient, stock_code: str) -> list[StockFutures]:
     """Every stock futures contract on ``stock_code`` (a stock may have a standard and a mini one)."""
     rows = _records(client, "SSFLists", ("Contract", "StockCode", "StockName"), ttl=SSF_LISTS_CACHE_TTL)
     return [StockFutures(contract=_text(r, "Contract"), stock_code=stock_code, stock_name=_text(r, "StockName"))

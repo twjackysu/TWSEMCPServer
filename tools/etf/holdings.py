@@ -10,7 +10,6 @@ ETF. The 22 others are leveraged/inverse ETFs, which IN2629 does not list (they 
 and cash). Daily full portfolios (PCF) exist only on each issuer's website and are not used.
 """
 
-from typing import List, Optional
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -18,15 +17,19 @@ from sources.sitca.etf_zone import etf_month, monthly_report, report_months
 from sources.sitca.fund_holdings import Holding, fund_name_key, holding_periods, holdings_by_class
 from utils import TWSEAPIClient
 from toolkit import StockCode, YearMonth, handle_api_errors
+from utils.deadline import time_budget
+
+# Time for one call's requests (utils/deadline.py): up to three ETF zone pages and three holdings pages, 2–4 s each.
+HOLDINGS_BUDGET = 120
 
 
-def _amount(value: Optional[float]) -> str:
+def _amount(value: float | None) -> str:
     if value is None:
         return "-"
     return f"{value / 1e8:,.2f} 億元" if abs(value) >= 1e8 else f"{value / 1e4:,.0f} 萬元"
 
 
-def format_holdings(holdings: List[Holding]) -> List[str]:
+def format_holdings(holdings: list[Holding]) -> list[str]:
     """One ranked line per holding; the quarterly page publishes no 名次, so those are ranked by weight."""
     if not all(h.rank for h in holdings):
         holdings = sorted(holdings, key=lambda h: h.weight or 0, reverse=True)
@@ -34,12 +37,13 @@ def format_holdings(holdings: List[Holding]) -> List[str]:
             f"占淨值 {h.weight_text}% | 金額 {_amount(h.amount)}" for i, h in enumerate(holdings, 1)]
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register the ETF holdings tool."""
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool
     @handle_api_errors()
+    @time_budget(HOLDINGS_BUDGET, "已查到的頁面會快取，稍後再試會較快")
     def get_etf_holdings(code: StockCode, period: YearMonth = "", quarterly: bool = False) -> str:
         """查詢 ETF 成分股（constituents）／持股明細（投信投顧公會「基金投資明細」，涵蓋所有投信、上市與上櫃）。
         預設為每月前十大持股（2021-08 起，約次月第 10 個營業日公布上月資料）；

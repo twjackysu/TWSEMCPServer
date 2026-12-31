@@ -9,7 +9,6 @@ has no OpenAPI counterpart; t187ap12_L / t187ap13_L are daily pre-transfer filin
 different disclosure.
 """
 
-from typing import Optional
 from fastmcp import FastMCP
 from sources.mops.insiders import BoardHoldings, InsiderChanges, board_holdings, insider_changes
 from utils import TWSEAPIClient, cap_rows, printed
@@ -69,11 +68,11 @@ def format_changes(code: str, report: InsiderChanges, only_changed: bool) -> str
     return "\n".join(lines)
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_company_board_shareholdings(code: StockCode, year: Year = "", month: Month = "") -> str:
         """查詢公司董事、監察人、經理人及大股東的持股與設質（質押）明細（公開資訊觀測站）：預設最新月份，
         也可查過去月份。上市、上櫃、興櫃、公發公司皆可。附各類董監持股合計與設質比例。
@@ -93,7 +92,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         return format_board(code, report)
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_company_insider_holding_changes(code: StockCode, year: Year = "", month: Month = "",
                                             only_changed: bool = True) -> str:
         """查詢公司內部人（董監、經理人、持股10%以上大股東及其配偶子女）的每月持股異動

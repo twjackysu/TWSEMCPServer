@@ -1,12 +1,11 @@
 """Company ESG and governance tools."""
 
-from typing import List, Optional
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, has_meaningful_data
-from toolkit import CompanyToolSpec, create_company_tool, handle_api_errors
+from utils import TWSEAPIClient, TWSEDataItem
+from toolkit import CompanyToolSpec, ListToolSpec, create_company_tool, create_list_tool, with_values
 
 # Simple company data tools
-SIMPLE_ESG_TOOLS: List[CompanyToolSpec] = [
+SIMPLE_ESG_TOOLS: list[CompanyToolSpec] = [
     CompanyToolSpec("/opendata/t187ap46_L_9", "get_company_governance_info",
                     "根據股票代號查詢上市公司公司治理資訊。"),
     CompanyToolSpec("/opendata/t187ap46_L_8", "get_company_climate_management",
@@ -50,96 +49,49 @@ SIMPLE_ESG_TOOLS: List[CompanyToolSpec] = [
 ]
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+_ANTICOMPETITIVE_LOSS = "因與反競爭行為條例相關的法律訴訟而造成的金錢損失總額(仟元)"
+_LOANS = "對促進小型企業及社區發展的貸放件數(件)"
+_LOAN_BALANCE = "對促進小型企業及社區發展的貸放餘額(仟元)"
+_TRAINEES = "對缺少銀行服務之弱勢族群提供金融教育之參與人數(人)"
+_REFINERIES = "在人口密集地區的煉油廠數量(座)"
+
+
+def _company(i: TWSEDataItem) -> str:
+    return f"- {i.get('公司名稱', 'N/A')} ({i.get('公司代號', 'N/A')})"
+
+
+# Every company with a value in a column most leave at 0 or N/A.
+ESG_LIST_TOOLS: list[ListToolSpec] = [
+    ListToolSpec(
+        endpoint="/opendata/t187ap46_L_20", name="get_companies_with_anticompetitive_losses",
+        summary="查詢所有已申報反競爭行為法律訴訟損失的上市公司（排除零值及N/A）。",
+        label="上市公司反競爭行為法律訴訟損失", empty_data_type="上市公司反競爭行為法律訴訟損失",
+        prepare=with_values(_ANTICOMPETITIVE_LOSS),
+        formatter=lambda i: f"{_company(i)}: {i.get(_ANTICOMPETITIVE_LOSS, 'N/A')} 千元 (報告年度: {i.get('報告年度', 'N/A')})\n",
+    ),
+    ListToolSpec(
+        endpoint="/opendata/t187ap46_L_17", name="get_companies_with_inclusive_finance_data",
+        summary="查詢所有已申報普惠金融活動的上市公司（排除零值及N/A）。",
+        label="上市公司普惠金融數據", empty_data_type="上市公司普惠金融",
+        prepare=with_values(_LOANS, _LOAN_BALANCE, _TRAINEES),
+        formatter=lambda i: (f"{_company(i)} [報告年度: {i.get('報告年度', 'N/A')}]\n"
+                             f"  貸放件數: {i.get(_LOANS, 'N/A')} 件\n"
+                             f"  貸放餘額: {i.get(_LOAN_BALANCE, 'N/A')} 千元\n"
+                             f"  金融教育參與人數: {i.get(_TRAINEES, 'N/A')} 人\n"),
+    ),
+    ListToolSpec(
+        endpoint="/opendata/t187ap46_L_15", name="get_companies_with_refineries_in_populated_areas",
+        summary="查詢所有已申報在人口密集區設有煉油廠的上市公司（排除零值及N/A）。",
+        label="在人口密集地區設有煉油廠的上市公司", empty_data_type="上市公司在人口密集地區設有煉油廠的",
+        prepare=with_values(_REFINERIES),
+        formatter=lambda i: f"{_company(i)}: {i.get(_REFINERIES, 'N/A')} 座 (報告年度: {i.get('報告年度', 'N/A')})\n",
+    ),
+]
+
+
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register company ESG tools with the MCP instance."""
-    
-    # Use injected client or fallback to singleton
-    _client = client or TWSEAPIClient.get_instance()
-    
-    # Register simple tools via factory
     for spec in SIMPLE_ESG_TOOLS:
         create_company_tool(mcp, spec, client)
-    
-    # Complex tools with custom logic below
-    
-    @mcp.tool
-    @handle_api_errors()
-    def get_companies_with_anticompetitive_losses() -> str:
-        """查詢所有已申報反競爭行為法律訴訟損失的上市公司（排除零值及N/A）。"""
-        data = _client.fetch_data("/opendata/t187ap46_L_20")
-        filtered_data = [
-            item for item in data 
-            if isinstance(item, dict) and 
-            has_meaningful_data(item, "因與反競爭行為條例相關的法律訴訟而造成的金錢損失總額(仟元)")
-        ]
-        
-        if not filtered_data:
-            return "目前沒有公司報告反競爭行為法律訴訟的金錢損失。"
-        
-        result = f"共有 {len(filtered_data)} 家公司報告反競爭行為法律訴訟的金錢損失：\n\n"
-        for item in filtered_data:
-            company_code = item.get("公司代號", "N/A")
-            company_name = item.get("公司名稱", "N/A")
-            loss_amount = item.get("因與反競爭行為條例相關的法律訴訟而造成的金錢損失總額(仟元)", "N/A")
-            report_year = item.get("報告年度", "N/A")
-            result += f"- {company_name} ({company_code}): {loss_amount} 千元 (報告年度: {report_year})\n"
-        
-        return result
-
-    @mcp.tool
-    @handle_api_errors()
-    def get_companies_with_inclusive_finance_data() -> str:
-        """查詢所有已申報普惠金融活動的上市公司（排除零值及N/A）。"""
-        data = _client.fetch_data("/opendata/t187ap46_L_17")
-        filtered_data = [
-            item for item in data
-            if isinstance(item, dict) and
-            has_meaningful_data(item, [
-                "對促進小型企業及社區發展的貸放件數(件)",
-                "對促進小型企業及社區發展的貸放餘額(仟元)",
-                "對缺少銀行服務之弱勢族群提供金融教育之參與人數(人)"
-            ])
-        ]
-
-        if not filtered_data:
-            return "目前沒有公司報告普惠金融相關數據。"
-
-        result = f"共有 {len(filtered_data)} 家公司報告普惠金融相關數據：\n\n"
-        for item in filtered_data:
-            company_code = item.get("公司代號", "N/A")
-            company_name = item.get("公司名稱", "N/A")
-            loan_count = item.get("對促進小型企業及社區發展的貸放件數(件)", "N/A")
-            loan_amount = item.get("對促進小型企業及社區發展的貸放餘額(仟元)", "N/A")
-            education_count = item.get("對缺少銀行服務之弱勢族群提供金融教育之參與人數(人)", "N/A")
-            report_year = item.get("報告年度", "N/A")
-
-            result += f"- {company_name} ({company_code}) [報告年度: {report_year}]\n"
-            result += f"  貸放件數: {loan_count} 件\n"
-            result += f"  貸放餘額: {loan_amount} 千元\n"
-            result += f"  金融教育參與人數: {education_count} 人\n\n"
-
-        return result
-
-    @mcp.tool
-    @handle_api_errors()
-    def get_companies_with_refineries_in_populated_areas() -> str:
-        """查詢所有已申報在人口密集區設有煉油廠的上市公司（排除零值及N/A）。"""
-        data = _client.fetch_data("/opendata/t187ap46_L_15")
-        filtered_data = [
-            item for item in data
-            if isinstance(item, dict) and
-            has_meaningful_data(item, "在人口密集地區的煉油廠數量(座)")
-        ]
-
-        if not filtered_data:
-            return "目前沒有公司報告在人口密集地區設有煉油廠。"
-
-        result = f"共有 {len(filtered_data)} 家公司報告在人口密集地區設有煉油廠：\n\n"
-        for item in filtered_data:
-            company_code = item.get("公司代號", "N/A")
-            company_name = item.get("公司名稱", "N/A")
-            refinery_count = item.get("在人口密集地區的煉油廠數量(座)", "N/A")
-            report_year = item.get("報告年度", "N/A")
-            result += f"- {company_name} ({company_code}): {refinery_count} 座 (報告年度: {report_year})\n"
-
-        return result
+    for spec in ESG_LIST_TOOLS:
+        create_list_tool(mcp, spec, client)

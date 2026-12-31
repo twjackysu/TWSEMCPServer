@@ -21,7 +21,7 @@ are found by their fields. 註記 is padded ("OX ", " ") and kept as published. 
 """
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
@@ -29,7 +29,8 @@ from utils.parse import int_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, field_names, qualified_fields
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 MI_MARGN_URL = "https://www.twse.com.tw/exchangeReport/MI_MARGN"
 SOURCE = "MI_MARGN"
@@ -44,22 +45,22 @@ DETAIL_FIELDS = ("股票/代號", "股票/名稱",
 class CreditTotal:
     """One row of 信用交易統計."""
     item: str                  # 融資(交易單位) / 融券(交易單位) / 融資金額(仟元)
-    buy: Optional[int]
-    sell: Optional[int]
-    repaid: Optional[int]      # 現金(券)償還
-    previous: Optional[int]    # 前日餘額
-    today: Optional[int]       # 今日餘額
+    buy: int | None
+    sell: int | None
+    repaid: int | None      # 現金(券)償還
+    previous: int | None    # 前日餘額
+    today: int | None       # 今日餘額
 
 
 @dataclass(frozen=True)
 class CreditSide:
     """融資 or 融券 of one security, in 交易單位 (lots)."""
-    buy: Optional[int]
-    sell: Optional[int]
-    repaid: Optional[int]          # 現金償還 (融資) / 現券償還 (融券)
-    previous: Optional[int]        # 前日餘額
-    today: Optional[int]           # 今日餘額
-    next_day_limit: Optional[int]  # 次一營業日限額
+    buy: int | None
+    sell: int | None
+    repaid: int | None          # 現金償還 (融資) / 現券償還 (融券)
+    previous: int | None        # 前日餘額
+    today: int | None           # 今日餘額
+    next_day_limit: int | None  # 次一營業日限額
 
 
 @dataclass(frozen=True)
@@ -68,31 +69,28 @@ class MarginBalance:
     name: str
     margin: CreditSide             # 融資
     short: CreditSide              # 融券
-    offset: Optional[int]          # 資券互抵
+    offset: int | None          # 資券互抵
     note: str                      # 註記 as published, padded: "OX ", "X ", " "
 
 
 @dataclass(frozen=True)
 class MarginDay:
     date: str                      # YYYYMMDD TWSE served
-    totals: List[CreditTotal]      # 信用交易統計
-    balances: List[MarginBalance]  # empty when the day has no detail rows
+    totals: list[CreditTotal]      # 信用交易統計
+    balances: list[MarginBalance]  # empty when the day has no detail rows
 
 
-def _side(r: List[Any], col: Dict[str, int], group: str, repaid: str) -> CreditSide:
-    def n(name: str) -> Optional[int]:
+def _side(r: list[Any], col: dict[str, int], group: str, repaid: str) -> CreditSide:
+    def n(name: str) -> int | None:
         return int_or_none(r[col[f"{group}/{name}"]])
     return CreditSide(n("買進"), n("賣出"), n(repaid), n("前日餘額"), n("今日餘額"), n("次一營業日限額"))
 
 
-def margin_balances(client: TWSEAPIClient, date: str = "") -> Optional[MarginDay]:
+def margin_balances(client: TWSEAPIClient, date: str = "") -> MarginDay | None:
     """Credit-trading totals and every listed security's margin balances on ``date`` (YYYYMMDD; "" = latest
     trading day), or None when TWSE has none for that day. Raises ``UpstreamFormatError`` if the tables changed."""
-    params = {"response": "json", "selectType": "ALL"}
-    if date:
-        params["date"] = date
-    resp = json_object(client.fetch_json(MI_MARGN_URL, params=params, cache_ttl=day_cache_ttl(date)), SOURCE)
-    if resp.get("stat") != "OK":
+    resp = found_report(client, MI_MARGN_URL, SOURCE, day_cache_ttl(date), selectType="ALL", date=date)
+    if resp is None:
         return None
     served = str(resp.get("date") or date)
     tables = [t for t in resp.get("tables") or [] if isinstance(t, dict)]

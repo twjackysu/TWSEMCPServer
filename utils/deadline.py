@@ -20,7 +20,7 @@ import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Iterator, Optional, Tuple
+from collections.abc import Iterator
 
 from .errors import DeadlineExceeded
 
@@ -38,7 +38,7 @@ class _Budget:
 
 # Tools run in worker threads, each in its own copy of the context, so a budget set by one call
 # is invisible to every other call.
-_current: ContextVar[Optional[_Budget]] = ContextVar("time_budget", default=None)
+_current: ContextVar[_Budget | None] = ContextVar("time_budget", default=None)
 
 
 @contextmanager
@@ -59,7 +59,7 @@ def time_budget(seconds: float, hint: str = "請稍後再試") -> Iterator[None]
         _current.reset(token)
 
 
-def request_timeout(timeout: float) -> Tuple[float, bool]:
+def request_timeout(timeout: float) -> tuple[float, bool]:
     """(timeout for the next request, whether the budget shortened it).
 
     Raises ``DeadlineExceeded`` when the current budget is used up. Without a budget the timeout
@@ -81,7 +81,7 @@ def budget_exceeded() -> DeadlineExceeded:
     return budget.exceeded() if budget is not None else DeadlineExceeded("超過時間上限仍未完成")
 
 
-def time_left() -> Optional[float]:
+def time_left() -> float | None:
     """Seconds left of the current budget (0 once it is spent), or None without one."""
     budget = _current.get()
     return None if budget is None else max(0.0, budget.end - time.monotonic())

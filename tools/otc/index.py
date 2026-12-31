@@ -1,13 +1,12 @@
 """OTC (TPEx) market index data from TPEx openapi."""
 
-from typing import Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, format_titled_list, plain
 from toolkit import Limit, Offset, handle_api_errors
 from sources.tpex.openapi import otc_index_days
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register OTC index tools."""
     _client = client or TWSEAPIClient.get_instance()
 

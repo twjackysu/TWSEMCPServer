@@ -8,7 +8,7 @@ from datetime import date
 
 import pytest
 
-from utils.date_helper import month_bounds, month_span, roc_date, roc_day, roc_year_of, slash_date
+from utils.date_helper import month_bounds, month_span, parse_roc_date, roc_date, roc_day, roc_year_of, slash_date
 from utils.errors import InvalidArgument
 
 pytestmark = pytest.mark.offline
@@ -58,3 +58,18 @@ def test_month_span_crosses_the_year_and_defaults_to_one_month():
 def test_month_span_rejections(start, end, message):
     with pytest.raises(InvalidArgument, match=message):
         month_span(start, end, 12)
+
+
+@pytest.mark.parametrize("text", ["115/09/01", " 115/09/01 ", "115年09月01日", "1150901"])
+def test_every_printed_form_of_a_roc_date_is_read(text):
+    assert parse_roc_date(text) == date(2026, 9, 1)
+
+
+@pytest.mark.parametrize("text, day", [("94/01/03", date(2005, 1, 3)), ("0890310", date(2000, 3, 10)), ("990202", date(2010, 2, 2))])
+def test_roc_years_before_100(text, day):
+    assert parse_roc_date(text) == day
+
+
+@pytest.mark.parametrize("text", ["", "--", "115/02/30", "115/09", "115/09/01/02", "20260901", "2026/09/01", "901", "合計"])
+def test_anything_else_is_not_a_date(text):
+    assert parse_roc_date(text) is None

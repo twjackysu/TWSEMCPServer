@@ -1,6 +1,6 @@
 """Company basic information tools."""
 
-from typing import List, Optional, Sequence
+from collections.abc import Sequence
 from fastmcp import FastMCP
 from utils import (
     TWSEAPIClient,
@@ -58,7 +58,7 @@ def _fmt_insufficient_shares(i):
     return f"- {i.get('公司名稱', 'N/A')} ({i.get('公司代號', 'N/A')}): {', '.join(shortages)}\n"
 
 
-def _companies(rows: Sequence[TWSEDataItem]) -> List[TWSEDataItem]:
+def _companies(rows: Sequence[TWSEDataItem]) -> list[TWSEDataItem]:
     """One row per company, by code, of a feed with one row per director."""
     return sorted({r["公司代號"]: r for r in rows if r.get("公司代號")}.values(), key=lambda r: r["公司代號"])
 
@@ -90,7 +90,7 @@ _INSUFFICIENT_MONTHS = ("連續不足達3個月", "連續不足達4個月", "連
                         "連續不足逾1年以上")
 
 # Simple list tools: fetch → optional name filter → paginate.
-SIMPLE_LIST_TOOLS: List[ListToolSpec] = [
+SIMPLE_LIST_TOOLS: list[ListToolSpec] = [
     ListToolSpec(
         endpoint="/announcement/punish", name="get_market_disposal_stocks",
         summary="查詢集中市場公布處置股票。",
@@ -182,8 +182,8 @@ SIMPLE_LIST_TOOLS: List[ListToolSpec] = [
     ),
 ]
 
-# Simple tools: fetch_company_data(endpoint, code) → format as properties.
-SIMPLE_BASIC_INFO_TOOLS: List[CompanyToolSpec] = [
+# Simple tools: every field of every row fetch_company_data(endpoint, code) finds.
+SIMPLE_BASIC_INFO_TOOLS: list[CompanyToolSpec] = [
     CompanyToolSpec("/opendata/t187ap03_L", "get_company_profile",
                     "根據股票代號查詢上市公司基本資料（公司資料）：產業別、董事長、總經理、成立與上市日期、實收資本額、地址、網址等。"),
     CompanyToolSpec("/opendata/t187ap02_L", "get_company_major_shareholders",
@@ -213,7 +213,7 @@ SIMPLE_BASIC_INFO_TOOLS: List[CompanyToolSpec] = [
 ]
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register company basic info tools with the MCP instance."""
 
     _client = client or TWSEAPIClient.get_instance()
@@ -268,15 +268,17 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         return "董監事持股不足法定成數連續達 3 個月以上的公司：\n\n" + "\n".join(listed)
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_company_shareholder_meeting_announcements_by_code(code: StockCode) -> str:
         """根據股票代號查詢上市公司股東會公告-召集股東常(臨時)會公告資料彙總表。"""
-        data = _client.fetch_company_data("/opendata/t187ap38_L", code)
-        if not data:
+        meetings = _client.fetch_company_data("/opendata/t187ap38_L", code)
+        if not meetings:
             return f"查無股票代碼 {code} 的股東會公告資料。"
 
-        details = format_meaningful_fields_only(data, ["公司代號", "公司名稱", "出表日期"])
-        return f"{data.get('公司名稱', 'N/A')} ({code}) 股東會公告資訊：\n\n{details or '無其他詳細資訊。'}"
+        # A company calling both a regular and an extraordinary meeting has a row for each.
+        details = [format_meaningful_fields_only(m, ["公司代號", "公司名稱", "出表日期"]) or "無其他詳細資訊。" for m in meetings]
+        count = f"（共 {len(meetings)} 場）" if len(meetings) > 1 else ""
+        return f"{meetings[0].get('公司名稱', 'N/A')} ({code}) 股東會公告資訊{count}：\n\n" + f"\n{'-' * 30}\n".join(details)
 
     @mcp.tool
     @handle_api_errors()

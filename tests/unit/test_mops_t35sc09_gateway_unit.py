@@ -102,7 +102,7 @@ def test_changed_header_or_page_is_an_error():
         treasury_buybacks(_client(page(RUNNING, top=TOP.replace("總金額", "金額"))), "sii", "20260901", "20260930")
     with pytest.raises(UpstreamFormatError, match="第二列表頭"):
         treasury_buybacks(_client(page(RUNNING, sub=SUB.replace("最低", "低"))), "sii", "20260901", "20260930")
-    with pytest.raises(UpstreamFormatError, match="19 格"):
+    with pytest.raises(UpstreamFormatError, match="資料列有 19 欄"):
         treasury_buybacks(_client(page(RUNNING[:19])), "sii", "20260901", "20260930")
     with pytest.raises(UpstreamFormatError, match="非預期頁面"):
         treasury_buybacks(_client(b"<html>FOR SECURITY REASONS</html>"), "sii", "20260901", "20260930")

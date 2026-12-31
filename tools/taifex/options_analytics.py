@@ -1,6 +1,5 @@
 """TAIFEX options analytics: delta values and open interest change."""
 
-from typing import Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient, plain
 from toolkit import handle_api_errors
@@ -8,7 +7,7 @@ from sources.taifex.openapi import index_options_oi_change, option_deltas
 from utils.taifex import CallPut, is_side
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool

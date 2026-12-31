@@ -7,7 +7,7 @@ The day-trading and index tools replace OpenAPI versions (/exchangeReport/TWTB4U
 """
 
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Literal
 from fastmcp import FastMCP
 from utils import TWSEAPIClient, format_list_response, DEFAULT_DISPLAY_LIMIT, printed
 from toolkit import Limit, Offset, RequiredTradingDate, StockCode, TradingDate, handle_api_errors, select_stocks
@@ -74,7 +74,7 @@ def format_index(q: IndexQuote) -> str:
     return f"{q.name}: {printed(q.close)} | {q.direction}{printed(q.change_points)} ({printed(q.change_pct)}%)"
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register TWSE ex-rights / day-trading / index history tools."""
     _client = client or TWSEAPIClient.get_instance()
 

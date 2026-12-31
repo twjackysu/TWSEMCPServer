@@ -15,13 +15,13 @@ import csv
 import io
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient, is_not_html
 from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
 from ..columns import column_index
+from ..replies import same_width
 from .levels import LevelHolding
 
 URL = "https://opendata.tdcc.com.tw/getOD.ashx?id=1-5"
@@ -34,10 +34,10 @@ FIELDS = ("資料日期", "證券代號", "持股分級", "人數", "股數", "�
 @dataclass(frozen=True)
 class Distribution:
     date: date                  # 資料日期
-    levels: List[LevelHolding]  # in the file's order (持股分級 1–17)
+    levels: list[LevelHolding]  # in the file's order (持股分級 1–17)
 
 
-def latest_distribution(client: TWSEAPIClient, code: str) -> Optional[Distribution]:
+def latest_distribution(client: TWSEAPIClient, code: str) -> Distribution | None:
     """``code``'s distribution in the latest week's file, or None when the file has no rows for it. Raises
     ``UpstreamFormatError`` on a changed header or a row that does not read as numbers."""
     body = client.fetch_bytes(URL, timeout=60, cache_ttl=CACHE_TTL, cache_if=is_not_html)
@@ -46,14 +46,10 @@ def latest_distribution(client: TWSEAPIClient, code: str) -> Optional[Distributi
     if not header:
         raise UpstreamFormatError(f"{SOURCE} 是空檔案")
     col = column_index(header, FIELDS, SOURCE)
-    width, security = len(header), col["證券代號"]
-    day: Optional[date] = None
-    levels: List[LevelHolding] = []
-    for r in rows:
-        if not r:
-            continue
-        if len(r) != width:
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，表頭有 {width} 欄：{r}")
+    security = col["證券代號"]
+    day: date | None = None
+    levels: list[LevelHolding] = []
+    for r in same_width(filter(None, rows), header, SOURCE):  # a blank line reads as []
         if r[security].strip() != code:
             continue
         level, people, shares = (int_or_none(r[col[f]]) for f in ("持股分級", "人數", "股數"))

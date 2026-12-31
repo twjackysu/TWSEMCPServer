@@ -13,16 +13,16 @@ Dates before ROC 100 are padded (" 94/01/03"). Same layout checked 2005–2026.
 from dataclasses import dataclass
 from datetime import date as Date
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
-from utils.date_helper import parse_roc_date, taipei_today
+from utils.date_helper import parse_roc_date
 from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
-from ..caching import month_cache_ttl
+from ..caching import day_month_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 FMTQIK_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK"
 SOURCE = "FMTQIK"
@@ -32,29 +32,25 @@ FIELDS = ("日期", "成交股數", "成交金額", "成交筆數", "發行量�
 @dataclass(frozen=True)
 class MarketDay:
     day: Date
-    volume: Optional[int]        # 成交股數
-    value: Optional[int]         # 成交金額 (元)
-    transactions: Optional[int]  # 成交筆數
-    index: Optional[Decimal]     # 發行量加權股價指數 (close)
-    change: Optional[Decimal]    # 漲跌點數, signed ("-203.04")
+    volume: int | None        # 成交股數
+    value: int | None         # 成交金額 (元)
+    transactions: int | None  # 成交筆數
+    index: Decimal | None     # 發行量加權股價指數 (close)
+    change: Decimal | None    # 漲跌點數, signed ("-203.04")
 
 
 @dataclass(frozen=True)
 class MarketMonth:
     date: str                    # YYYYMMDD TWSE served
     title: str                   # "114年01月市場成交資訊"
-    days: List[MarketDay]
+    days: list[MarketDay]
 
 
-def market_turnover(client: TWSEAPIClient, date: str = "") -> Optional[MarketMonth]:
+def market_turnover(client: TWSEAPIClient, date: str = "") -> MarketMonth | None:
     """Every trading day of the month of ``date`` (YYYYMMDD; "" = this month), or None when TWSE answers with
     anything but OK. Raises ``UpstreamFormatError`` if the reply changed."""
-    params = {"response": "json"}
-    if date:
-        params["date"] = date
-    month = (int(date[:4]), int(date[4:6])) if date else (taipei_today().year, taipei_today().month)
-    resp = json_object(client.fetch_json(FMTQIK_URL, params=params, cache_ttl=month_cache_ttl(*month)), SOURCE)
-    if resp.get("stat") != "OK":
+    resp = found_report(client, FMTQIK_URL, SOURCE, day_month_cache_ttl(date), date=date)
+    if resp is None:
         return None
     served, title = str(resp.get("date") or date), str(resp.get("title") or "")
     data = resp.get("data") or []

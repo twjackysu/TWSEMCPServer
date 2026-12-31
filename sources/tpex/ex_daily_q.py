@@ -20,7 +20,6 @@ answers ``{"stat": "參數錯誤"}`` with no table, which is passed on like TWT4
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import parse_roc_date, slash_date
@@ -42,29 +41,29 @@ class OtcExRightResult:
     day: date
     code: str
     name: str
-    close_before: Optional[Decimal]        # 除權息前收盤價
-    reference: Optional[Decimal]           # 除權息參考價 (= close_before - rights - dividend, to the cent)
-    rights: Optional[Decimal]              # 權值
-    dividend: Optional[Decimal]            # 息值
+    close_before: Decimal | None        # 除權息前收盤價
+    reference: Decimal | None           # 除權息參考價 (= close_before - rights - dividend, to the cent)
+    rights: Decimal | None              # 權值
+    dividend: Decimal | None            # 息值
     kind: str                              # 權/息: "除權", "除息" or "除權息"
-    limit_up: Optional[Decimal]            # 漲停價
-    limit_down: Optional[Decimal]          # 跌停價
-    opening_reference: Optional[Decimal]   # 開始交易基準價
-    cash_dividend: Optional[Decimal]       # 現金股利 (NT$ per share)
-    stock_dividend: Optional[Decimal]      # 每仟股無償配股 (shares per 1,000 held)
-    cash_capital_shares: Optional[int]     # 現金增資股數 (0 when there is none)
-    cash_capital_price: Optional[Decimal]  # 現金增資認購價
+    limit_up: Decimal | None            # 漲停價
+    limit_down: Decimal | None          # 跌停價
+    opening_reference: Decimal | None   # 開始交易基準價
+    cash_dividend: Decimal | None       # 現金股利 (NT$ per share)
+    stock_dividend: Decimal | None      # 每仟股無償配股 (shares per 1,000 held)
+    cash_capital_shares: int | None     # 現金增資股數 (0 when there is none)
+    cash_capital_price: Decimal | None  # 現金增資認購價
 
 
 @dataclass(frozen=True)
 class OtcExRightReport:
     stat: str                     # "ok", or TPEx's reason for answering nothing ("參數錯誤")
     period: str                   # the range answered, as published: "20250101~20251231"; "" with no table
-    results: List[OtcExRightResult]
+    results: list[OtcExRightResult]
 
 
-def otc_exright_results(client: TWSEAPIClient, start: Optional[date] = None,
-                        end: Optional[date] = None) -> OtcExRightReport:
+def otc_exright_results(client: TWSEAPIClient, start: date | None = None,
+                        end: date | None = None) -> OtcExRightReport:
     """Every OTC ex-rights / ex-dividend result between ``start`` and ``end`` (inclusive); both None =
     today and the next trading day. Raises ``UpstreamFormatError`` if the reply's shape or columns changed."""
     params = {"response": "json"}

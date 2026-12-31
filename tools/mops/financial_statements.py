@@ -6,7 +6,7 @@ statement at all. MOPS's t164sb03/04/05 cover listed, OTC, emerging and public c
 every industry, for the latest quarter or any past one; ``sources.mops.financial_statements`` reads them.
 """
 
-from typing import Annotated, Optional
+from typing import Annotated
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import Field
@@ -41,7 +41,7 @@ def format_statement(statement: FinancialStatement, code: str, statement_name: s
     return "\n".join(lines)
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register MOPS financial statement tools."""
     _client = client or TWSEAPIClient.get_instance()
 
@@ -61,7 +61,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         return format_statement(statement, code, statement_name)
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_company_income_statement(code: StockCode, year: Year = "", season: Season = 0) -> str:
         """查詢公司綜合損益表（公開資訊觀測站）：預設最新一季，也可指定任意歷史季度。
         上市、上櫃、興櫃、公開發行公司皆可，自動採用該公司產業（一般業、金融、保險…）的報表格式。
@@ -78,7 +78,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         return _query("income", code, year, season)
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_company_balance_sheet(code: StockCode, year: Year = "", season: Season = 0) -> str:
         """查詢公司資產負債表（公開資訊觀測站）：預設最新一季，也可指定任意歷史季度。
         上市、上櫃、興櫃、公開發行公司皆可，自動採用該公司產業的報表格式。
@@ -94,7 +94,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         return _query("balance", code, year, season)
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_company_cash_flow_statement(code: StockCode, year: Year = "", season: Season = 0) -> str:
         """查詢公司現金流量表（公開資訊觀測站）：預設最新一季，也可指定任意歷史季度。
         金額為年初至該季末的累計數，並附去年同期累計比較。

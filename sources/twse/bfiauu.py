@@ -15,7 +15,6 @@ totals, in the code column) is left out. 成交金額 is 成交價 × 成交股�
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.constants import SUMMARY_ROW_LABELS
@@ -23,7 +22,8 @@ from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 BFIAUU_URL = "https://www.twse.com.tw/rwd/zh/block/BFIAUU"
 SOURCE = "BFIAUU"
@@ -36,9 +36,9 @@ class BlockTrade:
     code: str
     name: str
     kind: str                # 交易別: 配對交易, 逐筆交易, 盤後定價 …
-    price: Optional[Decimal]  # 成交價
-    volume: Optional[int]     # 成交股數
-    value: Optional[int]      # 成交金額 (NT$)
+    price: Decimal | None  # 成交價
+    volume: int | None     # 成交股數
+    value: int | None      # 成交金額 (NT$)
     settlement: str          # 交割期別 ("T+2日交割") until 2011-12-16, else ""
 
 
@@ -46,14 +46,14 @@ class BlockTrade:
 class BlockTradeDay:
     date: str    # YYYYMMDD
     title: str   # "114年01月03日 鉅額交易日成交資訊-單一證券"
-    trades: List[BlockTrade]  # without the 總計 row; empty on a day without block trades
+    trades: list[BlockTrade]  # without the 總計 row; empty on a day without block trades
 
 
-def block_trades(client: TWSEAPIClient, date: str) -> Optional[BlockTradeDay]:
+def block_trades(client: TWSEAPIClient, date: str) -> BlockTradeDay | None:
     """Every listed block trade on ``date`` (YYYYMMDD), or None when TWSE has none (not a trading day,
     before 2005-04-04). Raises ``UpstreamFormatError`` if the reply's columns changed."""
-    resp = json_object(client.fetch_json(BFIAUU_URL, params={"response": "json", "date": date}, cache_ttl=day_cache_ttl(date)), SOURCE)
-    if resp.get("stat") != "OK":
+    resp = found_report(client, BFIAUU_URL, SOURCE, day_cache_ttl(date), date=date)
+    if resp is None:
         return None
     served, title = str(resp.get("date") or date), str(resp.get("title") or "")
     data = resp.get("data") or []

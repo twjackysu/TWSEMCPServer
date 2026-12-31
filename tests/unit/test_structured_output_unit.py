@@ -6,7 +6,7 @@ outputSchema 由 dataclass 產生。client 會依 schema 驗證 structuredConten
 
 import asyncio
 from dataclasses import dataclass
-from typing import Annotated, List, Optional
+from typing import Annotated
 
 import pytest
 from fastmcp import Client, FastMCP
@@ -88,14 +88,14 @@ class _Row:
     """A row."""
 
     code: Annotated[str, Field(description="代號")]
-    close: Annotated[Optional[float], Field(description="收盤價（元）")] = None
+    close: Annotated[float | None, Field(description="收盤價（元）")] = None
 
 
 @dataclass(frozen=True)
 class _Result:
     """A result."""
 
-    rows: Annotated[List[_Row], Field(description="列")]
+    rows: Annotated[list[_Row], Field(description="列")]
 
 
 def test_output_schema_matches_what_fastmcp_derives_from_a_return_type():
