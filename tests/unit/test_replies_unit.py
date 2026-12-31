@@ -4,6 +4,10 @@ import pytest
 
 from sources.columns import field_names
 from sources.replies import first_table, json_object, json_records, same_width
+from sources.tpex.margin_balance import otc_margin_balances
+from sources.tpex.pe_qry_date import otc_valuation_ratios
+from sources.tpex.qfii import otc_foreign_holdings
+from tests.offline import OfflineClient
 from utils.errors import UpstreamFormatError
 
 pytestmark = pytest.mark.offline
@@ -43,3 +47,12 @@ def test_json_records():
 
 def test_field_names_are_stripped():
     assert field_names({"fields": [" 代號", "名稱 "]}) == ["代號", "名稱"] and field_names({}) == []
+
+
+@pytest.mark.parametrize("gateway, path", [
+    (otc_valuation_ratios, "/afterTrading/peQryDate"), (otc_margin_balances, "/margin/balance"), (otc_foreign_holdings, "/insti/qfii"),
+])
+@pytest.mark.parametrize("reply", [[], "維護中", None])
+def test_a_reply_that_is_not_an_object_is_a_format_error_not_an_attribute_error(gateway, path, reply):
+    with pytest.raises(UpstreamFormatError):
+        gateway(OfflineClient({path: reply}), "20250103")

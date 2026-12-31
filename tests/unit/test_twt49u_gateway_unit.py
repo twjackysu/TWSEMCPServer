@@ -7,9 +7,12 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 from sources.twse.twt49u import exright_results
+from tests.helpers import register_module_tools
 from tests.offline import OfflineClient
+from tools.history import exright_day_trading_indices
 from utils.errors import UpstreamFormatError
 
 pytestmark = pytest.mark.offline
@@ -75,3 +78,18 @@ def test_request_params():
 
     exright_results(_client(route), START, END)
     assert seen == [{"startDate": "20260101", "endDate": "20260930", "response": "json"}]
+
+
+def test_tool_rejects_a_reversed_range():
+    fn = register_module_tools(exright_day_trading_indices, _client(REPLY))["get_exright_results_history"]
+    with pytest.raises(ToolError, match="不可晚於"):
+        fn("20260731", "20260701")
+
+
+def test_a_long_range_is_given_the_time_twse_needs(monkeypatch):
+    """沒人查過的多年區間要 34–35 秒；用預設的 30 秒，查較早月份的還原股價第一次一定失敗。"""
+    client, timeouts = _client(REPLY), []
+    fetch = client.fetch_json
+    monkeypatch.setattr(client, "fetch_json", lambda url, **kw: timeouts.append(kw["timeout"]) or fetch(url, **kw))
+    exright_results(client, START, END)
+    assert timeouts[0] > 35

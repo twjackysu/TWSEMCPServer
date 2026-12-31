@@ -8,6 +8,7 @@ start_date 換成民國年字串，再從換好的字串反推西元年份（"11
 from datetime import datetime
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 from tests.helpers import register_module_tools
 from tools.company import news
@@ -62,3 +63,8 @@ def test_default_period_is_the_current_month_in_taiwan(get_twse_news, monkeypatc
 def test_only_end_date_starts_at_the_first_of_its_month(get_twse_news):
     result = get_twse_news(end_date="20240228")
     assert "二月第一天" in result and "閏日" not in result and "三月第一天" not in result
+
+
+def test_reversed_range_is_an_argument_error_not_no_data(get_twse_news):
+    with pytest.raises(ToolError, match="起始日期 20240301 不可晚於結束日期 20240201"):
+        get_twse_news(start_date="20240301", end_date="20240201")

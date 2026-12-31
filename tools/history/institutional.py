@@ -8,13 +8,15 @@ Rows come from the gateway (sources/twse/t86.py) as InstitutionalFlow, the recor
 """
 
 import re
+
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, format_titled_list
-from toolkit import Limit, Offset, StockCode, TradingDate, handle_api_errors
-from utils.institutional import SIDES, SORT_LABELS, Investor, Side, rank
+
 from sources.institutional import InstitutionalFlow, Trades
 from sources.twse.t86 import t86_flows
+from toolkit import Limit, Offset, StockCode, TradingDate, handle_api_errors
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, format_titled_list
+from utils.institutional import SIDES, SORT_LABELS, Investor, Side, rank
 
 # "stock" is ALLBUT0999 minus ETFs: on both markets every ETF code starts with 00 and every
 # 00 code is an ETF (checked 2026-10-16 against T86 0099P and TPEx sect EE).
@@ -59,10 +61,8 @@ def format_flow(f: InstitutionalFlow) -> list[str]:
     return lines + [f"  合計買賣超：{f.dealer.net:,} 股", ""]
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register TWSE listed stocks institutional investor tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_twse_institutional_investors_summary(date: TradingDate = "", category: str = "", sort_by: Investor = "total",
@@ -89,7 +89,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         category_type = select_type(category)
         if category_type is None:
             raise ToolError("category 必須留空，或是 stock、etf、all、產業代碼（例如 24）")
-        day = t86_flows(_client, category_type, date)
+        day = t86_flows(client, category_type, date)
 
         label = date or "最新交易日"
         if day is None:
@@ -125,9 +125,9 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             date: 查詢日期 西元 YYYYMMDD（選填，留空＝最新交易日）
         """
         # Stocks and ETFs first (~1,300 rows); every security (~20,000, nearly all warrants) only when it isn't there.
-        day = t86_flows(_client, "ALLBUT0999", date, stock_no)
+        day = t86_flows(client, "ALLBUT0999", date, stock_no)
         if day is not None and not day.flows:
-            day = t86_flows(_client, "ALL", date, stock_no)
+            day = t86_flows(client, "ALL", date, stock_no)
 
         label = date or "最新交易日"
         if day is None:

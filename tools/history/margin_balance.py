@@ -7,12 +7,14 @@ Read through the MI_MARGN gateway (``sources.twse.mi_margn``).
 """
 
 from datetime import datetime, timedelta
+
 from fastmcp import FastMCP
+
 from sources.twse.mi_margn import DETAIL_FIELDS, MarginBalance, MarginDay, margin_balances
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, printed
+from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, printed
 from utils.date_helper import LATEST_LOOKBACK_DAYS
 from utils.deadline import time_budget
-from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
 
 LOOKUP_BUDGET = 60  # seconds for the walk back to a trading day; normally one to four requests
 
@@ -50,10 +52,8 @@ def format_balance(b: MarginBalance) -> str:
 COLUMNS = "欄位: " + " | ".join(field.split("/")[-1] for field in DETAIL_FIELDS) + "\n"
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register margin balance tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_margin_balance(date: TradingDate = "", stock_no: StockCode = "", name: str = "",
@@ -71,7 +71,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             limit: 回傳筆數上限（預設 50）。全市場約 1300 檔，未分頁的完整輸出逾 100KB
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        day, served = latest_balances(_client, date)
+        day, served = latest_balances(client, date)
         if day is None:
             return (f"查無 {date}（含）之前 {LATEST_LOOKBACK_DAYS} 天內的融資融券資料" if date
                     else "查無最新交易日的融資融券資料")

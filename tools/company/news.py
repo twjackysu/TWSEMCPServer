@@ -1,17 +1,16 @@
 """News and major announcements related tools for Taiwan Stock Exchange MCP server."""
 
 from typing import Annotated
+
 from fastmcp import FastMCP
 from pydantic import Field
-from utils import TWSEAPIClient, format_multiple_records, format_records_or_no_data
+
 from toolkit import TradingDate, handle_api_errors
-from utils.date_helper import month_bounds, roc_date, taipei_today
+from utils import TWSEAPIClient, format_multiple_records, format_records_or_no_data
+from utils.date_helper import check_order, month_bounds, roc_date, taipei_today
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
-    # Use injected client or fallback to singleton
-    _client = client or TWSEAPIClient.get_instance()
-
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     @mcp.tool
     @handle_api_errors()
     def get_twse_news(start_date: TradingDate = "", end_date: TradingDate = "") -> str:
@@ -23,9 +22,10 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         """
         first, last = month_bounds(start_date or end_date or f"{taipei_today():%Y%m%d}")
         start, end = start_date or first, end_date or last
+        check_order(start, end)
         # 新聞清單的 Date 是民國 1150930，固定七碼，字串比較即時間先後
         roc_start, roc_end = roc_date(start, sep=""), roc_date(end, sep="")
-        news = [n for n in _client.fetch_data("/news/newsList") if roc_start <= str(n.get("Date", "")) <= roc_end]
+        news = [n for n in client.fetch_data("/news/newsList") if roc_start <= str(n.get("Date", "")) <= roc_end]
         return format_multiple_records(news) if news else f"查無 {start}～{end} 的證交所新聞"
 
     @mcp.tool
@@ -36,5 +36,5 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         Args:
             top: 回傳筆數上限（預設10），填0則回傳全部。
         """
-        events = _client.fetch_data("/news/eventList")
+        events = client.fetch_data("/news/eventList")
         return format_records_or_no_data(events[:top] if top else events, "證交所活動訊息")

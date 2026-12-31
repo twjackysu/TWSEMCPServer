@@ -16,15 +16,15 @@ is the factor by which every earlier price is multiplied for a backward-adjusted
 from dataclasses import dataclass, replace
 from datetime import date
 
-from utils.api_client import TWSEAPIClient
-from utils.date_helper import taipei_today
-from utils.constants import LISTED, OTC
-from utils.parse import float_or_none
 from sources.tpex.ex_daily_q import otc_exright_results
 from sources.tpex.trading_stock import TradingStockRow, trading_stock_month
 from sources.twse.fmsrfk import monthly_trading
 from sources.twse.stock_day import StockDayRow, stock_day_month
 from sources.twse.twt49u import exright_results
+from utils.api_client import TWSEAPIClient
+from utils.constants import LISTED, OTC
+from utils.date_helper import taipei_today
+from utils.parse import float_or_none
 
 
 @dataclass(frozen=True)
@@ -49,15 +49,11 @@ class ExRightEvent:
         return self.reference / self.close_before
 
 
-def months_back(count: int, end: date | None = None) -> list[tuple[int, int]]:
-    """The last ``count`` calendar months up to ``end`` (default: this month), oldest first."""
-    end = end or taipei_today().date()
-    y, m = end.year, end.month
-    out = []
-    for _ in range(count):
-        out.append((y, m))
-        y, m = (y - 1, 12) if m == 1 else (y, m - 1)
-    return out[::-1]
+def months_back(count: int, last: str = "") -> list[tuple[int, int]]:
+    """The ``count`` calendar months up to and including ``last`` (YYYYMM; "" = this month), oldest first."""
+    last = last or f"{taipei_today():%Y%m}"
+    end = int(last[:4]) * 12 + int(last[4:]) - 1
+    return [(m // 12, m % 12 + 1) for m in range(end - count + 1, end + 1)]
 
 
 def _bar(r: StockDayRow | TradingStockRow, shares: int | None) -> Bar:

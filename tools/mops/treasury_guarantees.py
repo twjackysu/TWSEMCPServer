@@ -1,24 +1,23 @@
 """Treasury-stock buybacks (庫藏股買回) and endorsements/guarantees & fund lending
 (背書保證與資金貸放餘額) from the legacy MOPS pages ajax_t35sc09 / ajax_t05st11.
 
-Neither has an OpenAPI counterpart among our tools. Buybacks come from the t35sc09 gateway
-(``sources.mops.t35sc09``); the lending page's tables, which have no ids, are printed as they are
-(parse_html_tables), so no column is read by position.
+Neither has an OpenAPI counterpart among our tools. Read through ``sources.mops.t35sc09`` and
+``sources.mops.t05st11``; the lending page's tables are printed as published.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
+
 from fastmcp import FastMCP
-from sources.mops.legacy import UNEXPECTED_PAGE
+
+from sources.mops.t05st11 import Table, lending_and_guarantees
 from sources.mops.t35sc09 import Buyback, treasury_buybacks
-from utils import TWSEAPIClient, format_list_response, printed, DEFAULT_DISPLAY_LIMIT
-from toolkit import Limit, Month, Offset, StockCode, TradingDate, Year, handle_api_errors, select_stocks
-from utils.date_helper import taipei_today
-from utils.errors import UpstreamFormatError
-from utils.mops import MARKETS, Market, mops_legacy_post, parse_html_tables, report_month
+from toolkit import Limit, Month, Offset, StockCode, TradingDate, Year, format_stock_list, handle_api_errors
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, printed
+from utils.date_helper import check_order, taipei_today
+from utils.mops import MARKETS, Market, report_month
 
 BUYBACK_PURPOSES = {"1": "轉讓股份予員工", "2": "股權轉換", "3": "維護公司信用及股東權益"}
 DEFAULT_BUYBACK_DAYS = 90
-NO_DATA_TEXT = "查無資料"
 
 
 def format_buyback(b: Buyback) -> str:
@@ -34,11 +33,11 @@ def format_buyback(b: Buyback) -> str:
     return (
         f"{b.code} {b.name} | 決議:{b.resolution_date} | 目的:{purpose} | 上限:{printed(b.amount_cap, '')}元 | "
         f"預定:{printed(b.planned_shares, '')}股 @{printed(b.price_low, '')}～{printed(b.price_high, '')} | "
-        f"期間:{b.period_start}～{b.period_end} | {done}{result}\n"
+        f"期間:{b.period_start}～{b.period_end} | {done}{result}"
     )
 
 
-def format_tables(tables: list[list[list[str]]]) -> str:
+def format_tables(tables: list[Table]) -> str:
     """Tables as published: a caption or note (one cell per row) on one line, any other table row by row."""
     lines = []
     for table in tables:
@@ -49,9 +48,7 @@ def format_tables(tables: list[list[list[str]]]) -> str:
     return "\n".join(lines).strip()
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
-    _client = client or TWSEAPIClient.get_instance()
-
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     @mcp.tool
     @handle_api_errors()
     def get_treasury_stock_buybacks(start_date: TradingDate = "", end_date: TradingDate = "", market: Market = "sii",
@@ -63,22 +60,20 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         是否執行完畢、已買回股數與金額、平均每股價格、佔預定股數與已發行股數比例
 
         Args:
-            start_date: 董事會決議日期起 西元 YYYYMMDD（選填，預設 90 天前）
+            start_date: 董事會決議日期起 西元 YYYYMMDD（選填，預設 end_date 的 90 天前）
             end_date: 董事會決議日期迄 西元 YYYYMMDD（選填，預設今天）
             market: sii＝上市（預設）、otc＝上櫃、rotc＝興櫃、pub＝公開發行
             code: 股票代號（選填）
             limit: 回傳筆數上限（預設 50）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        today = taipei_today()
-        start = start_date or f"{today - timedelta(days=DEFAULT_BUYBACK_DAYS):%Y%m%d}"
-        end = end_date or f"{today:%Y%m%d}"
+        end = end_date or f"{taipei_today():%Y%m%d}"
+        start = start_date or f"{datetime.strptime(end, '%Y%m%d') - timedelta(days=DEFAULT_BUYBACK_DAYS):%Y%m%d}"
+        check_order(start, end)
 
-        rows = select_stocks(treasury_buybacks(_client, market, start, end) or [], code)
-
-        return format_list_response(
-            rows, f" {start}～{end} {MARKETS[market]}公司庫藏股買回", format_buyback, limit, offset
-        )
+        period = f"{start}～{end} {MARKETS[market]}公司庫藏股買回"
+        return format_stock_list(treasury_buybacks(client, market, start, end) or [], period, format_buyback, limit, offset,
+                                 stock_no=code, name="", data_type=f"{period}資料")
 
     @mcp.tool
     @handle_api_errors()
@@ -94,16 +89,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             year: 年度，西元或民國（選填；與 month 同時留空＝最新月份）
             month: 月份 1～12（選填）
         """
-        period = report_month(year, month)
-        form = {"co_id": code, "isnew": "false" if period else "true",
-                "year": str(period[0]) if period else "", "month": f"{period[1]:02d}" if period else ""}
-
-        html = mops_legacy_post(_client, "ajax_t05st11", form)
-        tables = [t for t in parse_html_tables(html) if t]
-        # 第一張有內容的表是「本資料由 (市場) 公司 公司提供」，其後依序為月份/單位、資金貸放、背書保證、母子公司間、
-        # 對大陸地區
-        if not any(len(row) > 1 for table in tables for row in table):
-            if NO_DATA_TEXT in html:
-                return f"查無 {code} 的背書保證與資金貸放資料（該月份可能尚未申報）"
-            raise UpstreamFormatError(UNEXPECTED_PAGE)
+        tables = lending_and_guarantees(client, code, report_month(year, month))
+        if tables is None:
+            return f"查無 {code} 的背書保證與資金貸放資料（該月份可能尚未申報，或代號有誤）"
         return "【背書保證與資金貸放餘額】\n" + format_tables(tables)

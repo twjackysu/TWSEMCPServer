@@ -9,9 +9,9 @@ A tool normally gets all of this from ``utils.format_titled_list`` / ``format_li
 ``toolkit.format_stock_list``; use ``Page`` directly only for a reply those cannot lay out.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Generic, TypeVar
-from collections.abc import Sequence
 
 from .constants import MSG_OFFSET_OUT_OF_RANGE
 from .errors import InvalidArgument

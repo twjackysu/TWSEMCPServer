@@ -1,15 +1,14 @@
 """TAIFEX options analytics: delta values and open interest change."""
 
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, plain
-from toolkit import handle_api_errors
+
 from sources.taifex.openapi import index_options_oi_change, option_deltas
+from toolkit import handle_api_errors
+from utils import TWSEAPIClient, plain
 from utils.taifex import CallPut, is_side
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
-    _client = client or TWSEAPIClient.get_instance()
-
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     @mcp.tool
     @handle_api_errors()
     def get_options_delta(
@@ -28,7 +27,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             contract_month: 到期月份/週次，例如「202605」或「202605W1」。留空則列出可用月份。
             call_put: 篩選「買權」（CALL）或「賣權」（PUT），留空則顯示全部
         """
-        deltas = option_deltas(_client)
+        deltas = option_deltas(client)
         if not deltas:
             return "查無選擇權 Delta 資料"
 
@@ -67,7 +66,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
 
         回傳：今日未平倉量、前一交易日未平倉量及增減變化
         """
-        oi = index_options_oi_change(_client)
+        oi = index_options_oi_change(client)
         if oi is None:
             return "查無股價指數類選擇權未平倉量增減資料"
         direction = "" if oi.change is None else "▲ " if oi.change > 0 else "▼ " if oi.change < 0 else "─ "

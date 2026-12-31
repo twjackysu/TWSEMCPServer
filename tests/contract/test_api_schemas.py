@@ -11,17 +11,18 @@ To add a new endpoint: edit tests/contract/tool_field_dependencies.py.
 from importlib import import_module
 
 import pytest
+
+from tests.contract.tool_field_dependencies import TOOL_REQUIRED_FIELDS
+from tests.helpers import live_client
 from toolkit import CompanyToolSpec
 from tools import discover_tool_modules
-from utils import TWSEAPIClient
 from utils.errors import UpstreamFormatError
-from tests.contract.tool_field_dependencies import TOOL_REQUIRED_FIELDS
 
 
 @pytest.mark.parametrize("endpoint", sorted(TOOL_REQUIRED_FIELDS.keys()))
 def test_tool_required_fields_present(endpoint):
     """All fields our tools hardcode must still exist in the live API response."""
-    data = TWSEAPIClient.get_instance().fetch_data(endpoint)
+    data = live_client().fetch_data(endpoint)
 
     if not data:
         pytest.skip(f"API {endpoint} returned no data; cannot verify field presence")
@@ -53,7 +54,7 @@ def test_every_company_list_has_a_code_column():
     changed = []
     for endpoint in sorted(endpoints):
         try:
-            TWSEAPIClient.get_instance().fetch_company_data(endpoint, "2330")
+            live_client().fetch_company_data(endpoint, "2330")
         except UpstreamFormatError as e:
             changed.append(str(e))
     assert not changed, "\n".join(changed)

@@ -9,10 +9,11 @@ from typing import Annotated, Literal
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from sources.sitca.etf_zone import EtfMonth, etf_month, monthly_report, report_months
-from utils import TWSEAPIClient
 from pydantic import Field
+
+from sources.sitca.etf_zone import EtfMonth, etf_month, monthly_report, report_months
 from toolkit import StockCode, YearMonth, handle_api_errors
+from utils import TWSEAPIClient
 from utils.deadline import time_budget
 
 MAX_MONTHS = 24
@@ -62,10 +63,8 @@ def monthly_history(client: TWSEAPIClient, latest: EtfMonth, latest_ym: str,
     return series
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register the ETF monthly statistics tool."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_etf_monthly_stats(code: StockCode = "", months: Annotated[int, Field(ge=1, le=MAX_MONTHS)] = 6, period: YearMonth = "",
@@ -85,7 +84,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
                 regular（定期定額扣款金額）
             limit: 排行筆數（預設 30，最多 100）
         """
-        all_months = report_months(_client)
+        all_months = report_months(client)
         if period and period not in all_months:
             raise ToolError(f"period 必須是 YYYYMM 且介於 {all_months[-1]}～{all_months[0]}")
         start = all_months.index(period) if period else 0
@@ -93,11 +92,11 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
 
         if code:
             # Resolve the code to its 基金統編 in the newest month: older months have no 證券代號.
-            latest = etf_month(_client, all_months[0], code)
+            latest = etf_month(client, all_months[0], code)
             if latest is None:
                 return f"查無 ETF 代號 {code} 的投信投顧公會月報資料（期貨 ETF、外幣級別或尚未公布月報的新 ETF 不在此資料中）"
             with time_budget(HISTORY_BUDGET, "請減少 months；已查到的月份會保留 6 小時，稍後重試會從中斷處繼續"):
-                series = monthly_history(_client, latest, all_months[0], all_months[start:start + months])
+                series = monthly_history(client, latest, all_months[0], all_months[start:start + months])
             if not series:
                 return f"{code} 在 {ym[:4]}-{ym[4:]} 尚無月報資料"
             previous = [m for _ym, m in series[1:]] + [None]
@@ -105,7 +104,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
                 [f"【{code} {latest.short_name} 每月統計】{latest.fund_name}（共 {len(series)} 個月，由新到舊）\n"]
                 + [f"{y[:4]}-{y[4:]} | {format_month(m, prev)}" for (y, m), prev in zip(series, previous, strict=True)])
 
-        rows = monthly_report(_client, ym)
+        rows = monthly_report(client, ym)
         if not rows:
             return f"查無 {ym[:4]}-{ym[4:]} 的 ETF 月報資料"
         label, key = SORTS[sort_by]

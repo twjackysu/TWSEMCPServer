@@ -17,10 +17,10 @@ count against the budget too (``time_left``, ``held``). Cached responses cost no
 
 import threading
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from collections.abc import Iterator
 
 from .errors import DeadlineExceeded
 

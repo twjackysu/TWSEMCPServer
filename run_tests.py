@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Quick test runner script for development."""
 
-import sys
-import subprocess
 import os
+import subprocess
+import sys
 import webbrowser
 
 

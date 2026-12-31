@@ -1,15 +1,14 @@
 """OTC (TPEx) market index data from TPEx openapi."""
 
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, format_titled_list, plain
-from toolkit import Limit, Offset, handle_api_errors
+
 from sources.tpex.openapi import otc_index_days
+from toolkit import Limit, Offset, handle_api_errors
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, format_titled_list, plain
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register OTC index tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_otc_index(limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
@@ -21,7 +20,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             limit: 回傳筆數上限（預設 50）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        days = otc_index_days(_client)
+        days = otc_index_days(client)
         if not days:
             return "查無櫃買指數資料"
         return format_titled_list(days, "櫃買市場指數", lambda d: (

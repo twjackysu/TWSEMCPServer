@@ -7,9 +7,10 @@ call to a handful of seconds under the client's rate limit. Read through ``sourc
 """
 
 from fastmcp import FastMCP
+
 from sources.mops.monthly_revenue import MonthlyRevenue, monthly_revenue
-from utils import TWSEAPIClient
 from toolkit import StockCode, YearMonth, handle_api_errors
+from utils import TWSEAPIClient
 from utils.date_helper import month_span
 from utils.deadline import time_budget
 
@@ -33,10 +34,8 @@ def format_month(label: str, revenue: MonthlyRevenue | None, prev: MonthlyRevenu
     return f"{label} | " + " | ".join(pairs)
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register MOPS monthly revenue tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     @time_budget(REVENUE_BUDGET, "請縮短區間；已查到的月份會快取，稍後再試會較快")
@@ -49,21 +48,21 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
 
         Args:
             code: 股票代號，例如 "2330"
-            start_month: 起始月份，西元 YYYYMM，例如 "202601"；留空＝最新公告月份（附上前一個月對照）
+            start_month: 起始月份，西元 YYYYMM，例如 "202601"（選填，預設同 end_month；都留空＝最新公告月份，附上前一個月對照）
             end_month: 結束月份，西元 YYYYMM（選填，預設同 start_month）。區間最多 12 個月
         """
-        if start_month:
+        if start_month or end_month:
             months = month_span(start_month, end_month, MAX_MONTHS)
             # 多抓區間前一個月，讓第一個月也有月增率
-            results = {ym: monthly_revenue(_client, code, *ym) for ym in [previous_month(*months[0])] + months}
+            results = {ym: monthly_revenue(client, code, *ym) for ym in [previous_month(*months[0])] + months}
         else:
-            latest = monthly_revenue(_client, code)  # 最新月份（dataType=1）
+            latest = monthly_revenue(client, code)  # 最新月份（dataType=1）
             if latest is None or latest.period is None:
                 return f"查無 {code} 的月營收資料（代號可能有誤）"
             ym = latest.period
             prev = previous_month(*ym)
             months = [prev, ym]
-            results = {prev: monthly_revenue(_client, code, *prev), ym: latest}
+            results = {prev: monthly_revenue(client, code, *prev), ym: latest}
 
         name = next((r.name for r in results.values() if r), "") or code
         lines = [

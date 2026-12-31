@@ -7,12 +7,14 @@ every industry, for the latest quarter or any past one; ``sources.mops.financial
 """
 
 from typing import Annotated
+
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import Field
+
 from sources.mops.financial_statements import FinancialStatement, Kind, financial_statement
-from utils import TWSEAPIClient, plain, printed
 from toolkit import StockCode, Year, handle_api_errors
+from utils import TWSEAPIClient, plain, printed
 from utils.mops import to_roc_year
 
 Season = Annotated[int, Field(ge=0, le=4)]  # 0: the latest quarter
@@ -41,10 +43,8 @@ def format_statement(statement: FinancialStatement, code: str, statement_name: s
     return "\n".join(lines)
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register MOPS financial statement tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     def _query(kind: Kind, code: str, year: str, season: int) -> str:
         statement_name = STATEMENTS[kind]
         if not year and not season:
@@ -55,7 +55,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         else:
             roc_year = to_roc_year(year)
             period = f"{roc_year} 年第 {season} 季"
-        statement = financial_statement(_client, kind, code, roc_year, season)
+        statement = financial_statement(client, kind, code, roc_year, season)
         if statement is None:
             return f"查無 {code} 在{period}的{statement_name}（可能尚未公告，或代號有誤）"
         return format_statement(statement, code, statement_name)

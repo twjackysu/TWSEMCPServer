@@ -10,7 +10,7 @@ import urllib3
 from fastmcp.exceptions import ToolError
 
 from tests.helpers import register_module_tools, scripted_server
-from tools.analytics import price_tools
+from tools.analytics import price_tools, screening
 from tools.etf import holdings, info, monthly_stats
 from tools.history import institutional_amounts, margin_balance
 from tools.mops import major_news, monthly_revenue
@@ -158,12 +158,12 @@ class _BudgetProbe:
     def __init__(self):
         self.budgets = []
 
-    def fetch_bytes(self, url, **kwargs):
+    def fetch_bytes(self, *args, **kwargs):
         budget = deadline._current.get()
         self.budgets.append(budget.seconds if budget else None)
         raise ConnectionError("probe")
 
-    fetch_json = fetch_bytes
+    fetch_json = fetch_company_data = fetch_bytes
 
     def new_session(self, _url):
         return requests.Session()
@@ -189,6 +189,8 @@ def test_tdcc_trend_runs_under_its_budget_and_the_latest_week_does_not():
 @pytest.mark.parametrize("module, tool, kwargs, budget", [
     (price_tools, "get_adjusted_price_history", {"code": "2330"}, price_tools.PRICES_BUDGET),
     (price_tools, "get_technical_indicators", {"code": "2330"}, price_tools.PRICES_BUDGET),
+    (screening, "get_stock_screener", {}, screening.SNAPSHOT_BUDGET),
+    (screening, "get_industry_peers", {"code": "2330"}, screening.SNAPSHOT_BUDGET),
     (monthly_revenue, "get_company_monthly_revenue", {"code": "2330"}, monthly_revenue.REVENUE_BUDGET),
     (major_news, "get_company_major_news", {"code": "2330"}, major_news.NEWS_BUDGET),
     (major_news, "get_company_major_news", {}, major_news.NEWS_BUDGET),

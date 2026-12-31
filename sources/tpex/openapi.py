@@ -20,10 +20,10 @@ hold every security (~13,900 rows, 5.4 MB, mostly warrants); tpex_index covers t
 every OTC company's profile, its industry codes the same two digits as TWSE's 產業別.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
-from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.parse import decimal_or_none, int_or_none

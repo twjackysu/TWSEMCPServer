@@ -8,10 +8,12 @@ Read through the MI_QFIIS gateway (``sources.twse.mi_qfiis``).
 
 from decimal import Decimal
 from typing import Literal
+
 from fastmcp import FastMCP
+
 from sources.twse.mi_qfiis import ForeignHolding, foreign_holdings
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, printed
 from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, printed
 
 SortBy = Literal["code", "ratio"]
 NO_RATIO = Decimal(-1)  # a missing 持股比率 sorts last
@@ -24,10 +26,8 @@ def format_holding(h: ForeignHolding) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register TWSE foreign holdings tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_foreign_holdings(date: TradingDate = "", stock_no: StockCode = "", name: str = "", sort_by: SortBy = "code",
@@ -47,7 +47,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         label = date or "最新交易日"
-        day = foreign_holdings(_client, date)
+        day = foreign_holdings(client, date)
         if day is None:
             return f"查無 {label} 的外資及陸資持股資料，請確認該日期為交易日（非假日或週末）"
 

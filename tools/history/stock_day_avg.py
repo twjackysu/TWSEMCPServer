@@ -7,15 +7,14 @@ Read through the STOCK_DAY_AVG gateway (``sources.twse.stock_day_avg``).
 """
 
 from fastmcp import FastMCP
+
 from sources.twse.stock_day_avg import AVERAGE_LABEL, monthly_closes
-from utils import TWSEAPIClient, plain, printed
 from toolkit import StockCode, TradingDate, handle_api_errors
+from utils import TWSEAPIClient, plain, printed
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register stock monthly average tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_stock_monthly_average(stock_no: StockCode, date: TradingDate = "") -> str:
@@ -27,7 +26,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             stock_no: 股票代號，例如 "2330"
             date: 查詢月份 西元 YYYYMMDD（日期隨意，例如 "20250101" 查 2025 年 1 月；留空＝本月）
         """
-        month = monthly_closes(_client, stock_no, date)
+        month = monthly_closes(client, stock_no, date)
         date = date or (month.date if month else "") or "本月"
 
         if month is None:

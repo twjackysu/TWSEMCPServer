@@ -4,8 +4,10 @@
 tests/contract/test_mops_api.py 的 TestTreasuryAndGuaranteesLegacyPages 驗證。
 """
 
-import pytest
+from datetime import datetime
 from decimal import Decimal
+
+import pytest
 from fastmcp.exceptions import ToolError
 
 from sources.mops.t35sc09 import treasury_buybacks
@@ -121,13 +123,30 @@ def test_tool_prints_the_same_lines_as_before_the_gateway():
             "期間:99/02/25～99/04/24 | 是否執行完畢:Y | 已買回:0股（佔預定 0.00%，佔已發行 0.00%） 金額:0 均價:0.00 | "
             "未完畢原因:價格偏高\n") in text
     assert ("5546 永固-KY | 決議:115/08/24 | 目的:維護公司信用及股東權益 | 上限:828,309,501元 | 預定:1,000,000股 "
-            "@12.00～21.00 | 期間:115/08/25～115/10/23 | 是否執行完畢:N\n") in text
+            "@12.00～21.00 | 期間:115/08/25～115/10/23 | 是否執行完畢:N") in text
 
 
 def test_tool_filters_by_code_and_reports_no_data():
     fn = _tool(page(FINISHED_WITH_REASON, NOTHING_BOUGHT, RUNNING))
     text = fn("20100101", "20101231", code="5489")
-    assert "共有 1 筆" in text and "彩富" in text and "光洋科" not in text
+    assert "共 1 筆" in text and "彩富" in text and "光洋科" not in text
     assert "查無" in _tool(NO_DATA.encode("utf-8"))("20261020", "20261021")
     with pytest.raises(ToolError, match="^查詢失敗.*非預期頁面"):
         _tool(b"<html>FOR SECURITY REASONS</html>")("20261020", "20261021")
+
+
+def test_tool_range_defaults_follow_the_date_that_is_given(monkeypatch):
+    monkeypatch.setattr(treasury_guarantees, "taipei_today", lambda: datetime(2026, 12, 31))
+    asked = []
+
+    def route(_params, form):
+        asked.append((form["d1"], form["d2"]))
+        return NO_DATA.encode("utf-8")
+
+    fn = _tool(route)
+    fn()
+    fn(end_date="20250401")
+    fn(start_date="20261201")
+    assert asked == [("1151002", "1151231"), ("1140101", "1140401"), ("1151201", "1151231")]
+    with pytest.raises(ToolError, match="起始日期 20260401 不可晚於結束日期 20250401"):
+        fn("20260401", "20250401")

@@ -1,9 +1,9 @@
 """Broker tools for TWSE data."""
 
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, create_simple_list_formatter
-from toolkit import ListToolSpec, create_list_tool
 
+from toolkit import ListToolSpec, create_list_tool
+from utils import TWSEAPIClient, create_simple_list_formatter
 
 BROKER_TOOLS: list[ListToolSpec] = [
     ListToolSpec(
@@ -69,7 +69,7 @@ BROKER_TOOLS: list[ListToolSpec] = [
 ]
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register broker tools with the MCP instance."""
 
     for spec in BROKER_TOOLS:

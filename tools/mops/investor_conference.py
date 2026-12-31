@@ -5,9 +5,10 @@ which returns an HTML table rather than JSON; ``sources.mops.investor_conference
 """
 
 from fastmcp import FastMCP
+
 from sources.mops.investor_conference import Conference, investor_conferences
-from utils import TWSEAPIClient, format_titled_list, truncate
 from toolkit import Limit, Month, Offset, RequiredYear, StockCode, handle_api_errors
+from utils import TWSEAPIClient, format_titled_list, truncate
 from utils.mops import MARKETS, Market, month_number, to_roc_year
 
 
@@ -19,10 +20,8 @@ def format_conference(c: Conference) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register MOPS investor conference tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_investor_conferences(year: RequiredYear, month: Month = "", code: StockCode = "", market: Market = "sii",
@@ -44,7 +43,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         m = month_number(month) if month else None
 
         # 來源依公司代號排序；改依召開日期（民國 YYY/MM/DD，字串排序即時間順序）方便當行事曆看
-        rows = sorted(investor_conferences(_client, market, roc_year, m, code), key=lambda c: c.date)
+        rows = sorted(investor_conferences(client, market, roc_year, m, code), key=lambda c: c.date)
         scope = f"{MARKETS[market]} 民國{roc_year}年" + (f"{m:02d}月" if m else "") + (f" {code}" if code else "")
         if not rows:
             return f"查無 {scope} 的法人說明會資料"

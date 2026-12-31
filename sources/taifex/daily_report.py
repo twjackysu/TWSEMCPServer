@@ -13,10 +13,10 @@ started). 到期月份 is padded with spaces; a calendar spread is "202501/20250
 layout checked 2005–2026.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.taifex import TAIFEX_DOWNLOAD_BASE

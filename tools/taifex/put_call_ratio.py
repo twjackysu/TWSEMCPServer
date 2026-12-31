@@ -6,10 +6,12 @@ but could not reach further back.
 """
 
 from datetime import timedelta
+
 from fastmcp import FastMCP
+
 from sources.taifex.put_call_ratio import put_call_ratios
-from utils import TWSEAPIClient, plain
 from toolkit import TradingDate, handle_api_errors
+from utils import TWSEAPIClient, plain
 from utils.date_helper import taipei_today
 from utils.taifex import parse_date_range
 
@@ -17,10 +19,8 @@ from utils.taifex import parse_date_range
 MAX_SPAN_DAYS = 30
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register TAIFEX put/call ratio tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_put_call_ratio(start_date: TradingDate = "", end_date: TradingDate = "") -> str:
@@ -42,7 +42,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             start_dt, end_dt = parse_date_range(start_date, end_date, MAX_SPAN_DAYS)
             label = f"{start_date}～{end_date}"
 
-        days = put_call_ratios(_client, start_dt, end_dt)
+        days = put_call_ratios(client, start_dt, end_dt)
         if days is None:
             return f"查無 {label} 的 Put/Call Ratio 資料，日期區間可能無效或超出範圍"
 

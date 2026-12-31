@@ -12,10 +12,10 @@ import pytest
 import requests
 from fastmcp.exceptions import ToolError
 
+from tests.helpers import _CapturingMCP
+from toolkit import CompanyToolSpec, create_company_tool
 from utils.api_client import TWSEAPIClient
 from utils.circuit_breaker import CircuitBreaker
-from toolkit import CompanyToolSpec, create_company_tool
-from tests.helpers import _CapturingMCP
 
 pytestmark = pytest.mark.offline
 

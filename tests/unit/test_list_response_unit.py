@@ -7,11 +7,11 @@ format_list_response 排版。過濾到一筆不剩是日常情況（關鍵字�
 
 import pytest
 
+import tools.company.listing as listing
+import tools.trading.market as market
 from tests.helpers import register_module_tools
 from utils.constants import MSG_NO_MATCHING_DATA, MSG_OFFSET_OUT_OF_RANGE
 from utils.formatters import format_list_response
-import tools.company.listing as listing
-import tools.trading.market as market
 
 pytestmark = pytest.mark.offline
 

@@ -16,9 +16,10 @@ from sources.mops.financial_statements import financial_statement
 from sources.mops.insiders import board_holdings, insider_changes
 from sources.mops.investor_conference import investor_conferences
 from sources.mops.major_news import company_news, market_news, news_detail
+from sources.mops.monthly_revenue import CURRENT_MONTH_LABEL, monthly_revenue
+from sources.mops.t05st11 import lending_and_guarantees
 from sources.mops.t35sc09 import treasury_buybacks
 from tests.helpers import fetch_bytes_or_skip, gateway_or_skip
-from sources.mops.monthly_revenue import CURRENT_MONTH_LABEL, monthly_revenue
 from utils.mops import (
     MOPS_LEGACY_BASE,
     MOPS_LEGACY_HIDDEN_FIELDS,
@@ -162,8 +163,10 @@ class TestTreasuryAndGuaranteesLegacyPages:
                             b.bought_amount, b.average_price, b.pct_of_issued), f"數字格式已變更：{b}"
 
     def test_lending_and_guarantee_tables(self):
-        from utils.mops import parse_html_tables
+        tables = gateway_or_skip(lending_and_guarantees, "2317", (int(FIXED_ROC_YEAR), 6))
+        assert tables, "固定歷史月份應有申報資料"
+        text = " ".join(" ".join(r) for t in tables for r in t)
+        assert "民國114年06月" in text, f"年月參數不再生效: {text[:200]}"
 
-        html = self._legacy("ajax_t05st11", {"co_id": "2317", "isnew": "false", "year": FIXED_ROC_YEAR, "month": "06"})
-        text = " ".join(" ".join(r) for t in parse_html_tables(html) for r in t)
-        assert "資金貸放餘額" in text and "背書保證" in text and "民國114年06月" in text, f"頁面內容已變更: {text[:200]}"
+    def test_unknown_company_has_no_lending_page(self):
+        assert gateway_or_skip(lending_and_guarantees, "9999") is None

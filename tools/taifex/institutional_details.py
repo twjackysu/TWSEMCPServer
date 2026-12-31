@@ -8,21 +8,21 @@ and the futures page additionally carried 臺灣中型100期貨, which openapi o
 """
 
 from collections import OrderedDict
+
 from fastmcp import FastMCP
+
 from sources.taifex.institutional import (
     ContractPositions,
     calls_puts_positions,
     futures_contract_positions,
     option_contract_positions,
 )
-from utils import TWSEAPIClient, format_capped_rows, plain
 from toolkit import TradingDate, handle_api_errors
-from utils.taifex import CallPut, fetch_period, is_contract_code, is_side
+from utils import TWSEAPIClient, format_capped_rows, plain
+from utils.taifex import MAX_OUTPUT_ROWS, CallPut, fetch_period, is_contract_code, is_side
 
 # No server-enforced span cap observed (3-month pulls work); retention runs out ~3 years back.
 MAX_SPAN_DAYS = 92
-# Unfiltered futures are ~69 rows per day, so a 92-day span is ~6,000 rows.
-MAX_OUTPUT_ROWS = 300
 
 
 def format_trader_rows(rows: list[ContractPositions], value_unit: str, side_labels=("多", "空")) -> list[str]:
@@ -76,9 +76,7 @@ def render(title: str, rows: list[ContractPositions], label: str, value_unit: st
                               lambda shown: format_trader_rows(shown, value_unit, side_labels))
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
-    _client = client or TWSEAPIClient.get_instance()
-
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     @mcp.tool
     @handle_api_errors()
     def get_institutional_traders_by_futures(contract: str = "", start_date: TradingDate = "", end_date: TradingDate = "") -> str:
@@ -92,7 +90,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             start_date: 起始日期 西元 YYYYMMDD（選填，留空＝最新交易日）
             end_date: 結束日期 西元 YYYYMMDD（選填，預設同 start_date）。區間不可超過 92 天
         """
-        rows, label = query(_client, futures_contract_positions, contract, start_date, end_date, "三大法人期貨資料")
+        rows, label = query(client, futures_contract_positions, contract, start_date, end_date, "三大法人期貨資料")
         if isinstance(rows, str):
             return rows
         return render("三大法人期貨契約交易明細", rows, label, "千元")
@@ -110,7 +108,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             start_date: 起始日期 西元 YYYYMMDD（選填，留空＝最新交易日）
             end_date: 結束日期 西元 YYYYMMDD（選填，預設同 start_date）。區間不可超過 92 天
         """
-        rows, label = query(_client, option_contract_positions, contract, start_date, end_date, "三大法人選擇權資料")
+        rows, label = query(client, option_contract_positions, contract, start_date, end_date, "三大法人選擇權資料")
         if isinstance(rows, str):
             return rows
         return render("三大法人選擇權契約交易明細", rows, label, "千元")
@@ -130,7 +128,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             start_date: 起始日期 西元 YYYYMMDD（選填，留空＝最新交易日）
             end_date: 結束日期 西元 YYYYMMDD（選填，預設同 start_date）。區間不可超過 92 天
         """
-        rows, label = query(_client, calls_puts_positions, contract, start_date, end_date, "三大法人買賣權分計資料")
+        rows, label = query(client, calls_puts_positions, contract, start_date, end_date, "三大法人買賣權分計資料")
         if isinstance(rows, str):
             return rows
         rows = [r for r in rows if is_side(r.call_put, call_put)]

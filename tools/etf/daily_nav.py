@@ -4,10 +4,11 @@
 from typing import Annotated, Literal
 
 from fastmcp import FastMCP
-from sources.twse.mis_etf import EtfNav, etf_navs
-from utils import TWSEAPIClient, fixed
 from pydantic import Field
+
+from sources.twse.mis_etf import EtfNav, etf_navs
 from toolkit import StockCode, handle_api_errors
+from utils import TWSEAPIClient, fixed
 
 MAX_LIST = 100
 
@@ -31,10 +32,8 @@ def format_row(r: EtfNav) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register the ETF daily NAV / premium tool."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_etf_daily_nav(code: StockCode = "", sort_by: SortBy = "scale", limit: Annotated[int, Field(ge=1, le=MAX_LIST)] = 30) -> str:
@@ -51,7 +50,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
                 discount（折價最深）、creation（單位數增加最多）、redemption（單位數減少最多）
             limit: 排行筆數（預設 30，最多 100）
         """
-        rows = etf_navs(_client)
+        rows = etf_navs(client)
         if not rows:
             return "目前查無 ETF 淨值揭露資料"
         latest = max(r.date for r in rows)

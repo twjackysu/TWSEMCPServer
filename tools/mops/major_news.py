@@ -11,13 +11,15 @@ read through ``sources.mops.major_news``.
 
 from datetime import timedelta
 from typing import Literal
+
 from fastmcp import FastMCP
+
 from sources.mops.major_news import NewsLink, company_news, market_news, news_detail
-from utils import TWSEAPIClient, format_titled_list, truncate
 from toolkit import Limit, Offset, StockCode, TradingDate, Year, handle_api_errors
+from utils import TWSEAPIClient, format_titled_list, truncate
+from utils.date_helper import LATEST_LOOKBACK_DAYS, current_roc_year, roc_date, roc_year_of, taipei_today
 from utils.deadline import time_budget
 from utils.mops import MARKETS, Market, to_roc_year
-from utils.date_helper import LATEST_LOOKBACK_DAYS, roc_date, roc_year_of, taipei_today
 
 AnyMarket = Literal["", Market]  # "" for every market
 # Each full text costs one MOPS request, so a company page shows at most this many.
@@ -47,7 +49,7 @@ def format_detail(client: TWSEAPIClient, link: NewsLink | None) -> str:
 def company_reply(client: TWSEAPIClient, code: str, date: str, year: str, limit: int, offset: int) -> str:
     """One company's announcements of a year (or of ``date`` alone), newest first, with their full text."""
     roc_day = roc_date(date) if date else ""  # as MOPS prints 發言日期: 115/09/10
-    roc_year = to_roc_year(year) if year else (roc_year_of(date) if date else taipei_today().year - 1911)
+    roc_year = to_roc_year(year) if year else (roc_year_of(date) if date else current_roc_year())
     news = company_news(client, code, roc_year)
     rows = [a for a in (news.announcements if news else []) if not roc_day or a.date == roc_day]
     if news is None or not rows:
@@ -78,9 +80,7 @@ def market_reply(client: TWSEAPIClient, date: str, market: str, limit: int, offs
         limit, offset, data_type=f"{served} 的重大訊息", note="指定 code 可看各則全文", unit="則")
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
-    _client = client or TWSEAPIClient.get_instance()
-
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     @mcp.tool
     @handle_api_errors()
     @time_budget(NEWS_BUDGET, "請縮小 limit，或稍後再試")
@@ -101,5 +101,5 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             offset: 跳過前 N 則（預設 0，搭配 limit 分頁）
         """
         if code:
-            return company_reply(_client, code, date, year, limit, offset)
-        return market_reply(_client, date, market, limit, offset)
+            return company_reply(client, code, date, year, limit, offset)
+        return market_reply(client, date, market, limit, offset)

@@ -8,22 +8,22 @@ test_list_response_unit.py），但有 14 支工具不經過它、自己切 page
 
 import pytest
 
-from tests.helpers import register_module_tools
 import tools.company.basic_info as basic_info
 import tools.history.all_stocks_daily_close as all_stocks_daily_close
 import tools.history.block_trades_detail as block_trades_detail
 import tools.history.foreign_holdings_history as foreign_holdings_history
 import tools.history.institutional as institutional
 import tools.history.short_sale_lending as short_sale_lending
-from tests.unit.test_bfiauu_gateway_unit import reply as bfiauu_reply
-from tests.unit.test_mi_qfiis_gateway_unit import reply as mi_qfiis_reply
-from tests.unit.test_twt93u_gateway_unit import reply as twt93u_reply
-from tests.unit.test_twtasu_gateway_unit import reply as twtasu_reply
-from tests.unit.test_tpex_openapi_gateway_unit import DAILY_CLOSE, INDEX_DAY, ODD_LOT
 import tools.otc.daily_close as otc_daily_close
 import tools.otc.index as otc_index
 import tools.otc.odd_lot as otc_odd_lot
 import tools.trading.market as market
+from tests.helpers import register_module_tools
+from tests.unit.test_bfiauu_gateway_unit import reply as bfiauu_reply
+from tests.unit.test_mi_qfiis_gateway_unit import reply as mi_qfiis_reply
+from tests.unit.test_tpex_openapi_gateway_unit import DAILY_CLOSE, INDEX_DAY, ODD_LOT
+from tests.unit.test_twt93u_gateway_unit import reply as twt93u_reply
+from tests.unit.test_twtasu_gateway_unit import reply as twtasu_reply
 
 pytestmark = pytest.mark.offline
 

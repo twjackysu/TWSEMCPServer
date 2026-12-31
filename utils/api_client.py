@@ -1,21 +1,24 @@
 """TWSE API client utilities."""
 
 import json
-import requests
 import logging
 import threading
 import time
-from typing import Any, Optional, TypeVar
 from collections.abc import Callable
+from functools import cached_property
+from typing import Any, TypeVar
 from urllib.parse import urlsplit
 
-from .types import TWSEDataItem
-from .config import APIConfig
+import requests
+
 from .circuit_breaker import CircuitBreaker, failure_of_exception, failure_of_response, is_timeout
+from .config import APIConfig
 from .deadline import budget_exceeded, held, request_timeout
 from .errors import UpstreamFormatError
 from .http_transport import AttemptTimeout, new_site_session
+from .list_rows import CodeIndex
 from .response_cache import ExpiringCache
+from .types import TWSEDataItem
 
 logger = logging.getLogger(__name__)
 
@@ -29,16 +32,36 @@ CODE_FIELDS = ("公司代號", "股票代號", "Code", "權證代號")
 T = TypeVar("T")
 
 
-def _parse_json(body: bytes) -> Any:
-    text = body.decode("utf-8", errors="replace")
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError as e:
-        # Same type (callers and tests read e.doc), with a message the tool can show.
-        raise json.JSONDecodeError("回應不是合法 JSON（來源可能正在維護）", e.doc, e.pos) from None
+class _Reply:
+    """A response body and what is worked out from it; the cache keeps both together, so they expire together."""
+
+    def __init__(self, body: bytes):
+        self.body = body
+
+    def json(self) -> Any:
+        text = self.body.decode("utf-8", errors="replace")
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError as e:
+            # Same type (callers and tests read e.doc), with a message the tool can show.
+            raise json.JSONDecodeError("回應不是合法 JSON（來源可能正在維護）", e.doc, e.pos) from None
+
+    def rows(self) -> list[TWSEDataItem]:
+        rows = self.json()
+        if not isinstance(rows, list):
+            raise UpstreamFormatError(f"回應不是資料列清單：{str(rows)[:300]}")
+        return rows
+
+    @cached_property
+    def by_code(self) -> CodeIndex:
+        try:
+            return CodeIndex(self.body, CODE_FIELDS)
+        except UpstreamFormatError:
+            self.json()  # not JSON at all (a maintenance page) is reported as that
+            raise
 
 
-def _always(body: bytes) -> bool:
+def _always(reply: Any) -> bool:
     return True
 
 
@@ -67,8 +90,6 @@ def throttle_key(url: str) -> str:
 class TWSEAPIClient:
     """Client for Taiwan Stock Exchange API."""
 
-    # What get_instance() hands out: the client of a tool module registered without one
-    _instance: Optional['TWSEAPIClient'] = None
 
     def __init__(self,
                  base_url: str = APIConfig.BASE_URL,
@@ -95,18 +116,13 @@ class TWSEAPIClient:
         # One pooled session per site (utils/http_transport.py), used only under that site's lock.
         self._sessions: dict[str, requests.Session] = {}
         self._flight_locks = [threading.Lock() for _ in range(_FLIGHT_STRIPES)]
-        # Raw response bodies: every fetch_data list, and the fetch_json / fetch_bytes calls that opt in with
+        # Raw response bodies: every OpenAPI list, and the fetch_json / fetch_bytes calls that opt in with
         # cache_ttl. Bytes, not parsed objects, so no caller can mutate what another caller receives, and so
-        # their size is known (the list of every warrant is 48 MB, 84 MB once parsed).
-        self._response_cache: ExpiringCache[bytes] = ExpiringCache(
-            APIConfig.RESPONSE_CACHE_MAX_ENTRIES, APIConfig.RESPONSE_CACHE_MAX_BYTES, size_of=len)
-
-    @classmethod
-    def get_instance(cls) -> 'TWSEAPIClient':
-        """Get or create the global singleton instance."""
-        if cls._instance is None:
-            cls._instance = cls()
-        return cls._instance
+        # their size is known (the list of every warrant is 48 MB, 84 MB once parsed). A list looked up by code
+        # also keeps where each code's rows are (utils/list_rows.py), not counted here: 13 MB for the warrants.
+        self._response_cache: ExpiringCache[_Reply] = ExpiringCache(
+            APIConfig.RESPONSE_CACHE_MAX_ENTRIES, APIConfig.RESPONSE_CACHE_MAX_BYTES,
+            size_of=lambda reply: len(reply.body))
 
     def _site_lock(self, site: str) -> threading.Lock:
         with self._site_locks_guard:
@@ -207,36 +223,45 @@ class TWSEAPIClient:
             else:
                 self.breaker.failure(site, failure)
         resp.raise_for_status()
-        resp.encoding = "utf-8"
         return resp
 
-    def _fetch(self, url: str, read: Callable[[bytes], T], cache_ttl: float = 0,
-               cache_if: Callable[[bytes], bool] = _always, **request: Any) -> T:
-        """``read(body)`` for this exact request (``request``: ``_request``'s arguments), its body served from
-        memory for ``cache_ttl`` seconds.
+    def _fetch(self, url: str, read: Callable[[_Reply], T], cache_ttl: float = 0,
+               cache_if: Callable[[T], bool] = _always, **request: Any) -> T:
+        """``read(reply)`` for this exact request (``request``: ``_request``'s arguments), the reply served from
+        memory for ``cache_ttl`` seconds. An exception names the URL in a note.
 
         Only a usable reply is stored: ``_request`` raises on HTTP errors, ``read`` on a body that is not what was
-        asked for (not JSON), and an empty body, a block page or one ``cache_if`` turns down is handed back
-        without being kept — otherwise a maintenance page would be served for the whole TTL after the site recovered.
-        Caching is off when the client's global ``cache_ttl`` is 0 (``TWSE_CACHE_TTL=0``).
+        asked for (not JSON), and an empty body, a block page or a reply (as read) ``cache_if`` turns down is handed
+        back without being kept — otherwise a maintenance page would be served for the whole TTL after the site recovered.
+        Caching is off when the client's global ``cache_ttl`` is 0 (``TWSE_CACHE_TTL=0``), and for a request with a
+        session of its own.
         """
-        if cache_ttl <= 0 or self.cache_ttl <= 0:
-            return read(self._request(url, **request).content)
-        key = json.dumps([request.get("method"), url, request.get("params"), request.get("data"),
-                          request.get("json_body")], sort_keys=True, ensure_ascii=False, default=str)
-        with held(self._flight_lock(key)):
-            body = self._response_cache.get(key, cache_ttl)
-            if body is None:
-                body = self._request(url, **request).content
-                result = read(body)
-                refused = failure_of_response(200, body, expect_json=False) is not None
-                if body.strip() and not refused and cache_if(body):
-                    self._response_cache.put(key, body, cache_ttl)
-                return result
-        return read(body)
+        try:
+            if cache_ttl <= 0 or self.cache_ttl <= 0 or request.get("session") is not None:
+                return read(_Reply(self._request(url, **request).content))
+            key = json.dumps([request.get("method"), url, request.get("params"), request.get("data"),
+                              request.get("json_body")], sort_keys=True, ensure_ascii=False, default=str)
+            with held(self._flight_lock(key)):
+                reply = self._response_cache.get(key, cache_ttl)
+                if reply is None:
+                    reply = _Reply(self._request(url, **request).content)
+                    result = read(reply)
+                    refused = failure_of_response(200, reply.body, expect_json=False) is not None
+                    if reply.body.strip() and not refused and cache_if(result):
+                        self._response_cache.put(key, reply, cache_ttl)
+                    return result
+            return read(reply)
+        except Exception as e:
+            e.add_note(f"while fetching {url}")
+            raise
+
+    def _fetch_list(self, endpoint: str, read: Callable[[_Reply], T], timeout: float) -> T:
+        """``read`` of a TWSE OpenAPI list endpoint, cached for ``self.cache_ttl`` seconds."""
+        return self._fetch(f"{self.base_url}{endpoint}", read, self.cache_ttl, method="GET", timeout=timeout,
+                           expect_json=True)
 
     def fetch_data(self, endpoint: str, timeout: float = APIConfig.DEFAULT_TIMEOUT) -> list[TWSEDataItem]:
-        """Fetch from a TWSE OpenAPI endpoint (base_url-relative) and normalise to a list.
+        """The rows of a TWSE OpenAPI list endpoint (base_url-relative).
 
         Replies are cached in-memory per endpoint for ``self.cache_ttl`` seconds. OpenAPI
         list endpoints (company profiles, financials, governance, etc.) change at most daily,
@@ -245,10 +270,10 @@ class TWSEAPIClient:
 
         A body that is not JSON raises: TWSE serves an HTML maintenance page on some outages, and
         returning [] would render that as "this endpoint has no data" — a false negative
-        indistinguishable from a genuinely empty result.
+        indistinguishable from a genuinely empty result. JSON that is not a list (an error object, say)
+        raises ``UpstreamFormatError`` for the same reason, rather than passing for one row.
         """
-        data = self.fetch_json(f"{self.base_url}{endpoint}", timeout=timeout, cache_ttl=self.cache_ttl)
-        return data if isinstance(data, list) else ([data] if data else [])
+        return self._fetch_list(endpoint, _Reply.rows, timeout)
 
     def fetch_company_data(self, endpoint: str, code: str, timeout: float = APIConfig.DEFAULT_TIMEOUT) -> list[TWSEDataItem]:
         """Every row a list endpoint has for ``code``, in its order; empty if it has none.
@@ -264,11 +289,7 @@ class TWSEAPIClient:
         wrapped in ``@handle_api_errors``, which turns the exception into
         ``MSG_QUERY_FAILED``.
         """
-        rows = self.fetch_data(endpoint, timeout)
-        fields = [f for f in CODE_FIELDS if rows and f in rows[0]]
-        if rows and not fields:
-            raise UpstreamFormatError(f"{endpoint} 找不到代號欄位（{'、'.join(CODE_FIELDS)}）：{str(rows[0])[:200]}")
-        return [row for row in rows if any(row.get(f) == code for f in fields)]
+        return self._fetch_list(endpoint, lambda reply: reply.by_code.rows(code), timeout)
 
     def fetch_latest_market_data(self, endpoint: str, count: int | None = None, timeout: float = APIConfig.DEFAULT_TIMEOUT) -> list[TWSEDataItem]:
         """Fetch the trailing ``count`` records of a list endpoint.
@@ -288,6 +309,7 @@ class TWSEAPIClient:
         json_body: dict[str, Any] | None = None,
         cache_ttl: float = 0,
         data: dict[str, Any] | None = None,
+        cache_if: Callable[[Any], bool] = _always,
     ) -> Any:
         """Fetch raw JSON from an arbitrary full URL (not base_url-relative).
 
@@ -296,15 +318,12 @@ class TWSEAPIClient:
         Passing ``json_body`` sends a POST with that JSON payload instead of a GET
         (mops.twse.com.tw's ``/mops/api/*`` endpoints only accept JSON POSTs); ``data`` sends
         a form POST. A body that is not JSON raises ``json.JSONDecodeError``.
-        ``cache_ttl`` > 0 serves an identical request from memory for that many seconds.
+        ``cache_ttl`` > 0 serves an identical request from memory for that many seconds; ``cache_if`` says
+        whether the parsed reply is worth keeping (an error the source reports with HTTP 200 is not).
         """
-        try:
-            return self._fetch(url, _parse_json, cache_ttl, params=params, headers=headers, timeout=timeout,
-                               method="GET" if json_body is None and data is None else "POST",
-                               data=data, json_body=json_body, expect_json=True)
-        except Exception as e:
-            e.add_note(f"while fetching {url}")
-            raise
+        return self._fetch(url, _Reply.json, cache_ttl, cache_if, params=params, headers=headers, timeout=timeout,
+                           method="GET" if json_body is None and data is None else "POST",
+                           data=data, json_body=json_body, expect_json=True)
 
     def fetch_bytes(
         self,
@@ -326,11 +345,5 @@ class TWSEAPIClient:
         says whether a body is worth keeping (``is_zip``, ``is_not_html``, or the source's own check).
         A ``session`` makes the call stateful (cookies persist), so it is never cached.
         """
-        try:
-            request: dict[str, Any] = dict(params=params, data=data, headers=headers, timeout=timeout, method=method)
-            if session is not None:
-                return self._request(url, session=session, **request).content
-            return self._fetch(url, bytes, cache_ttl, cache_if, **request)
-        except Exception as e:
-            e.add_note(f"while fetching {url}")
-            raise
+        return self._fetch(url, lambda reply: reply.body, cache_ttl, cache_if, params=params, data=data,
+                           headers=headers, timeout=timeout, method=method, session=session)

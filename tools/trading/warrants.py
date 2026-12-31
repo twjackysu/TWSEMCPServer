@@ -1,14 +1,15 @@
 """Warrants related tools for Taiwan Stock Exchange MCP server."""
 
 from fastmcp import FastMCP
+
+from toolkit import Limit, Offset, StockCode, handle_api_errors
 from utils import (
+    DEFAULT_DISPLAY_LIMIT,
     TWSEAPIClient,
     format_code_records,
     format_list_response,
     format_records_or_no_data,
-    DEFAULT_DISPLAY_LIMIT,
 )
-from toolkit import Limit, Offset, StockCode, handle_api_errors
 
 
 def _format_warrant_summary(item) -> str:
@@ -22,10 +23,7 @@ def _format_warrant_summary(item) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
-    # Use injected client or fallback to singleton
-    _client = client or TWSEAPIClient.get_instance()
-
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     @mcp.tool
     @handle_api_errors()
     def get_warrant_basic_info(code: StockCode = "", limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
@@ -37,12 +35,12 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             offset: 未指定 code 時跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         if code:
-            return format_code_records(_client.fetch_company_data("/opendata/t187ap37_L", code), code, "上市權證基本資料")
+            return format_code_records(client.fetch_company_data("/opendata/t187ap37_L", code), code, "上市權證基本資料")
 
         # 近 4 萬檔權證，全數展開約 40 MB，必須分頁。清單模式另外省略「備註」——
         # 該欄位是逐筆的增額/註銷流水帳，單筆可逾千字，佔了輸出的絕大部分。
         # 指定 code 時仍回傳完整欄位。
-        data = _client.fetch_data("/opendata/t187ap37_L")
+        data = client.fetch_data("/opendata/t187ap37_L")
         return format_list_response(
             data, "上市權證基本資料", formatter=_format_warrant_summary, limit=limit, offset=offset
         )
@@ -58,16 +56,16 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             offset: 未指定 code 時跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         if code:
-            return format_code_records(_client.fetch_company_data("/opendata/t187ap42_L", code), code, "上市權證每日成交資料")
+            return format_code_records(client.fetch_company_data("/opendata/t187ap42_L", code), code, "上市權證每日成交資料")
 
-        data = _client.fetch_data("/opendata/t187ap42_L")
+        data = client.fetch_data("/opendata/t187ap42_L")
         return format_list_response(data, "上市權證每日成交資料", limit=limit, offset=offset)
 
     @mcp.tool
     @handle_api_errors()
     def get_warrant_trader_count() -> str:
         """查詢上市認購(售)權證交易人數檔。"""
-        data = _client.fetch_data("/opendata/t187ap43_L")
+        data = client.fetch_data("/opendata/t187ap43_L")
         return format_records_or_no_data(data, "上市權證交易人數")
 
     @mcp.tool
@@ -79,5 +77,5 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             limit: 回傳筆數上限（預設 50）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        data = _client.fetch_data("/opendata/t187ap36_L")
+        data = client.fetch_data("/opendata/t187ap36_L")
         return format_list_response(data, "上市權證年度發行量統計", limit=limit, offset=offset)

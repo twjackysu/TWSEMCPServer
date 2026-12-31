@@ -1,14 +1,13 @@
 """TAIFEX margin requirements for index futures/options and stock futures."""
 
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, plain
-from toolkit import StockCode, handle_api_errors
+
 from sources.taifex.openapi import index_margins, stock_futures_margins
+from toolkit import StockCode, handle_api_errors
+from utils import TWSEAPIClient, plain
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
-    _client = client or TWSEAPIClient.get_instance()
-
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     @mcp.tool
     @handle_api_errors()
     def get_index_futures_margin(contract: str = "") -> str:
@@ -20,7 +19,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         Args:
             contract: 商品名稱（中文），例如「臺股期貨」。留空則顯示全部。
         """
-        margins = index_margins(_client)
+        margins = index_margins(client)
         if not margins:
             return "查無股價指數類保證金資料"
         day = margins[0].date
@@ -47,7 +46,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         Args:
             stock_code: 股票代號（如 2330）或期貨契約代碼（如 CAF）。留空則顯示全部。
         """
-        margins = stock_futures_margins(_client)
+        margins = stock_futures_margins(client)
         if not margins:
             return "查無股票期貨保證金資料"
         day = margins[0].date

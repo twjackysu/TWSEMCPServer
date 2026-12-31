@@ -1,13 +1,14 @@
 """Other tools for TWSE data."""
 
 from fastmcp import FastMCP
-from utils import (
-    TWSEAPIClient,
-    MSG_NO_DATA,
-    format_list_response,
-    create_simple_list_formatter,
-)
+
 from toolkit import ListToolSpec, create_list_tool, handle_api_errors
+from utils import (
+    MSG_NO_DATA,
+    TWSEAPIClient,
+    create_simple_list_formatter,
+    format_list_response,
+)
 
 BOND_REDEMPTION = ListToolSpec(
     endpoint="/exchangeReport/BFI61U",
@@ -19,19 +20,16 @@ BOND_REDEMPTION = ListToolSpec(
 )
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register other tools with the MCP instance."""
 
-    # Use injected client or fallback to singleton
-    _client = client or TWSEAPIClient.get_instance()
-
-    create_list_tool(mcp, BOND_REDEMPTION, _client)
+    create_list_tool(mcp, BOND_REDEMPTION, client)
 
     @mcp.tool
     @handle_api_errors()
     def get_market_holiday_schedule() -> str:
         """查詢有價證券集中交易市場開（休）市日期：全年的休市日（國定假日等）與說明。"""
-        data = _client.fetch_data("/holidaySchedule/holidaySchedule")
+        data = client.fetch_data("/holidaySchedule/holidaySchedule")
         if not data:
             return MSG_NO_DATA.format(data_type="有價證券集中交易市場開（休）市日期")
 

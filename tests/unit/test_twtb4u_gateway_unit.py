@@ -92,7 +92,8 @@ def _tool(payload):
 
 def test_tool_prints_the_same_lines_as_before_the_gateway():
     text = _tool(reply())("20250103")
-    assert text.startswith("全市場當沖: 成交股數 1,336,093,000（占 21.55%）| 買進金額 126,279,376,690（占 37.46%）| "
+    assert text.startswith("【20250103 上市個股當日沖銷交易】（共 2 筆）\n\n"
+                           "全市場當沖: 成交股數 1,336,093,000（占 21.55%）| 買進金額 126,279,376,690（占 37.46%）| "
                            "賣出金額 126,483,285,690（占 37.52%）\n\n")
     assert "0050 元大台灣50 | 當沖股數:269,000 | 買進:52,719,950 | 賣出:52,751,400\n" in text
     assert "00400A 主動國泰動能高息（暫停先賣後買） | 當沖股數:1,000" in text
@@ -102,12 +103,12 @@ def test_tool_prints_the_same_lines_as_before_the_gateway():
 def test_tool_before_the_evening_publication_lists_targets_only():
     text = _tool(reply(summary=[], targets=LIST, date="20261022"))()
     assert "20261022 上市個股當日沖銷交易" in text and "當日當沖量值尚未公布" in text
-    assert "00400A 主動國泰動能高息\n" in text and "2330 台積電（暫停先賣後買）\n" in text
+    assert "00400A 主動國泰動能高息\n" in text and text.endswith("\n2330 台積電（暫停先賣後買）")
 
 
 def test_tool_filters_and_reports_no_data():
     fn = _tool(reply())
-    assert "共有 1 筆" in fn("20250103", stock_no="0050") and "00400A" not in fn("20250103", name="台灣50")
+    assert "共 1 筆" in fn("20250103", stock_no="0050") and "00400A" not in fn("20250103", name="台灣50")
     # 已公布的日子篩不到股票時，不再誤稱「量值尚未公布」
     assert "尚未公布" not in fn("20250103", stock_no="9999")
     assert "請確認該日期為交易日" in _tool({"stat": "OK", "tables": [{"data": []}, {"data": []}]})("20260801")

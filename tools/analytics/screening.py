@@ -14,10 +14,11 @@ from fastmcp.exceptions import ToolError
 from fastmcp.tools import ToolResult
 from pydantic import Field
 
+from services.market_snapshot import StockSnapshot, data_date_label, industry_members, industry_of, market_snapshot
+from toolkit import Offset, StockCode, handle_api_errors, output_schema, structured_reply
 from utils import Page, TWSEAPIClient, fixed, format_list_response
 from utils.constants import LISTED, OTC
-from toolkit import Offset, StockCode, handle_api_errors, output_schema, structured_reply
-from services.market_snapshot import StockSnapshot, data_date_label, industry_members, industry_of, market_snapshot
+from utils.deadline import time_budget
 
 Market = Literal["all", "listed", "otc"]  # MARKETS
 MARKETS = {"all": (LISTED, OTC), "listed": (LISTED,), "otc": (OTC,)}
@@ -28,6 +29,9 @@ SORTS = {"yield": ("dividend_yield", True), "pe": ("pe", False), "pb": ("pb", Fa
 # Structured replies are not cut by the response cap, so the row count is bounded here: 500 stocks
 # are about 70 KB of text and 130 KB of structured content.
 MAX_ROWS = 500
+# Time for one call's requests (utils/deadline.py): the snapshot's four and up to four for the industry.
+SNAPSHOT_BUDGET = 90
+BUDGET_HINT = "已取得的資料會快取，稍後再試會較快"
 
 
 @dataclass(frozen=True)
@@ -49,8 +53,9 @@ class StockValuation:
 
     @classmethod
     def of(cls, s: StockSnapshot) -> "StockValuation":
-        return cls(s.code, s.name, s.market, s.close, s.change, s.change_pct, s.pe, s.pb, s.dividend_yield,
-                   s.dividend_year, s.fiscal, s.volume)
+        return cls(code=s.code, name=s.name, market=s.market, close=s.close, change=s.change, change_pct=s.change_pct,
+                   pe=s.pe, pb=s.pb, dividend_yield=s.dividend_yield, dividend_year=s.dividend_year, fiscal=s.fiscal,
+                   volume=s.volume)
 
 
 ListedDate = Annotated[date | None, Field(description="上市資料日（西元）；未查上市或無資料為 null")]
@@ -116,7 +121,7 @@ def format_row(s: StockValuation, marker: str = "") -> str:
     )
 
 
-def sort_rows(rows: list[StockSnapshot], sort_by: str) -> list[StockSnapshot]:
+def sort_rows(rows: list[StockSnapshot], sort_by: SortBy) -> list[StockSnapshot]:
     """Sort by the chosen metric; stocks without that metric go last."""
     attr, desc = SORTS[sort_by]
     have = [s for s in rows if getattr(s, attr) is not None]
@@ -170,11 +175,10 @@ def format_comparison(r: PeerComparison, data_dates: str) -> str:
     return "\n".join(lines)
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
-    _client = client or TWSEAPIClient.get_instance()
-
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     @mcp.tool(output_schema=output_schema(ScreenerResult))
     @handle_api_errors()
+    @time_budget(SNAPSHOT_BUDGET, BUDGET_HINT)
     def get_stock_screener(market: Market = "all", industry: str = "", same_industry_as: str = "",
                            pe_min: float = 0, pe_max: float = 0, pb_max: float = 0, yield_min: float = 0,
                            sort_by: SortBy = "yield", limit: Annotated[int, Field(ge=1, le=MAX_ROWS)] = 30,
@@ -199,16 +203,16 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         markets = MARKETS[market]
-        snapshot, days = market_snapshot(_client, markets)
+        snapshot, days = market_snapshot(client, markets)
         rows = list(snapshot.values())
         scope = []
         industry, industry_name = industry.strip(), ""
         if same_industry_as.strip():
-            industry = industry_of(_client, same_industry_as.strip()) or ""
+            industry = industry_of(client, same_industry_as.strip()) or ""
             if not industry:
                 raise ToolError(f"查無 {same_industry_as} 的產業別")
         if industry:
-            industry_name, codes = industry_members(_client, industry)
+            industry_name, codes = industry_members(client, industry)
             members = set(codes)
             rows = [s for s in rows if s.code in members]
             scope.append(f"產業 {industry} {industry_name}".strip())
@@ -218,12 +222,14 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         found = [StockValuation.of(s) for s in sort_rows(rows, sort_by)]
         label = (f" {'、'.join(scope) or '全部'} 的{'上市+上櫃' if len(markets) == 2 else markets[0]}股票"
                  f"（資料日 {data_date_label(days)}，依 {sort_by} 排序）")
-        result = ScreenerResult(_day(days.get(LISTED)), _day(days.get(OTC)), industry, industry_name, sort_by,
-                                len(found), offset, Page(limit, offset).take(found).rows)
+        result = ScreenerResult(listed_date=_day(days.get(LISTED)), otc_date=_day(days.get(OTC)), industry=industry,
+                                industry_name=industry_name, sort_by=sort_by, total=len(found), offset=offset,
+                                stocks=Page(limit, offset).take(found).rows)
         return structured_reply(format_list_response(found, label, format_row, limit, offset), result)
 
     @mcp.tool(output_schema=output_schema(PeerComparison))
     @handle_api_errors()
+    @time_budget(SNAPSHOT_BUDGET, BUDGET_HINT)
     def get_industry_peers(code: StockCode, sort_by: SortBy = "pe", limit: Annotated[int, Field(ge=1, le=MAX_ROWS)] = 30) -> ToolResult:
         """同業比較：找出與指定股票同產業的上市、上櫃公司（最新交易日），並列本益比、淨值比、
         殖利率、漲跌幅，附產業中位數與該股的排名位置。
@@ -235,11 +241,11 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             sort_by: pe（本益比低→高，預設）、pb、yield、change、volume
             limit: 列出的同業家數上限（預設 30，最多 500；該股一定會列出）
         """
-        industry = industry_of(_client, code)
+        industry = industry_of(client, code)
         if not industry:
             raise ToolError(f"查無 {code} 的產業別（僅支援上市、上櫃公司）")
-        name, members = industry_members(_client, industry)
-        snapshot, days = market_snapshot(_client)
+        name, members = industry_members(client, industry)
+        snapshot, days = market_snapshot(client)
         peers = [snapshot[c] for c in dict.fromkeys(members) if c in snapshot]
         target = snapshot.get(code)
         if not peers or target is None:
@@ -250,9 +256,12 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         if target not in shown:
             shown.append(target)
         result = PeerComparison(
-            code, target.name, industry, name, _day(days.get(LISTED)), _day(days.get(OTC)), len(peers),
-            median_of(peers, "pe"), median_of(peers, "pb"), median_of(peers, "dividend_yield"),
-            rank_of(code, peers, "pe"), rank_of(code, peers, "pb"), rank_of(code, peers, "dividend_yield", high_first=True),
-            sort_by, [StockValuation.of(s) for s in shown], max(len(ordered) - limit, 0),
+            code=code, name=target.name, industry=industry, industry_name=name,
+            listed_date=_day(days.get(LISTED)), otc_date=_day(days.get(OTC)), peer_count=len(peers),
+            median_pe=median_of(peers, "pe"), median_pb=median_of(peers, "pb"),
+            median_dividend_yield=median_of(peers, "dividend_yield"),
+            pe_rank=rank_of(code, peers, "pe"), pb_rank=rank_of(code, peers, "pb"),
+            dividend_yield_rank=rank_of(code, peers, "dividend_yield", high_first=True),
+            sort_by=sort_by, peers=[StockValuation.of(s) for s in shown], not_shown=max(len(ordered) - limit, 0),
         )
         return structured_reply(format_comparison(result, data_date_label(days)), result)

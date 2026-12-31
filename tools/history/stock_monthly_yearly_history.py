@@ -7,17 +7,16 @@ FMSRFK / FMNPTK gateways (``sources.twse.fmsrfk`` / ``sources.twse.fmnptk``).
 """
 
 from fastmcp import FastMCP
+
 from sources.twse.fmnptk import yearly_trading
 from sources.twse.fmsrfk import monthly_trading
+from toolkit import StockCode, TradingDate, handle_api_errors
 from utils import TWSEAPIClient, printed
 from utils.date_helper import taipei_today
-from toolkit import StockCode, TradingDate, handle_api_errors
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register TWSE per-stock monthly/yearly history tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_stock_monthly_trading(stock_no: StockCode, date: TradingDate = "") -> str:
@@ -30,7 +29,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             stock_no: 股票代號，例如 "2330"（台積電）
             date: 任意日期 西元 YYYYMMDD，僅年份有效，例如 "20250101" 查民國114年整年（留空＝今年）
         """
-        year = monthly_trading(_client, stock_no, date)
+        year = monthly_trading(client, stock_no, date)
         if year is None:
             return f"查無股票代號 {stock_no} 的月成交資訊，請確認代號是否正確"
         if not year.months:
@@ -62,7 +61,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         # 凍結在當初寫程式的年份：跨年之後最新年度會從結果中默默消失（輸出格式完全正常，
         # 只是少一列）。此工具不收日期參數——查的就是「到今天為止的歷年」——所以每次呼叫
         # 都以當天日期查詢。
-        years = yearly_trading(_client, stock_no, f"{taipei_today():%Y%m%d}")
+        years = yearly_trading(client, stock_no, f"{taipei_today():%Y%m%d}")
         if years is None:
             return f"查無股票代號 {stock_no} 的歷年成交資訊，請確認代號是否正確"
         if not years:

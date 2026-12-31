@@ -86,8 +86,8 @@ def otc_margin_balances(client: TWSEAPIClient, date: str = "") -> OtcMarginDay:
     if date:
         params["date"] = slash_date(date)
     resp = client.fetch_json(MARGIN_BALANCE_URL, params=params, cache_ttl=day_cache_ttl(date))
-    served = str(resp.get("date") or "")
     table = first_table(resp, SOURCE)
+    served = str(resp.get("date") or "")
     data = table.get("data") or []
     if not data:
         return OtcMarginDay(date=served, balances=[], totals=[])

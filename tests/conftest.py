@@ -1,11 +1,12 @@
 """Pytest configuration and shared fixtures."""
 
-import pytest
 import logging
 import time
 from urllib.parse import urlsplit
 
+import pytest
 import requests
+
 from utils.config import TestConfig
 
 # 設定測試日誌

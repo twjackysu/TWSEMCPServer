@@ -7,16 +7,18 @@ coverage TWSE stocks get from tools/history/. Each is read through its gateway i
 """
 
 import re
+
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from utils import TWSEAPIClient, format_list_response, printed, DEFAULT_DISPLAY_LIMIT
-from toolkit import Limit, Offset, RequiredTradingDate, StockCode, TradingDate, handle_api_errors, select_stocks
-from utils.date_helper import roc_date
-from utils.institutional import SIDES, SORT_LABELS, Investor, Side, rank
+
 from sources.institutional import InstitutionalFlow, Trades
 from sources.tpex.insti_daily import tpex_flows
 from sources.tpex.margin_balance import OtcMarginBalance, OtcMarginDay, otc_margin_balances
 from sources.tpex.trading_stock import trading_stock_month
+from toolkit import Limit, Offset, RequiredTradingDate, StockCode, TradingDate, format_stock_list, handle_api_errors
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, printed
+from utils.date_helper import roc_slash
+from utils.institutional import SIDES, SORT_LABELS, Investor, Side, rank
 
 # insti/dailyTrade sect: EW 不含權證、牛熊證；EE 上櫃 ETF；AL 所有證券；或兩碼產業代碼
 OTC_SECTS = {"": "EW", "stock": "EW", "etf": "EE", "all": "AL"}  # stock = EW minus 00-prefixed ETFs
@@ -38,7 +40,7 @@ def format_flow(f: InstitutionalFlow) -> str:
     return (
         f"{f.code} {f.name} | 外資:{f.foreign.net:,}（不含自營商 {_net(f.foreign_ex_dealer)}，"
         f"外資自營商 {_net(f.foreign_dealer)}）| 投信:{f.trust.net:,} | 自營商:{f.dealer.net:,}"
-        f"（自行 {_net(f.dealer_self)}，避險 {_net(f.dealer_hedge)}）| 三大法人合計:{f.total_net:,}\n"
+        f"（自行 {_net(f.dealer_self)}，避險 {_net(f.dealer_hedge)}）| 三大法人合計:{f.total_net:,}"
     )
 
 
@@ -50,7 +52,6 @@ def format_balance(b: OtcMarginBalance) -> str:
         f"融券: 前日{printed(s.previous)} 賣{printed(s.sell)} 買{printed(s.buy)} 券償{printed(s.repaid)} "
         f"餘額{printed(s.balance)} 使用率{printed(s.usage)}% | 資券相抵{printed(b.offset)}"
         + (f" | 備註:{b.note}" if b.note else "")
-        + "\n"
     )
 
 
@@ -59,13 +60,11 @@ def format_totals(day: OtcMarginDay) -> str:
         f"{t.label} 資餘額{printed(t.margin_balance)}"
         + (f" 券餘額{printed(t.short_balance)}" if t.short_balance is not None else "")  # 融資金那列沒有券餘額
         for t in day.totals
-    )
+    ) + "\n"
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register TPEx website tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_otc_stock_history(code: StockCode, date: RequiredTradingDate) -> str:
@@ -79,14 +78,14 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             code: 上櫃股票代號，例如 "6488"
             date: 該月任一天，格式 西元 YYYYMMDD，例如 "20260801"（會回傳 2026 年 8 月整月）
         """
-        month = trading_stock_month(_client, code, int(date[:4]), int(date[4:6]))
+        month = trading_stock_month(client, code, int(date[:4]), int(date[4:6]))
         if month is None or not month.rows:
             return f"查無上櫃股票 {code} 在 {date[:6]} 的成交資料（請確認為上櫃股票代號，上市股票請用 get_stock_history）"
 
         lines = [f"【{code} {month.name} 上櫃個股日成交資訊 {date[:4]}-{date[4:6]}】（共 {len(month.rows)} 個交易日）"]
         for r in month.rows:
             lines.append(
-                f"{roc_date(f'{r.day:%Y%m%d}')} | 開:{printed(r.open)} 高:{printed(r.high)} 低:{printed(r.low)} "
+                f"{roc_slash(r.day)} | 開:{printed(r.open)} 高:{printed(r.high)} 低:{printed(r.low)} "
                 f"收:{printed(r.close)} 漲跌:{r.change} | "
                 f"量:{printed(r.lots)}張 值:{printed(r.value_thousands)}仟元 筆數:{printed(r.transactions)}"
             )
@@ -121,18 +120,18 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         sect = otc_sect(category)
         if sect is None:
             raise ToolError("category 必須留空，或是 stock、etf、all、產業代碼（例如 24）")
-        report = tpex_flows(_client, sect, date)
+        report = tpex_flows(client, sect, date)
         if report is None:
             return f"查無 {date or '最新交易日'} 的上櫃三大法人資料，請確認該日期為交易日（非假日或週末）及 category"
         day = report.date or date or "最新交易日"
-        flows = select_stocks(report.flows, stock_no, name)
+        flows, note = report.flows, "單位：股"
         if category.strip().lower() == "stock":
             flows = [f for f in flows if not f.code.startswith("00")]
         if not stock_no:
             flows = rank(flows, lambda f: f.net(sort_by), side)
-
-        order = "" if stock_no else f"，依{SORT_LABELS[sort_by]}{SIDES[side]}排序"
-        return format_list_response(flows, f" {day} 上櫃三大法人買賣超（單位：股{order}）", format_flow, limit, offset)
+            note += f"，依{SORT_LABELS[sort_by]}{SIDES[side]}排序"
+        return format_stock_list(flows, f"{day} 上櫃三大法人買賣超", format_flow, limit, offset, stock_no=stock_no, name=name,
+                                 data_type=f"{day} 的上櫃三大法人買賣超資料", note=note)
 
     @mcp.tool
     @handle_api_errors()
@@ -151,13 +150,10 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             limit: 回傳筆數上限（預設 50）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        report = otc_margin_balances(_client, date)
+        report = otc_margin_balances(client, date)
         if not report.balances:
             return f"查無 {date or '最新交易日'} 的上櫃融資融券資料，請確認該日期為交易日（非假日或週末）"
         day = report.date or date or "最新交易日"
-        rows = select_stocks(report.balances, stock_no, name)
-
-        body = format_list_response(rows, f" {day} 上櫃融資融券餘額（單位：張）", format_balance, limit, offset)
-        if report.totals and not stock_no and not name:
-            body += "\n\n" + format_totals(report)
-        return body
+        totals = format_totals(report) if report.totals and not stock_no and not name else ""
+        return format_stock_list(report.balances, f"{day} 上櫃融資融券餘額", format_balance, limit, offset, stock_no=stock_no,
+                                 name=name, data_type=f"{day} 的上櫃融資融券資料", note="單位：張", preface=totals)

@@ -15,8 +15,8 @@ import pytest
 import requests
 from fastmcp import Client, FastMCP
 
-from utils.api_client import TWSEAPIClient, throttle_key
 from toolkit import handle_api_errors
+from utils.api_client import TWSEAPIClient, throttle_key
 
 pytestmark = pytest.mark.offline
 

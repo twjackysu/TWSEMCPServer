@@ -4,9 +4,9 @@ Used by the listed (TWSE T86 / BFI82U) and OTC (TPEx insti/dailyTrade / insti/su
 so that both markets take the same sort_by / side / category / period values.
 """
 
+from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from typing import Literal, TypeVar
-from collections.abc import Callable, Sequence
 
 from .parse import int_or_none
 

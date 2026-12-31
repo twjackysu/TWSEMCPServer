@@ -55,8 +55,8 @@ def otc_valuation_ratios(client: TWSEAPIClient, date: str = "") -> OtcValuationR
     if date:
         params["date"] = slash_date(date)
     resp = client.fetch_json(PE_QRY_DATE_URL, params=params, cache_ttl=day_cache_ttl(date))
-    served = str(resp.get("date") or "")
     table = first_table(resp, SOURCE)
+    served = str(resp.get("date") or "")
     data = table.get("data") or []
     if not data:
         return OtcValuationReport(date=served, valuations=[])

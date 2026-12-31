@@ -10,14 +10,14 @@ context window。此處以「字元數天花板」為斷言，避免日後有人
 
 import pytest
 
+import tools.history.bwibbu_all as bwibbu_all
+import tools.history.margin_balance as margin_balance
+import tools.taifex.daily_market_report as daily_market_report
+import tools.taifex.institutional_details as institutional_details
+import tools.trading.warrants as warrants
 from tests.helpers import register_module_tools
 from tests.offline import OfflineClient
 from tests.unit.test_mi_margn_gateway_unit import reply as mi_margn_reply
-import tools.trading.warrants as warrants
-import tools.history.margin_balance as margin_balance
-import tools.history.bwibbu_all as bwibbu_all
-import tools.taifex.daily_market_report as daily_market_report
-import tools.taifex.institutional_details as institutional_details
 
 pytestmark = pytest.mark.offline
 

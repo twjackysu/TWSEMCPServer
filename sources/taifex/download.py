@@ -12,9 +12,9 @@ into a frozen dataclass, and parses numbers with ``number`` / ``count``: TAIFEX 
 separators and "-" where there is no value.
 """
 
+from collections.abc import Sequence
 from datetime import date, datetime
 from decimal import Decimal
-from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError

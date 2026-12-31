@@ -8,16 +8,15 @@
 
 import re
 
-from tests.helpers import fetch_or_skip, records_or_skip
+from tests.helpers import fetch_or_skip, live_client, records_or_skip
 from tools.company.listing import normalize_local_application
-from utils import TWSEAPIClient
 
 ROC_DATE = re.compile(r"^\d{7}$")
 STOCK_CODE = re.compile(r"^[0-9A-Z]{4,6}$")
 
 
 def test_newlisting_approved_listing_date_is_the_first_trading_day():
-    rows = records_or_skip(TWSEAPIClient.get_instance().fetch_data("/company/newlisting"), "/company/newlisting")
+    rows = records_or_skip(live_client().fetch_data("/company/newlisting"), "/company/newlisting")
     dated = [r for r in rows if ROC_DATE.match(str(r.get("ApprovedListingDate", "")))]
     assert dated, "沒有任何一筆帶 7 碼民國日期的 ApprovedListingDate"
     newest = max(dated, key=lambda r: r["ApprovedListingDate"])  # contract-ok: 選一筆來核對 ApprovedListingDate 欄位的意義
@@ -30,7 +29,7 @@ def test_newlisting_approved_listing_date_is_the_first_trading_day():
 
 
 def test_applylisting_local_rows_are_shifted_or_aligned():
-    rows = records_or_skip(TWSEAPIClient.get_instance().fetch_data("/company/applylistingLocal"), "/company/applylistingLocal")
+    rows = records_or_skip(live_client().fetch_data("/company/applylistingLocal"), "/company/applylistingLocal")
     for raw in rows:
         row = normalize_local_application(raw)
         assert STOCK_CODE.match(str(row.get("Code", ""))), f"代號欄不是股票代號：{raw}"

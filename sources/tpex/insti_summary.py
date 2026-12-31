@@ -24,7 +24,7 @@ from utils.api_client import TWSEAPIClient
 from utils.date_helper import slash_date
 from utils.parse import int_or_none
 
-from ..caching import day_cache_ttl
+from ..caching import period_cache_ttl
 from ..columns import column_index, field_names
 from ..institutional import InstitutionalAmount
 from ..replies import first_table, same_width
@@ -33,6 +33,7 @@ INSTI_SUMMARY_URL = "https://www.tpex.org.tw/www/zh-tw/insti/summary"
 SOURCE = "insti/summary"
 FIELDS = ("單位名稱", "買進金額(元)", "賣出金額(元)", "買賣超(元)")
 STOCKS, ALL_SECURITIES = "1", "0"  # prod
+TYPES = {"day": "Daily", "week": "Weekly", "month": "Monthly"}  # type
 
 
 @dataclass(frozen=True)
@@ -42,14 +43,15 @@ class InstitutionalSummary:
     amounts: list[InstitutionalAmount]  # empty for a period without data
 
 
-def otc_institutional_amounts(client: TWSEAPIClient, period: str = "Daily", prod: str = STOCKS,
+def otc_institutional_amounts(client: TWSEAPIClient, period: str = "day", prod: str = STOCKS,
                               date: str = "") -> InstitutionalSummary:
-    """The OTC market's 三大法人 amounts for the ``period`` (Daily, Weekly or Monthly) containing ``date``
+    """The OTC market's 三大法人 amounts for the ``period`` (day, week or month) containing ``date``
     (YYYYMMDD; "" = latest). Raises ``UpstreamFormatError`` if the reply's shape or columns changed."""
-    params = {"type": period, "prod": prod}
+    params = {"type": TYPES[period], "prod": prod}
     if date:
         params["date"] = slash_date(date)
-    resp = client.fetch_json(INSTI_SUMMARY_URL, params={**params, "response": "json"}, cache_ttl=day_cache_ttl(date))
+    resp = client.fetch_json(INSTI_SUMMARY_URL, params={**params, "response": "json"},
+                             cache_ttl=period_cache_ttl(period, date))
     table = first_table(resp, SOURCE)
     served, subtitle = str(resp.get("date") or ""), str(table.get("subtitle") or "")
     data = [r for r in table.get("data") or [] if r]  # some days carry an empty row

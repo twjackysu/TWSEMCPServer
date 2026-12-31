@@ -3,8 +3,17 @@
 上游真實格式由 tests/contract/test_otc_history_api.py::TestOTCInstitutionalSummaryGateway 驗證。
 """
 
+from datetime import datetime
+
 import pytest
 
+from sources.caching import (
+    CURRENT_MONTH_CACHE_TTL,
+    LATEST_DAY_CACHE_TTL,
+    PAST_DAY_CACHE_TTL,
+    PAST_MONTH_CACHE_TTL,
+    period_cache_ttl,
+)
 from sources.tpex.insti_summary import otc_institutional_amounts
 from tests.helpers import register_module_tools
 from tests.offline import OfflineClient
@@ -68,7 +77,7 @@ def test_request_parameters():
         seen.update(params)
         return reply()
 
-    otc_institutional_amounts(OfflineClient({"/insti/summary": route}), "Weekly", "0", "20261014")
+    otc_institutional_amounts(OfflineClient({"/insti/summary": route}), "week", "0", "20261014")
     assert seen == {"type": "Weekly", "prod": "0", "date": "2026/10/14", "response": "json"}
     seen.clear()
     otc_institutional_amounts(OfflineClient({"/insti/summary": route}))
@@ -90,3 +99,15 @@ def test_tool_prints_the_same_lines_as_before_the_gateway():
 def test_tool_answers_a_day_with_an_empty_row():
     rows = [["投信", "189,257,359", "517,516,125", "-328,258,766"], []]
     assert "投信：買進 1.89 億 | 賣出 5.18 億 | 買賣超 -3.28 億（-328,258,766 元）" in _tool(reply(rows))("20180102")
+
+
+@pytest.mark.parametrize("period, date, ttl", [
+    ("day", "", LATEST_DAY_CACHE_TTL), ("week", "", LATEST_DAY_CACHE_TTL), ("month", "", LATEST_DAY_CACHE_TTL),
+    ("day", "20261230", PAST_DAY_CACHE_TTL), ("day", "20261231", LATEST_DAY_CACHE_TTL),
+    ("week", "20261228", LATEST_DAY_CACHE_TTL),    # 週一：這一週還在累計
+    ("week", "20261227", PAST_DAY_CACHE_TTL),      # 上週日：已結束
+    ("month", "20261201", CURRENT_MONTH_CACHE_TTL), ("month", "20261130", PAST_MONTH_CACHE_TTL),
+])
+def test_a_week_or_month_still_running_is_kept_briefly(monkeypatch, period, date, ttl):
+    monkeypatch.setattr("sources.caching.taipei_today", lambda: datetime(2026, 12, 31, 15))
+    assert period_cache_ttl(period, date) == ttl

@@ -1,7 +1,7 @@
 """OTC market-level 三大法人 buy/sell amounts (三大法人買賣金額彙總表): a day, a week or a month.
 
-Source: www.tpex.org.tw/www/zh-tw/insti/summary through sources/tpex/insti_summary.py (``type``
-Daily / Weekly / Monthly, ``date`` any day of that week or month, ``prod`` 1 上櫃股票 / 0 上櫃有價證券),
+Source: www.tpex.org.tw/www/zh-tw/insti/summary through sources/tpex/insti_summary.py (a day, or
+the week or month any of its days is in; 上櫃股票 or 上櫃有價證券),
 amounts in 元. It replaces the openapi tpex_3insti_summary source: on 2026-10-19 all 8 rows (外資及陸資合計
 and its two parts, 投信, 自營商合計 and its two parts, 三大法人合計) matched prod=1 Daily
 exactly; the website endpoint adds past dates, weekly / monthly totals and prod=0.
@@ -10,20 +10,18 @@ exactly; the website endpoint adds past dates, weekly / monthly totals and prod=
 from typing import Literal
 
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, printed
-from toolkit import TradingDate, handle_api_errors
-from utils.institutional import PERIODS, Period, yi
-from sources.tpex.insti_summary import ALL_SECURITIES, STOCKS, otc_institutional_amounts
 
-TPEX_PERIODS = {"day": "Daily", "week": "Weekly", "month": "Monthly"}
+from sources.tpex.insti_summary import ALL_SECURITIES, STOCKS, otc_institutional_amounts
+from toolkit import TradingDate, handle_api_errors
+from utils import TWSEAPIClient, printed
+from utils.institutional import PERIODS, Period, yi
+
 SCOPES = {"stocks": (STOCKS, "上櫃股票"), "all": (ALL_SECURITIES, "上櫃有價證券（含 ETF 等）")}
 Scope = Literal["stocks", "all"]  # SCOPES
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register OTC institutional summary tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_otc_institutional_summary(date: TradingDate = "", period: Period = "day", scope: Scope = "stocks") -> str:
@@ -40,7 +38,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             scope: stocks（上櫃股票，預設）或 all（上櫃全部有價證券，含 ETF 等）
         """
         prod, scope_label = SCOPES[scope]
-        summary = otc_institutional_amounts(_client, TPEX_PERIODS[period], prod, date)
+        summary = otc_institutional_amounts(client, period, prod, date)
         if not summary.amounts:
             return (f"查無 {date or '最新交易日'} 的上櫃三大法人買賣金額（{PERIODS[period]}），"
                     "請確認該日期為交易日（非假日或週末）")

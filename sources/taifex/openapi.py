@@ -24,10 +24,10 @@ which the client reports as a body that is not JSON. What each investor group of
 the swagger file (``/swagger.json``): "ProprietaryTraders" is 期貨自營商, "…-SecuritiesDealers" is 證券自營.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal
-from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.parse import decimal_or_none, int_or_none

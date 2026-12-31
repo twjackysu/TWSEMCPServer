@@ -17,10 +17,10 @@ Lots (口數) are whole numbers; amounts are too except the odd "83863.0", so th
 by name.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.taifex import TAIFEX_DOWNLOAD_BASE

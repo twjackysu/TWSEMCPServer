@@ -5,9 +5,11 @@ import json
 import threading
 import time
 from contextlib import contextmanager
+from functools import cache
 
 import pytest
 import requests
+
 from utils.api_client import TWSEAPIClient
 
 TAIFEX_OPENAPI_HOST = "openapi.taifex.com.tw"
@@ -105,23 +107,29 @@ def _skip_if_transient(source: str, taifex_openapi: bool = False):
         raise
 
 
+@cache
+def live_client() -> TWSEAPIClient:
+    """The client every live test shares, so its request interval holds across them."""
+    return TWSEAPIClient()
+
+
 def fetch_or_skip(url: str, **kwargs):
     """The JSON at ``url``; skips on a transient upstream failure."""
     with _skip_if_transient(url, taifex_openapi=TAIFEX_OPENAPI_HOST in url):
-        return TWSEAPIClient.get_instance().fetch_json(url, **kwargs)
+        return live_client().fetch_json(url, **kwargs)
 
 
 def gateway_or_skip(gateway, *args, **kwargs):
     """Call a sources/ gateway with the shared live client; skips on a transient upstream failure. A format change
     (``UpstreamFormatError``) fails the test."""
     with _skip_if_transient(gateway.__name__, taifex_openapi=gateway.__module__ == "sources.taifex.openapi"):
-        return gateway(TWSEAPIClient.get_instance(), *args, **kwargs)
+        return gateway(live_client(), *args, **kwargs)
 
 
 def fetch_bytes_or_skip(url: str, **kwargs) -> bytes:
     """``fetch_or_skip`` for CSV / zip / HTML sources; an empty body is transient too."""
     with _skip_if_transient(url):
-        body = TWSEAPIClient.get_instance().fetch_bytes(url, **kwargs)
+        body = live_client().fetch_bytes(url, **kwargs)
     if not body.strip():
         pytest.skip(f"Upstream returned an empty body: {url}")
     return body
@@ -171,5 +179,5 @@ class _CapturingMCP:
 def register_module_tools(module, client=None):
     """Register ``module``'s tools against a capturing MCP and return {name: fn}."""
     mcp = _CapturingMCP()
-    module.register_tools(mcp, client or TWSEAPIClient.get_instance())
+    module.register_tools(mcp, client or live_client())
     return mcp.tools

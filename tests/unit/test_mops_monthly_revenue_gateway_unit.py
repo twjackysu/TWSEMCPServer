@@ -66,3 +66,16 @@ def test_tool_prints_the_items_as_before():
     assert ("2026-09 | 本月:511,857,399 | 月增率:0.00 | 去年同期:330,980,920 | 增減金額:180,876,479 | 增減百分比:54.65 | "
             "本年累計:3,898,726,974 | 去年累計:2,762,963,851 | 增減金額:1,135,763,123 | 增減百分比:41.11 | "
             "備註/營收變化原因說明:因先進製程產品需求增加所致。") in text
+
+
+def test_tool_end_month_alone_is_that_month():
+    asked = []
+
+    def route(_params, body):
+        asked.append((body["year"], body["month"]))
+        return reply(yymm="11401")
+
+    fn = register_module_tools(monthly_revenue_tool, OfflineClient({"/mops/api/t05st10_ifrs": route}))["get_company_monthly_revenue"]
+    assert "月營收 2025-01～2025-01】" in fn("2330", end_month="202501")
+    assert "月營收 2025-01～2025-01】" in fn("2330", start_month="202501")
+    assert asked == [("113", "12"), ("114", "1")] * 2  # 前一個月用來算月增率

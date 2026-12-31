@@ -16,9 +16,9 @@ The result is one grid (``GridView1``) inside a layout table, its header startin
 with thousands separators. The 原幣 columns are 0 for funds in NT$, so only the 台幣 ones are read.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
-from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError

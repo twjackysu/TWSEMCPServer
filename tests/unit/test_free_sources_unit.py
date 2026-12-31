@@ -16,7 +16,9 @@ from tests.offline import OfflineClient
 from tests.unit.test_twtb4u_gateway_unit import reply as twtb4u_reply
 from tools.history import exright_day_trading_indices as twse_extra
 from tools.macro import exchange_rates, ndc_indicators
+from tools.otc import daily_close as otc_daily_close
 from tools.otc import history as otc_history
+from tools.otc import valuation_holdings as otc_valuation_holdings
 from tools.tdcc import shareholding_distribution as tdcc
 
 pytestmark = pytest.mark.offline
@@ -41,7 +43,7 @@ def test_otc_institutional_maps_column_groups():
     ]}]}})
     fn = register_module_tools(otc_history, client)["get_otc_institutional"]
     text = fn("20260803", stock_no="6488")
-    assert "共有 1 筆" in text and "3105" not in text
+    assert "（共 1 筆，單位：股）" in text and "3105" not in text
     assert "外資:120（不含自營商 100，外資自營商 20）" in text
     assert "投信:-30" in text and "自營商:-2（自行 5，避險 -7）" in text and "三大法人合計:88" in text
 
@@ -148,7 +150,7 @@ def test_exright_filters_by_stock():
     reply = {"stat": "OK", "fields": fields, "data": [row, other]}
     fn = register_module_tools(twse_extra, OfflineClient({"/exRight/TWT49U": reply}))["get_exright_results_history"]
     text = fn("20260701", "20260731", stock_no="1101")
-    assert "共有 1 筆" in text and "115年07月01日 | 1101 台泥 | 息 | 前收:24.05 參考價:23.25" in text
+    assert "（共 1 筆）" in text and "115年07月01日 | 1101 台泥 | 息 | 前收:24.05 參考價:23.25" in text
 
 
 # ---------- TDCC ----------
@@ -360,10 +362,6 @@ def test_exchange_rates_long_range_keeps_the_last_days_and_says_so(monkeypatch):
 
 
 # ---------- TPEx quotes by date / valuation / foreign holdings ----------
-
-from tools.otc import daily_close as otc_daily_close  # noqa: E402
-from tools.otc import valuation_holdings as otc_valuation_holdings  # noqa: E402
-
 
 OTC_QUOTE_FIELDS = ["代號", "名稱", "收盤 ", "漲跌", "開盤 ", "最高 ", "最低", "成交股數  ", " 成交金額(元)", " 成交筆數 ",
                     "最後買價", "最後買量<br>(張數)", "最後賣價", "最後賣量<br>(張數)", "發行股數 ", "次日漲停價 ", "次日跌停價"]

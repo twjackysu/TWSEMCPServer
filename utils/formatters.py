@@ -1,14 +1,15 @@
 """Data formatting utilities."""
 
+from collections.abc import Callable, Iterable, Sequence
 from decimal import Decimal
 from typing import Any, TypeVar
-from collections.abc import Callable, Iterable, Sequence
+
 from .constants import (
+    DEFAULT_DISPLAY_LIMIT,
     MSG_NO_DATA,
     MSG_NO_DATA_FOR_CODE,
-    MSG_TOTAL_RECORDS,
     MSG_NO_MATCHING_DATA,
-    DEFAULT_DISPLAY_LIMIT,
+    MSG_TOTAL_RECORDS,
 )
 from .pagination import Page
 from .types import DataFormatter, TWSEDataItem

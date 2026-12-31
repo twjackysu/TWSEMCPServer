@@ -14,14 +14,14 @@ MIS 則是對前綴錯誤或不存在的代號回傳佔位物件 {"c": "", "z": 
 
 import pytest
 
+import tools.history.block_trades_detail as block_trades_detail
+import tools.history.short_sale_lending as short_sale_lending
+import tools.realtime.stock_info as stock_info
 from tests.helpers import register_module_tools
 from tests.offline import OfflineClient
 from tests.unit.test_bfiauu_gateway_unit import reply as bfiauu_reply
 from tests.unit.test_twt93u_gateway_unit import reply as twt93u_reply
 from tests.unit.test_twtasu_gateway_unit import reply as twtasu_reply
-import tools.history.block_trades_detail as block_trades_detail
-import tools.history.short_sale_lending as short_sale_lending
-import tools.realtime.stock_info as stock_info
 
 pytestmark = pytest.mark.offline
 

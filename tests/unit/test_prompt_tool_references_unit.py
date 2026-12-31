@@ -10,7 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from prompts import TOOL_REFERENCE as TOOL_NAME_REF  # what prompts.register_all_prompts tags a prompt by
+from prompts import (
+    TOOL_REFERENCE as TOOL_NAME_REF,  # what prompts.register_all_prompts tags a prompt by
+)
 from tests.helpers import _CapturingMCP
 from tools import register_all_tools
 from utils.api_client import TWSEAPIClient

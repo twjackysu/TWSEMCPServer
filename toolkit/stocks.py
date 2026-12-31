@@ -1,7 +1,7 @@
 """One day's per-stock records: narrowed to a stock code and / or a name keyword, then listed."""
 
-from typing import Protocol, TypeVar
 from collections.abc import Callable, Sequence
+from typing import Protocol, TypeVar
 
 from utils import format_titled_list
 

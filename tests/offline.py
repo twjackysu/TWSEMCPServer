@@ -6,8 +6,8 @@
 """
 
 import json
-from typing import Any
 from collections.abc import Callable
+from typing import Any
 
 from utils.api_client import TWSEAPIClient
 

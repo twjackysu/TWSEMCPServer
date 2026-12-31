@@ -9,8 +9,8 @@ something is stored, so a list read once does not stay for the life of the proce
 import threading
 import time
 from collections import OrderedDict
-from typing import Generic, NamedTuple, TypeVar
 from collections.abc import Callable
+from typing import Generic, NamedTuple, TypeVar
 
 T = TypeVar("T")
 

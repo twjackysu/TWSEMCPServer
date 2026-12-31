@@ -1,5 +1,7 @@
 """How long a gateway may reuse an upstream reply."""
 
+from datetime import datetime, timedelta
+
 from utils.date_helper import taipei_today
 
 # A finished month's trading history never changes; the current month's grows every day.
@@ -32,3 +34,14 @@ def day_cache_ttl(date: str) -> int:
     if not date or date >= f"{taipei_today():%Y%m%d}":
         return LATEST_DAY_CACHE_TTL
     return PAST_DAY_CACHE_TTL
+
+
+def period_cache_ttl(period: str, date: str) -> int:
+    """Cache lifetime for a report covering the day, week or month (``period``) that ``date`` (YYYYMMDD; "" = the
+    latest day) is in: a week is still growing until its Sunday has passed, a month until its last day has."""
+    if date and period == "month":
+        return day_month_cache_ttl(date)
+    if date and period == "week":
+        day = datetime.strptime(date, "%Y%m%d")
+        return day_cache_ttl(f"{day + timedelta(days=6 - day.weekday()):%Y%m%d}")
+    return day_cache_ttl(date)

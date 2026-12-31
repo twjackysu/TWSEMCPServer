@@ -1,21 +1,21 @@
 """Historical daily OHLCV data for individual stocks."""
 
 from datetime import datetime
+from decimal import Decimal
+
 from fastmcp import FastMCP
-from utils import TWSEAPIClient
-from toolkit import RequiredTradingDate, StockCode, handle_api_errors
+
 from sources.twse.stock_day import stock_day_month
+from toolkit import RequiredTradingDate, StockCode, handle_api_errors
+from utils import TWSEAPIClient, plain
 
 
-def _text(value) -> str:
-    """A number as TWSE prints it without thousands separators; "--" where it has none."""
-    return "--" if value is None else str(value)
+def _text(value: Decimal | int | None) -> str:
+    return plain(value, blank="--")
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register historical stock day tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_stock_history(stock_no: StockCode, date: RequiredTradingDate) -> str:
@@ -30,7 +30,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         """
         day = datetime.strptime(date, "%Y%m%d")
 
-        month = stock_day_month(_client, stock_no, day.year, day.month)
+        month = stock_day_month(client, stock_no, day.year, day.month)
         if month is None:
             return f"查無 {stock_no} 在 {date} 的交易資料，請確認該日期為交易日（非假日或週末）"
 

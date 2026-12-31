@@ -6,9 +6,10 @@ last bid/ask and P/E, and accepts past dates.
 """
 
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, printed
-from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
+
 from sources.twse.mi_index import StockQuote, stock_quotes
+from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, printed
 
 
 def format_quote(q: StockQuote) -> str:
@@ -22,10 +23,8 @@ def format_quote(q: StockQuote) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register TWSE all-stocks daily close tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_stock_daily_trading(date: TradingDate = "", stock_no: StockCode = "", name: str = "",
@@ -43,7 +42,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             limit: 回傳筆數上限（預設 50）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        table = stock_quotes(_client, "ALLBUT0999", date)
+        table = stock_quotes(client, "ALLBUT0999", date)
         if table is None:
             return f"查無 {date or '最新交易日'} 的收盤行情資料，請確認該日期為交易日（非假日或週末）"
         return format_stock_list(table.quotes, f"{table.date} 全市場每日收盤行情", format_quote, limit, offset,

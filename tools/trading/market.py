@@ -1,18 +1,19 @@
 """Market trading tools for TWSE data."""
 
 from fastmcp import FastMCP
+
+from toolkit import Limit, ListToolSpec, Offset, StockCode, create_list_tool, handle_api_errors, with_values
 from utils import (
-    TWSEAPIClient,
-    TWSEDataItem,
+    DEFAULT_DISPLAY_LIMIT,
     MSG_NO_DATA,
     MSG_NO_MATCHING_DATA,
     Page,
     Paged,
+    TWSEAPIClient,
+    TWSEDataItem,
     format_list_response,
     format_titled_list,
-    DEFAULT_DISPLAY_LIMIT,
 )
-from toolkit import Limit, ListToolSpec, Offset, StockCode, create_list_tool, handle_api_errors, with_values
 
 
 def _fmt_notice(i):
@@ -183,10 +184,8 @@ def format_lending_market(title: str, paged: Paged[TWSEDataItem], prefix: str) -
     return "\n".join(lines + ([paged.more()] if paged.more() else [])) + "\n"
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register market trading tools with the MCP instance."""
-
-    _client = client or TWSEAPIClient.get_instance()
 
     for spec in SIMPLE_LIST_TOOLS:
         create_list_tool(mcp, spec, client)
@@ -203,7 +202,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             limit: 回傳筆數上限（預設 20）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        data = _client.fetch_data("/exchangeReport/MI_INDEX20")
+        data = client.fetch_data("/exchangeReport/MI_INDEX20")
         if not data:
             return MSG_NO_DATA.format(data_type="集中市場每日成交量前二十名證券")
 
@@ -224,7 +223,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             limit: 回傳筆數上限（預設 50）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        data = _client.fetch_data("/exchangeReport/BFT41U")
+        data = client.fetch_data("/exchangeReport/BFT41U")
         if not data:
             return MSG_NO_DATA.format(data_type="集中市場盤後定價交易")
 
@@ -244,7 +243,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
 
         回傳資訊包含類型、上漲、漲停、下跌、跌停、持平、未成交、無比價家數。
         """
-        data = _client.fetch_data("/opendata/twtazu_od")
+        data = client.fetch_data("/opendata/twtazu_od")
         if not data:
             return MSG_NO_DATA.format(data_type="集中市場漲跌證券數統計表")
 
@@ -259,7 +258,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             limit: 回傳筆數上限（每市場各 limit 筆，預設 50）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        data = _client.fetch_data("/SBL/TWT96U")
+        data = client.fetch_data("/SBL/TWT96U")
         if not data:
             return MSG_NO_DATA.format(data_type="上市上櫃股票當日可借券賣出股數")
 

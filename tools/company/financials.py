@@ -3,11 +3,13 @@ analysis, etc.). The statements themselves (損益表/資產負債表/現金流�
 tools/mops/financial_statements.py."""
 
 from typing import Annotated, Literal
+
 from fastmcp import FastMCP
 from pydantic import Field
+
+from toolkit import CompanyToolSpec, Offset, create_company_tool, handle_api_errors
 from utils import TWSEAPIClient, TWSEDataItem, format_titled_list
 from utils.parse import float_or_none
-from toolkit import CompanyToolSpec, Offset, create_company_tool, handle_api_errors
 
 # One summary row is two lines; more than this per reply is past what a model can use.
 MAX_PROFITABILITY_ROWS = 100
@@ -72,10 +74,8 @@ def format_profitability(row: TWSEDataItem) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register company financials tools with the MCP instance."""
-
-    _client = client or TWSEAPIClient.get_instance()
 
     for spec in SIMPLE_FINANCIAL_TOOLS:
         create_company_tool(mcp, spec, client)
@@ -99,7 +99,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         sort_field = profitability_sort_field(order_by)
-        data = _client.fetch_data("/opendata/t187ap17_L")
+        data = client.fetch_data("/opendata/t187ap17_L")
         if not data:
             return "目前沒有營益分析查詢彙總表資料。"
 
