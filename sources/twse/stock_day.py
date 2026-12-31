@@ -15,7 +15,6 @@ A code TWSE does not list, or a month without trades, answers with another ``sta
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import parse_roc_date
@@ -34,14 +33,14 @@ FIELDS = ("日期", "成交股數", "成交金額", "開盤價", "最高價", "�
 @dataclass(frozen=True)
 class StockDayRow:
     day: date
-    volume: Optional[int]        # 成交股數 (shares)
-    value: Optional[int]         # 成交金額 (NT$)
-    open: Optional[Decimal]      # Decimal keeps the printed digits ("2440.00"); None on "--"
-    high: Optional[Decimal]
-    low: Optional[Decimal]
-    close: Optional[Decimal]
+    volume: int | None        # 成交股數 (shares)
+    value: int | None         # 成交金額 (NT$)
+    open: Decimal | None      # Decimal keeps the printed digits ("2440.00"); None on "--"
+    high: Decimal | None
+    low: Decimal | None
+    close: Decimal | None
     change: str                  # 漲跌價差 exactly as published: " 0.00", "+35.00", "-15.00"
-    transactions: Optional[int]  # 成交筆數
+    transactions: int | None  # 成交筆數
 
 
 @dataclass(frozen=True)
@@ -49,10 +48,10 @@ class StockDayMonth:
     code: str
     name: str                    # from the title; "" if the title has an unexpected shape
     title: str
-    rows: List[StockDayRow]
+    rows: list[StockDayRow]
 
 
-def stock_day_month(client: TWSEAPIClient, code: str, year: int, month: int) -> Optional[StockDayMonth]:
+def stock_day_month(client: TWSEAPIClient, code: str, year: int, month: int) -> StockDayMonth | None:
     """``code``'s trading days in ``year``-``month``, or None when TWSE has none (not a listed
     code, or no trades that month). Raises ``UpstreamFormatError`` if the columns changed."""
     resp = json_object(client.fetch_json(

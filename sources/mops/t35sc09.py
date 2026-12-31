@@ -17,7 +17,6 @@ saying 查無所需資料. Same 20 columns checked 2005–2026 for 上市, 上�
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import roc_date
@@ -46,19 +45,19 @@ class Buyback:
     name: str                            # 公司名稱
     resolution_date: str                 # 董事會決議日期 as published (ROC "114/04/10", "99/02/02")
     purpose: str                         # 買回目的 code: 1 轉讓股份予員工, 2 股權轉換, 3 維護公司信用及股東權益
-    amount_cap: Optional[Decimal]        # 買回股份總金額上限 (元)
-    planned_shares: Optional[int]        # 預定買回股數
-    price_low: Optional[Decimal]         # 買回價格區間 最低 (元)
-    price_high: Optional[Decimal]
+    amount_cap: Decimal | None        # 買回股份總金額上限 (元)
+    planned_shares: int | None        # 預定買回股數
+    price_low: Decimal | None         # 買回價格區間 最低 (元)
+    price_high: Decimal | None
     period_start: str                    # 預定買回期間 起, as published (ROC)
     period_end: str
     completed: str                       # 是否執行完畢: Y / N
-    bought_shares: Optional[int]         # 本次已買回股數; None while the buyback is still running
-    cancelled_shares: Optional[int]      # 本次執行完畢已註銷或轉讓股數
-    pct_of_planned: Optional[Decimal]    # 本次已買回股數佔預定買回股數比例 (%)
-    bought_amount: Optional[Decimal]     # 本次已買回總金額 (元)
-    average_price: Optional[Decimal]     # 本次平均每股買回價格 (元)
-    pct_of_issued: Optional[Decimal]     # 本次買回股數佔公司已發行股份總數比例 (%)
+    bought_shares: int | None         # 本次已買回股數; None while the buyback is still running
+    cancelled_shares: int | None      # 本次執行完畢已註銷或轉讓股數
+    pct_of_planned: Decimal | None    # 本次已買回股數佔預定買回股數比例 (%)
+    bought_amount: Decimal | None     # 本次已買回總金額 (元)
+    average_price: Decimal | None     # 本次平均每股買回價格 (元)
+    pct_of_issued: Decimal | None     # 本次買回股數佔公司已發行股份總數比例 (%)
     unfinished_reason: str               # 本次未執行完畢之原因 ("" when none)
 
 
@@ -69,7 +68,7 @@ def _name(cell: str) -> str:
     return name
 
 
-def treasury_buybacks(client: TWSEAPIClient, market: str, start: str, end: str) -> Optional[List[Buyback]]:
+def treasury_buybacks(client: TWSEAPIClient, market: str, start: str, end: str) -> list[Buyback] | None:
     """Buybacks resolved on from ``start`` to ``end`` (西元 YYYYMMDD) in ``market`` (sii / otc / rotc / pub), in
     MOPS's order, or None when MOPS has none. Raises ``UpstreamFormatError`` on a page without the table (MOPS
     restricting access, or a redesign) or a changed header."""

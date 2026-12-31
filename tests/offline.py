@@ -6,7 +6,8 @@
 """
 
 import json
-from typing import Any, Callable, Dict, Union
+from typing import Any, Union
+from collections.abc import Callable
 
 from utils.api_client import TWSEAPIClient
 
@@ -14,7 +15,7 @@ from utils.api_client import TWSEAPIClient
 # body 是表單 data 或 JSON body（MOPS 新版 API）。
 # payload 為 bytes 時當作 response body（fetch_bytes），其餘當作已解析的 JSON。
 Payload = Union[bytes, Any]
-Route = Union[Payload, Callable[[Dict[str, Any], Dict[str, Any]], Payload]]
+Route = Union[Payload, Callable[[dict[str, Any], dict[str, Any]], Payload]]
 
 
 class _CannedResponse:
@@ -30,7 +31,7 @@ class _CannedResponse:
 class OfflineClient(TWSEAPIClient):
     """``routes`` 以 URL 結尾比對：可填完整 URL，或 OpenAPI 的 endpoint（如 ``/opendata/t187ap37_L``）."""
 
-    def __init__(self, routes: Dict[str, Route]):
+    def __init__(self, routes: dict[str, Route]):
         super().__init__(request_interval=0, cache_ttl=0)
         self.routes = routes
 

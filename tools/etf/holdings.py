@@ -10,7 +10,6 @@ ETF. The 22 others are leveraged/inverse ETFs, which IN2629 does not list (they 
 and cash). Daily full portfolios (PCF) exist only on each issuer's website and are not used.
 """
 
-from typing import List, Optional
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -20,13 +19,13 @@ from utils import TWSEAPIClient
 from toolkit import StockCode, YearMonth, handle_api_errors
 
 
-def _amount(value: Optional[float]) -> str:
+def _amount(value: float | None) -> str:
     if value is None:
         return "-"
     return f"{value / 1e8:,.2f} 億元" if abs(value) >= 1e8 else f"{value / 1e4:,.0f} 萬元"
 
 
-def format_holdings(holdings: List[Holding]) -> List[str]:
+def format_holdings(holdings: list[Holding]) -> list[str]:
     """One ranked line per holding; the quarterly page publishes no 名次, so those are ranked by weight."""
     if not all(h.rank for h in holdings):
         holdings = sorted(holdings, key=lambda h: h.weight or 0, reverse=True)
@@ -34,7 +33,7 @@ def format_holdings(holdings: List[Holding]) -> List[str]:
             f"占淨值 {h.weight_text}% | 金額 {_amount(h.amount)}" for i, h in enumerate(holdings, 1)]
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register the ETF holdings tool."""
     _client = client or TWSEAPIClient.get_instance()
 

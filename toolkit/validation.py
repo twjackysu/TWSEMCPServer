@@ -11,7 +11,8 @@ are already ``ToolError`` (toolkit/decorators.py).
 
 import re
 from datetime import date
-from typing import Any, Mapping, Optional
+from typing import Any
+from collections.abc import Mapping
 
 import pydantic
 from fastmcp.exceptions import ToolError, ValidationError
@@ -35,7 +36,7 @@ _ROC_COMPACT = re.compile(r"^\s*(\d{3})(\d{2})(\d{2})\s*$")
 _GREGORIAN_SEPARATED = re.compile(r"^\s*(\d{4})\s*[/.\-年]\s*(\d{1,2})\s*[/.\-月]\s*(\d{1,2})\s*日?\s*$")
 
 
-def _ymd(year: int, month: int, day: int) -> Optional[str]:
+def _ymd(year: int, month: int, day: int) -> str | None:
     try:
         return f"{date(year, month, day):%Y%m%d}"
     except ValueError:

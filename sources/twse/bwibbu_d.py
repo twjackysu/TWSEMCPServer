@@ -12,7 +12,6 @@ callers compare the served ``date`` with the one they asked for. (The older
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.parse import decimal_or_none
@@ -30,11 +29,11 @@ FIELDS = ("證券代號", "證券名稱", "收盤價", "殖利率(%)", "股利�
 class Valuation:
     code: str
     name: str
-    close: Optional[Decimal]
-    dividend_yield: Optional[Decimal]  # 殖利率(%)
+    close: Decimal | None
+    dividend_yield: Decimal | None  # 殖利率(%)
     dividend_year: str                 # 股利年度, ROC year as published ("114")
-    pe: Optional[Decimal]              # 本益比; None ("-") for loss-making companies
-    pb: Optional[Decimal]              # 股價淨值比
+    pe: Decimal | None              # 本益比; None ("-") for loss-making companies
+    pb: Decimal | None              # 股價淨值比
     fiscal: str                        # 財報年/季, e.g. "115/2"
 
 
@@ -43,7 +42,7 @@ class ValuationReport:
     stat: str    # "OK", or TWSE's reason for having nothing ("很抱歉，沒有符合條件的資料!")
     date: str    # YYYYMMDD actually served; "" when the reply names none
     title: str
-    valuations: List[Valuation]
+    valuations: list[Valuation]
 
     @property
     def found(self) -> bool:

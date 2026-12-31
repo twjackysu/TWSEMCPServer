@@ -6,7 +6,6 @@ get_institutional_fut_opt_split_history; on 2026-09-29 all three identity rows m
 openapi endpoint value for value.
 """
 
-from typing import Optional
 from fastmcp import FastMCP
 from sources.taifex.institutional import Positions, institutional_split
 from utils import TWSEAPIClient, cap_rows, plain
@@ -25,7 +24,7 @@ def _summary(p: Positions) -> str:
             f"（淨額 {plain(p.net_oi_value)} 千元）")
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register TAIFEX institutional futures/options split tools."""
     _client = client or TWSEAPIClient.get_instance()
 

@@ -8,7 +8,8 @@ best-bid/ask and historical high/low for ~2,000 option rows that openapi left as
 ``commodity_id="all"`` returns every contract, which is how available contract codes are listed.
 """
 
-from typing import Callable, Iterable, List, Optional, Tuple, TypeVar
+from typing import TypeVar
+from collections.abc import Callable, Iterable
 from fastmcp import FastMCP
 from utils import TWSEAPIClient, cap_rows, plain
 from toolkit import Limit, TradingDate, handle_api_errors
@@ -33,14 +34,14 @@ MAX_OUTPUT_ROWS = 300
 Quote = TypeVar("Quote", FuturesQuote, OptionQuote)
 
 
-def fetch_quotes(client: TWSEAPIClient, gateway: Callable[..., Optional[List[Quote]]], contract: str,
-                 start_date: str, end_date: str) -> Tuple[Optional[List[Quote]], str]:
+def fetch_quotes(client: TWSEAPIClient, gateway: Callable[..., list[Quote] | None], contract: str,
+                 start_date: str, end_date: str) -> tuple[list[Quote] | None, str]:
     """``contract``'s quotes of the period, or of the latest day whose regular session is in, and the period's label."""
     return fetch_period(lambda start_dt, end_dt: gateway(client, contract, start_dt, end_dt), start_date, end_date,
                         MAX_SPAN_DAYS, is_complete=has_regular_session)
 
 
-def list_contracts(client: TWSEAPIClient, gateway: Callable[..., Optional[List[Quote]]], kind: str,
+def list_contracts(client: TWSEAPIClient, gateway: Callable[..., list[Quote] | None], kind: str,
                    start_date: str, end_date: str) -> str:
     quotes, label = fetch_quotes(client, gateway, ALL_CONTRACTS, start_date, end_date)
     if quotes is None:
@@ -66,9 +67,9 @@ def format_option(q: OptionQuote) -> str:
     )
 
 
-def most_traded(quotes: Iterable[OptionQuote], per_day: int) -> List[OptionQuote]:
+def most_traded(quotes: Iterable[OptionQuote], per_day: int) -> list[OptionQuote]:
     """The ``per_day`` quotes with the most volume of each day, days in order."""
-    shown: List[OptionQuote] = []
+    shown: list[OptionQuote] = []
     left = {}
     for q in sorted(quotes, key=lambda q: (q.day, -(q.volume or 0))):
         left[q.day] = left.get(q.day, per_day) - 1
@@ -77,7 +78,7 @@ def most_traded(quotes: Iterable[OptionQuote], per_day: int) -> List[OptionQuote
     return shown
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool

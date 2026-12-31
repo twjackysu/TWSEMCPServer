@@ -9,7 +9,6 @@ Which field holds the listing date depends on the endpoint (TWSE's swagger descr
 - /company/applylistingForeign: ``ListingDate`` is 股票上市買賣日期; there is no ApprovedListingDate.
 """
 
-from typing import List, Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient
 from utils.date_helper import roc_to_ad
@@ -62,7 +61,7 @@ def normalize_local_application(row: TWSEDataItem) -> TWSEDataItem:
 
 _COMPANY_NAME_HINT = "公司名稱關鍵字（選填）"
 
-LISTING_TOOLS: List[ListToolSpec] = [
+LISTING_TOOLS: list[ListToolSpec] = [
     ListToolSpec(
         endpoint="/company/applylistingForeign", name="get_foreign_companies_applying_for_listing",
         summary="查詢外國公司向證交所申請第一上市之公司。",
@@ -95,7 +94,7 @@ LISTING_TOOLS: List[ListToolSpec] = [
 ]
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register company listing tools with the MCP instance."""
 
     for spec in LISTING_TOOLS:

@@ -6,14 +6,13 @@ latest close and this month's average, which on 2026-09-29 equalled this endpoin
 Read through the STOCK_DAY_AVG gateway (``sources.twse.stock_day_avg``).
 """
 
-from typing import Optional
 from fastmcp import FastMCP
 from sources.twse.stock_day_avg import AVERAGE_LABEL, monthly_closes
 from utils import TWSEAPIClient, plain, printed
 from toolkit import StockCode, TradingDate, handle_api_errors
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register stock monthly average tools."""
     _client = client or TWSEAPIClient.get_instance()
 

@@ -1,6 +1,7 @@
 """One day's per-stock records: narrowed to a stock code and / or a name keyword, then listed."""
 
-from typing import Callable, List, Protocol, Sequence, TypeVar
+from typing import Protocol, TypeVar
+from collections.abc import Callable, Sequence
 
 from utils import format_titled_list
 
@@ -18,7 +19,7 @@ class Stock(Protocol):
 S = TypeVar("S", bound=Stock)
 
 
-def select_stocks(rows: Sequence[S], stock_no: str = "", name: str = "") -> List[S]:
+def select_stocks(rows: Sequence[S], stock_no: str = "", name: str = "") -> list[S]:
     """The rows of ``stock_no`` whose name contains ``name``; an empty argument does not filter."""
     return [r for r in rows if (not stock_no or r.code == stock_no) and name in r.name]
 

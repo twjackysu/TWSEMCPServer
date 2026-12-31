@@ -20,7 +20,6 @@ so each keeps its own fields. From 2014 a 合計 row closes the data; it is left
 """
 
 from dataclasses import dataclass
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.constants import SUMMARY_ROW_LABELS
@@ -43,26 +42,26 @@ OLD_LENDING_FIELDS = ("借券賣出/賣出", "借券賣出/庫存異動", "借�
 @dataclass(frozen=True)
 class ShortSale:
     """融券: today = previous + sold - bought - cash_returned."""
-    previous: Optional[int]        # 前日餘額
-    sold: Optional[int]            # 賣出
-    bought: Optional[int]          # 買進
-    cash_returned: Optional[int]   # 現券
-    today: Optional[int]           # 今日餘額
-    next_day_limit: Optional[int]  # 次一營業日限額
+    previous: int | None        # 前日餘額
+    sold: int | None            # 賣出
+    bought: int | None          # 買進
+    cash_returned: int | None   # 現券
+    today: int | None           # 今日餘額
+    next_day_limit: int | None  # 次一營業日限額
 
 
 @dataclass(frozen=True)
 class LendingSale:
     """借券賣出. From 2012-03-19 today = previous + sold - returned + adjusted, and the old-layout fields
     are None; until 2012-03-16 today = previous + sold + inventory_change, and the new-layout ones are."""
-    previous: Optional[int]                   # 前日餘額
-    sold: Optional[int]                       # 當日賣出 / 賣出
-    today: Optional[int]                      # 當日餘額 / 今日餘額
-    returned: Optional[int] = None            # 當日還券
-    adjusted: Optional[int] = None            # 當日調整
-    next_day_limit: Optional[int] = None      # 次一營業日可限額
-    inventory_change: Optional[int] = None    # 庫存異動 (until 2012-03-16)
-    available: Optional[int] = None           # 可使用額度 (until 2012-03-16)
+    previous: int | None                   # 前日餘額
+    sold: int | None                       # 當日賣出 / 賣出
+    today: int | None                      # 當日餘額 / 今日餘額
+    returned: int | None = None            # 當日還券
+    adjusted: int | None = None            # 當日調整
+    next_day_limit: int | None = None      # 次一營業日可限額
+    inventory_change: int | None = None    # 庫存異動 (until 2012-03-16)
+    available: int | None = None           # 可使用額度 (until 2012-03-16)
 
     @property
     def old_layout(self) -> bool:
@@ -82,10 +81,10 @@ class ShortSaleLendingRow:
 class ShortSaleLendingDay:
     date: str   # YYYYMMDD
     title: str  # "114年01月03日 信用額度總量管制餘額表"
-    rows: List[ShortSaleLendingRow]
+    rows: list[ShortSaleLendingRow]
 
 
-def short_sale_lending_balances(client: TWSEAPIClient, date: str) -> Optional[ShortSaleLendingDay]:
+def short_sale_lending_balances(client: TWSEAPIClient, date: str) -> ShortSaleLendingDay | None:
     """Every listed security's 融券 and 借券賣出 balances on ``date`` (YYYYMMDD), or None when TWSE has none
     (not a trading day, before 2005-07-01). Raises ``UpstreamFormatError`` if the reply's columns changed."""
     resp = json_object(client.fetch_json(TWT93U_URL, params={"response": "json", "date": date, "selectType": "ALL"},

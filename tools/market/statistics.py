@@ -1,6 +1,5 @@
 """Market statistics tools."""
 
-from typing import Optional
 from fastmcp import FastMCP
 from utils import (
     TWSEAPIClient,
@@ -8,7 +7,7 @@ from utils import (
 )
 from toolkit import Limit, handle_api_errors
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register market statistics tools with the MCP instance."""
 
     _client = client or TWSEAPIClient.get_instance()

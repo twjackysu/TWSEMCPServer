@@ -15,7 +15,6 @@ each day's 16:00 inter-bank spot rate. CBC refreshes the file about monthly, so 
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import List, Optional, Tuple
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
@@ -31,19 +30,19 @@ SOURCE = "央行匯率 BP01D01"
 @dataclass(frozen=True)
 class RateDay:
     date: date
-    rates: Tuple[Optional[Decimal], ...]  # one per RateTable.currencies; None where the file has "-"
+    rates: tuple[Decimal | None, ...]  # one per RateTable.currencies; None where the file has "-"
 
 
 @dataclass(frozen=True)
 class RateTable:
-    currencies: Tuple[str, ...]  # Table1 names without stray spaces ("新台幣NTD/USD", "歐元USD/EUR")
-    days: List[RateDay]          # the requested days, oldest first
+    currencies: tuple[str, ...]  # Table1 names without stray spaces ("新台幣NTD/USD", "歐元USD/EUR")
+    days: list[RateDay]          # the requested days, oldest first
     matched: int                 # how many days the requested period has (more than len(days) when `last` cut it)
     latest: date                 # the file's newest day
     last_updated: str            # meta.last_updated as published ("2026-10-01"); "" without one
 
 
-def _rate(cell) -> Optional[Decimal]:
+def _rate(cell) -> Decimal | None:
     if cell == "-":
         return None
     value = decimal_or_none(cell)
@@ -59,7 +58,7 @@ def _day(row) -> date:
         raise UpstreamFormatError(f"{SOURCE} 日期格式已變更：{row[0]!r}") from None
 
 
-def exchange_rates(client: TWSEAPIClient, start: str = "", end: str = "", last: Optional[int] = None) -> Optional[RateTable]:
+def exchange_rates(client: TWSEAPIClient, start: str = "", end: str = "", last: int | None = None) -> RateTable | None:
     """BP01D01's days from ``start`` to ``end`` (YYYYMMDD; "" = the file's first / newest day), only the ``last`` n of
     them when given. None when the file has no currencies or no days. Raises ``UpstreamFormatError`` if the JSON's
     shape changed. Only the days returned are parsed: the file has 8,000 of them, a query wants about ten."""

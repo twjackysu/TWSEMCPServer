@@ -13,7 +13,6 @@ Dates before ROC 100 are padded (" 94/01/03"). Same layout checked 2005–2026.
 from dataclasses import dataclass
 from datetime import date as Date
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import parse_roc_date, taipei_today
@@ -32,21 +31,21 @@ FIELDS = ("日期", "成交股數", "成交金額", "成交筆數", "發行量�
 @dataclass(frozen=True)
 class MarketDay:
     day: Date
-    volume: Optional[int]        # 成交股數
-    value: Optional[int]         # 成交金額 (元)
-    transactions: Optional[int]  # 成交筆數
-    index: Optional[Decimal]     # 發行量加權股價指數 (close)
-    change: Optional[Decimal]    # 漲跌點數, signed ("-203.04")
+    volume: int | None        # 成交股數
+    value: int | None         # 成交金額 (元)
+    transactions: int | None  # 成交筆數
+    index: Decimal | None     # 發行量加權股價指數 (close)
+    change: Decimal | None    # 漲跌點數, signed ("-203.04")
 
 
 @dataclass(frozen=True)
 class MarketMonth:
     date: str                    # YYYYMMDD TWSE served
     title: str                   # "114年01月市場成交資訊"
-    days: List[MarketDay]
+    days: list[MarketDay]
 
 
-def market_turnover(client: TWSEAPIClient, date: str = "") -> Optional[MarketMonth]:
+def market_turnover(client: TWSEAPIClient, date: str = "") -> MarketMonth | None:
     """Every trading day of the month of ``date`` (YYYYMMDD; "" = this month), or None when TWSE answers with
     anything but OK. Raises ``UpstreamFormatError`` if the reply changed."""
     params = {"response": "json"}

@@ -10,7 +10,6 @@ Read through the BFI82U gateway (``sources.twse.bfi82u``).
 """
 
 from datetime import datetime, timedelta
-from typing import Optional
 
 from fastmcp import FastMCP
 from sources.twse.bfi82u import institutional_amounts
@@ -19,7 +18,7 @@ from toolkit import TradingDate, handle_api_errors
 from utils.institutional import PERIODS, Period, week_start, yi
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register TWSE market-level institutional amount tools."""
     _client = client or TWSEAPIClient.get_instance()
 

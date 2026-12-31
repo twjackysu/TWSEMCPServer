@@ -19,7 +19,6 @@ close with the previous day's P/E.
 """
 
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
 
 from utils.api_client import TWSEAPIClient
 from utils.constants import LISTED, OTC
@@ -40,24 +39,24 @@ class StockSnapshot:
     code: str
     name: str
     market: str
-    close: Optional[float] = None
-    change: Optional[float] = None
-    pe: Optional[float] = None
-    pb: Optional[float] = None
-    dividend_yield: Optional[float] = None
+    close: float | None = None
+    change: float | None = None
+    pe: float | None = None
+    pb: float | None = None
+    dividend_yield: float | None = None
     dividend_year: str = ""
     fiscal: str = ""
-    volume: Optional[float] = None
+    volume: float | None = None
 
     @property
-    def change_pct(self) -> Optional[float]:
+    def change_pct(self) -> float | None:
         if self.close is None or self.change is None or self.close == self.change:
             return None
         return self.change / (self.close - self.change) * 100
 
 
-def _listed(client: TWSEAPIClient) -> Tuple[Dict[str, StockSnapshot], str]:
-    out: Dict[str, StockSnapshot] = {}
+def _listed(client: TWSEAPIClient) -> tuple[dict[str, StockSnapshot], str]:
+    out: dict[str, StockSnapshot] = {}
     report = valuation_ratios(client)
     day = report.date
     for v in report.valuations:
@@ -73,8 +72,8 @@ def _listed(client: TWSEAPIClient) -> Tuple[Dict[str, StockSnapshot], str]:
     return out, day
 
 
-def _otc(client: TWSEAPIClient) -> Tuple[Dict[str, StockSnapshot], str]:
-    out: Dict[str, StockSnapshot] = {}
+def _otc(client: TWSEAPIClient) -> tuple[dict[str, StockSnapshot], str]:
+    out: dict[str, StockSnapshot] = {}
     report = otc_valuation_ratios(client)
     day = report.date
     for v in report.valuations:
@@ -89,10 +88,10 @@ def _otc(client: TWSEAPIClient) -> Tuple[Dict[str, StockSnapshot], str]:
 
 
 def market_snapshot(client: TWSEAPIClient,
-                    markets: Tuple[str, ...] = (LISTED, OTC)) -> Tuple[Dict[str, StockSnapshot], Dict[str, str]]:
+                    markets: tuple[str, ...] = (LISTED, OTC)) -> tuple[dict[str, StockSnapshot], dict[str, str]]:
     """(code → snapshot, market → data date YYYYMMDD or "") for the latest day with valuation data per market."""
-    out: Dict[str, StockSnapshot] = {}
-    days: Dict[str, str] = {}
+    out: dict[str, StockSnapshot] = {}
+    days: dict[str, str] = {}
     for market, loader in ((LISTED, _listed), (OTC, _otc)):
         if market in markets:
             rows, day = loader(client)
@@ -101,12 +100,12 @@ def market_snapshot(client: TWSEAPIClient,
     return out, days
 
 
-def data_date_label(days: Dict[str, str]) -> str:
+def data_date_label(days: dict[str, str]) -> str:
     """「上市 20261021、上櫃 20261021」: the data date of each market in a snapshot."""
     return "、".join(f"{market} {day or '?'}" for market, day in days.items())
 
 
-def industry_of(client: TWSEAPIClient, code: str) -> Optional[str]:
+def industry_of(client: TWSEAPIClient, code: str) -> str | None:
     """Two-digit industry code of a listed or OTC company, or None."""
     listed = client.fetch_company_data(LISTED_PROFILE_ENDPOINT, code)
     if listed and listed.get("產業別"):
@@ -118,7 +117,7 @@ def industry_of(client: TWSEAPIClient, code: str) -> Optional[str]:
     return None
 
 
-def industry_members(client: TWSEAPIClient, industry: str) -> Tuple[str, List[str]]:
+def industry_members(client: TWSEAPIClient, industry: str) -> tuple[str, list[str]]:
     """(industry name, codes of listed + OTC members) for a two-digit industry code."""
     name, codes = "", []
     listed = stock_quotes(client, industry)

@@ -9,7 +9,6 @@ has no OpenAPI counterpart; t187ap12_L / t187ap13_L are daily pre-transfer filin
 different disclosure.
 """
 
-from typing import Optional
 from fastmcp import FastMCP
 from sources.mops.insiders import BoardHoldings, InsiderChanges, board_holdings, insider_changes
 from utils import TWSEAPIClient, cap_rows, printed
@@ -69,7 +68,7 @@ def format_changes(code: str, report: InsiderChanges, only_changed: bool) -> str
     return "\n".join(lines)
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool

@@ -6,7 +6,7 @@ description) lives here once.
 """
 
 from dataclasses import dataclass
-from typing import Callable, List, Optional, Sequence
+from collections.abc import Callable, Sequence
 
 from fastmcp import FastMCP
 
@@ -54,11 +54,11 @@ class ListToolSpec:
     # Renders one row (the Strategy)
     formatter: DataFormatter
     # Row field the ``name`` argument substring-filters on; None means no ``name`` argument
-    filter_field: Optional[str] = None
+    filter_field: str | None = None
     # How the ``name`` argument is described to the model
     name_hint: str = "名稱關鍵字（選填）"
     # Applied to the source's rows before the name filter: repair them, drop the ones that say nothing, merge duplicates
-    prepare: Optional[Callable[[Sequence[TWSEDataItem]], List[TWSEDataItem]]] = None
+    prepare: Callable[[Sequence[TWSEDataItem]], list[TWSEDataItem]] | None = None
 
     @property
     def description(self) -> str:
@@ -70,7 +70,7 @@ class ListToolSpec:
         return "\n".join(lines)
 
 
-def with_values(*fields: str) -> Callable[[Sequence[TWSEDataItem]], List[TWSEDataItem]]:
+def with_values(*fields: str) -> Callable[[Sequence[TWSEDataItem]], list[TWSEDataItem]]:
     """A ``ListToolSpec.prepare`` that keeps the rows with a value (not blank, not N/A) in any of ``fields``."""
     return lambda rows: [row for row in rows if has_meaningful_data(row, list(fields))]
 
@@ -78,7 +78,7 @@ def with_values(*fields: str) -> Callable[[Sequence[TWSEDataItem]], List[TWSEDat
 def create_company_tool(
     mcp: FastMCP,
     spec: CompanyToolSpec,
-    client: Optional[TWSEAPIClient] = None,
+    client: TWSEAPIClient | None = None,
 ) -> Callable[[str], str]:
     """Register ``spec`` as a company lookup tool and return the registered function."""
     _client = client or TWSEAPIClient.get_instance()
@@ -100,7 +100,7 @@ def create_company_tool(
 def create_list_tool(
     mcp: FastMCP,
     spec: ListToolSpec,
-    client: Optional[TWSEAPIClient] = None,
+    client: TWSEAPIClient | None = None,
 ) -> Callable[..., str]:
     """Register ``spec`` as a list tool and return the registered function."""
     _client = client or TWSEAPIClient.get_instance()

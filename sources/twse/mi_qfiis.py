@@ -18,7 +18,6 @@ day without trading answers ``stat`` OK with no rows.
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Dict, List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.parse import decimal_or_none, int_or_none
@@ -30,7 +29,7 @@ from ..replies import json_object, same_width
 MI_QFIIS_URL = "https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS"
 SOURCE = "MI_QFIIS"
 # What each figure is called from 2009-05-04, and until 2009-04-30.
-NAMES: Dict[str, tuple] = {
+NAMES: dict[str, tuple] = {
     "available_shares": ("外資及陸資尚可投資股數", "外資尚可投資股數"),
     "held_shares": ("全體外資及陸資持有股數", "全體外資持有股數"),
     "available_pct": ("外資及陸資尚可投資比率", "外資尚可投資比率"),
@@ -43,21 +42,21 @@ NAMES: Dict[str, tuple] = {
 class ForeignHolding:
     code: str
     name: str
-    issued_shares: Optional[int]      # 發行股數
-    available_shares: Optional[int]   # 外資及陸資尚可投資股數
-    held_shares: Optional[int]        # 全體外資及陸資持有股數
-    available_pct: Optional[Decimal]  # 外資及陸資尚可投資比率 (%)
-    held_pct: Optional[Decimal]       # 全體外資及陸資持股比率 (%)
-    limit_pct: Optional[Decimal]      # 外資及陸資共用法令投資上限比率 (%); 法令投資上限比率 until 2009-04-30
+    issued_shares: int | None      # 發行股數
+    available_shares: int | None   # 外資及陸資尚可投資股數
+    held_shares: int | None        # 全體外資及陸資持有股數
+    available_pct: Decimal | None  # 外資及陸資尚可投資比率 (%)
+    held_pct: Decimal | None       # 全體外資及陸資持股比率 (%)
+    limit_pct: Decimal | None      # 外資及陸資共用法令投資上限比率 (%); 法令投資上限比率 until 2009-04-30
 
 
 @dataclass(frozen=True)
 class ForeignHoldingDay:
     date: str                         # YYYYMMDD TWSE served
-    holdings: List[ForeignHolding]    # empty on a day without trading
+    holdings: list[ForeignHolding]    # empty on a day without trading
 
 
-def foreign_holdings(client: TWSEAPIClient, date: str = "") -> Optional[ForeignHoldingDay]:
+def foreign_holdings(client: TWSEAPIClient, date: str = "") -> ForeignHoldingDay | None:
     """Every listed security's foreign shareholding on ``date`` (YYYYMMDD; "" = latest trading day), or None when
     TWSE answers with anything but OK. Raises ``UpstreamFormatError`` if the fields changed."""
     params = {"response": "json", "selectType": "ALLBUT0999"}

@@ -21,7 +21,8 @@ import zipfile
 import zlib
 from contextlib import contextmanager
 from sys import intern
-from typing import Dict, Iterator, List, NamedTuple, Tuple
+from typing import NamedTuple
+from collections.abc import Iterator
 
 from utils.api_client import TWSEAPIClient, is_zip
 from utils.errors import UpstreamFormatError
@@ -48,7 +49,7 @@ class Trade(NamedTuple):
     volume: int   # 成交數量(B+S): both sides, so contracts = volume / 2
 
 
-def trading_days(client: TWSEAPIClient) -> List[str]:
+def trading_days(client: TWSEAPIClient) -> list[str]:
     """The YYYYMMDD days the download page offers, newest first. Raises ``UpstreamFormatError`` when it links
     none (a redesigned page)."""
     page = client.fetch_bytes(PAGE_URL, headers=TAIFEX_HEADERS, timeout=60, cache_ttl=PAGE_CACHE_TTL,
@@ -60,7 +61,7 @@ def trading_days(client: TWSEAPIClient) -> List[str]:
 
 
 @contextmanager
-def _csv(client: TWSEAPIClient, day: str) -> Iterator[Tuple[Dict[str, int], Iterator[str]]]:
+def _csv(client: TWSEAPIClient, day: str) -> Iterator[tuple[dict[str, int], Iterator[str]]]:
     """(column positions, data lines) of ``day``'s CSV (the zip's only file), decompressed as it is read: the
     whole file as one list of lines takes ten times the memory of the trades picked from it."""
     url = f"{ZIP_BASE}/Daily_{day[:4]}_{day[4:6]}_{day[6:]}.zip"
@@ -76,11 +77,11 @@ def _csv(client: TWSEAPIClient, day: str) -> Iterator[Tuple[Dict[str, int], Iter
         raise UpstreamFormatError(f"期交所每筆成交 {day} 的下載內容不是 zip 或是空的") from None
 
 
-def trades(client: TWSEAPIClient, day: str, contract: str) -> List[Trade]:
+def trades(client: TWSEAPIClient, day: str, contract: str) -> list[Trade]:
     """``contract``'s single-month trades on trading day ``day`` (one of ``trading_days``), in file order (night
     session, then day session); calendar spreads are left out. Raises ``UpstreamFormatError`` if the header changed
     or one of its rows does not read as numbers."""
-    out: List[Trade] = []
+    out: list[Trade] = []
     with _csv(client, day) as (col, lines):
         date, code, month, hhmmss, price, volume = (col[f] for f in FIELDS)
         width = max(col.values()) + 1
@@ -101,7 +102,7 @@ def trades(client: TWSEAPIClient, day: str, contract: str) -> List[Trade]:
     return out
 
 
-def products(client: TWSEAPIClient, day: str) -> List[str]:
+def products(client: TWSEAPIClient, day: str) -> list[str]:
     """Every product code traded on ``day``, sorted."""
     with _csv(client, day) as (col, lines):
         code = col["商品代號"]

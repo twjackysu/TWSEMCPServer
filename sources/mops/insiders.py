@@ -15,7 +15,7 @@ Same titles checked 2010–2026.
 """
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
@@ -31,16 +31,16 @@ CHANGE_GROUPS = ("本月增加", "本月減少")
 class BoardHolding:
     title: str                   # 職稱 ("董事長本人")
     name: str                    # 姓名
-    values: Tuple[str, ...]      # every other column as published, in BoardHoldings.columns order
+    values: tuple[str, ...]      # every other column as published, in BoardHoldings.columns order
 
 
 @dataclass(frozen=True)
 class BoardHoldings:
     name: str                    # companyAbbreviation
     yymm: str                    # ROC year and month as published ("11509")
-    columns: Tuple[str, ...]     # flattened titles after 職稱 and 姓名
-    holdings: List[BoardHolding]
-    totals: Dict[str, Tuple[str, ...]]  # director category key → (持股, 設質股數, 設質比例) as published
+    columns: tuple[str, ...]     # flattened titles after 職稱 and 姓名
+    holdings: list[BoardHolding]
+    totals: dict[str, tuple[str, ...]]  # director category key → (持股, 設質股數, 設質比例) as published
     note: str                    # 備註 (stripped; "" when none)
     reason: str                  # 未設置經理人之理由 and the like
 
@@ -50,10 +50,10 @@ class InsiderChange:
     identity: str                # 身份別 ("董事長本人之配偶及未成年子女")
     name: str                    # 姓名; "" on the 配偶及未成年子女 rows
     share_type: str              # 持股種類 ("普通股")
-    last_month: Optional[int]    # 上月實際持有股數
-    this_month: Optional[int]    # 本月實際自有持有股數
-    pledged: Optional[int]       # 截至本月底累計設質
-    moves: Tuple[Tuple[str, Optional[int]], ...]  # (本月增加 / 本月減少 title, shares), in the reply's order
+    last_month: int | None    # 上月實際持有股數
+    this_month: int | None    # 本月實際自有持有股數
+    pledged: int | None       # 截至本月底累計設質
+    moves: tuple[tuple[str, int | None], ...]  # (本月增加 / 本月減少 title, shares), in the reply's order
 
     @property
     def changed(self) -> bool:
@@ -65,17 +65,17 @@ class InsiderChanges:
     name: str                    # companyAbbreviation
     year: str                    # ROC year as published ("099", "115")
     month: str                   # "01"
-    changes: List[InsiderChange]
+    changes: list[InsiderChange]
 
 
-def period_body(code: str, roc_year: Optional[int] = None, month: Optional[int] = None) -> Dict[str, str]:
+def period_body(code: str, roc_year: int | None = None, month: int | None = None) -> dict[str, str]:
     """The request body for the latest month (no ``roc_year``) or ``roc_year``-``month``."""
     if roc_year is None or month is None:
         return {"companyId": code, "dataType": "1", "year": "", "month": "", "subsidiaryCompanyId": ""}
     return {"companyId": code, "dataType": "2", "year": str(roc_year), "month": f"{month:02d}", "subsidiaryCompanyId": ""}
 
 
-def _rows(table: Dict[str, Any], source: str) -> Tuple[List[str], List[List[Any]]]:
+def _rows(table: dict[str, Any], source: str) -> tuple[list[str], list[list[Any]]]:
     names = flatten_titles(table.get("titles") or [])
     rows = table.get("data") or []
     for r in rows:
@@ -84,8 +84,8 @@ def _rows(table: Dict[str, Any], source: str) -> Tuple[List[str], List[List[Any]
     return names, rows
 
 
-def board_holdings(client: TWSEAPIClient, code: str, roc_year: Optional[int] = None,
-                   month: Optional[int] = None) -> Optional[BoardHoldings]:
+def board_holdings(client: TWSEAPIClient, code: str, roc_year: int | None = None,
+                   month: int | None = None) -> BoardHoldings | None:
     """``code``'s directors' and officers' holdings (stapap1) for the latest month or ``roc_year``-``month``, or None
     when MOPS has none. Raises ``UpstreamFormatError`` if the titles changed."""
     result = mops_post(client, "stapap1", period_body(code, roc_year, month))
@@ -108,8 +108,8 @@ def board_holdings(client: TWSEAPIClient, code: str, roc_year: Optional[int] = N
     )
 
 
-def insider_changes(client: TWSEAPIClient, code: str, roc_year: Optional[int] = None,
-                    month: Optional[int] = None) -> Optional[InsiderChanges]:
+def insider_changes(client: TWSEAPIClient, code: str, roc_year: int | None = None,
+                    month: int | None = None) -> InsiderChanges | None:
     """``code``'s insiders' monthly holding changes (query6_1) for the latest month or ``roc_year``-``month``, or None
     when MOPS has none. Raises ``UpstreamFormatError`` if the titles changed."""
     result = mops_post(client, "query6_1", period_body(code, roc_year, month))

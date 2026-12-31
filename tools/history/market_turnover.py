@@ -1,6 +1,5 @@
 """TWSE daily market turnover history (whole month per call), through the FMTQIK gateway (``sources.twse.fmtqik``)."""
 
-from typing import Optional
 from fastmcp import FastMCP
 from sources.twse.fmtqik import market_turnover
 from utils import TWSEAPIClient, printed
@@ -8,7 +7,7 @@ from utils.date_helper import roc_day
 from toolkit import TradingDate, handle_api_errors
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register TWSE market turnover history tools."""
     _client = client or TWSEAPIClient.get_instance()
 

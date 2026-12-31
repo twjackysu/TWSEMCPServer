@@ -19,7 +19,6 @@ A period without data is an empty table.
 """
 
 from dataclasses import dataclass
-from typing import List
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import slash_date
@@ -40,7 +39,7 @@ STOCKS, ALL_SECURITIES = "1", "0"  # prod
 class InstitutionalSummary:
     date: str             # the day TPEx answered for, YYYYMMDD
     subtitle: str         # "114年01月03日上櫃股票三大法人日彙總交易資訊"; "" for a period without data
-    amounts: List[InstitutionalAmount]  # empty for a period without data
+    amounts: list[InstitutionalAmount]  # empty for a period without data
 
 
 def otc_institutional_amounts(client: TWSEAPIClient, period: str = "Daily", prod: str = STOCKS,

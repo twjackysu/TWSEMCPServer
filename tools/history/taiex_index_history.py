@@ -5,7 +5,6 @@ served the current month, whose rows on 2026-09-29 were identical to this endpoi
 Read through the MI_5MINS_HIST gateway (``sources.twse.mi_5mins_hist``).
 """
 
-from typing import Optional
 from fastmcp import FastMCP
 from sources.twse.mi_5mins_hist import taiex_history
 from utils import TWSEAPIClient, printed
@@ -13,7 +12,7 @@ from utils.date_helper import roc_day
 from toolkit import TradingDate, handle_api_errors
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register TAIEX daily OHLC history tools."""
     _client = client or TWSEAPIClient.get_instance()
 

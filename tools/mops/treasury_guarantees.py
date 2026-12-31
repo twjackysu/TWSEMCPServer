@@ -7,7 +7,7 @@ Neither has an OpenAPI counterpart among our tools. Buybacks come from the t35sc
 """
 
 from datetime import timedelta
-from typing import List, Literal, Optional
+from typing import Literal
 from fastmcp import FastMCP
 from sources.mops.legacy import UNEXPECTED_PAGE
 from sources.mops.t35sc09 import Buyback, treasury_buybacks
@@ -41,7 +41,7 @@ def format_buyback(b: Buyback) -> str:
     )
 
 
-def format_tables(tables: List[List[List[str]]]) -> str:
+def format_tables(tables: list[list[list[str]]]) -> str:
     """Tables as published: a caption or note (one cell per row) on one line, any other table row by row."""
     lines = []
     for table in tables:
@@ -52,7 +52,7 @@ def format_tables(tables: List[List[List[str]]]) -> str:
     return "\n".join(lines).strip()
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool

@@ -13,7 +13,6 @@ Dates before ROC 100 are padded (" 94/01/03"). Same layout checked 2005–2026.
 from dataclasses import dataclass
 from datetime import date as Date
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import parse_roc_date, taipei_today
@@ -32,20 +31,20 @@ FIELDS = ("日期", "開盤指數", "最高指數", "最低指數", "收盤指�
 @dataclass(frozen=True)
 class IndexDay:
     day: Date
-    open: Optional[Decimal]
-    high: Optional[Decimal]
-    low: Optional[Decimal]
-    close: Optional[Decimal]
+    open: Decimal | None
+    high: Decimal | None
+    low: Decimal | None
+    close: Decimal | None
 
 
 @dataclass(frozen=True)
 class IndexMonth:
     date: str                    # YYYYMMDD TWSE served
     title: str                   # "114年01月 發行量加權股價指數歷史資料"
-    days: List[IndexDay]
+    days: list[IndexDay]
 
 
-def taiex_history(client: TWSEAPIClient, date: str = "") -> Optional[IndexMonth]:
+def taiex_history(client: TWSEAPIClient, date: str = "") -> IndexMonth | None:
     """TAIEX OHLC for every trading day of the month of ``date`` (YYYYMMDD; "" = this month), or None when TWSE
     answers with anything but OK. Raises ``UpstreamFormatError`` if the reply changed."""
     params = {"response": "json"}

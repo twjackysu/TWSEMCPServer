@@ -14,7 +14,7 @@ listed here and a single-code lookup shows all of its fields.
 import html
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from fastmcp import FastMCP
 from sources.sitca.etf_zone import EtfInfo, etf_infos
@@ -57,7 +57,7 @@ def from_sitca(etf: EtfInfo) -> ListedEtf:
                      index=etf.index, inception=_fmt_ymd(etf.inception), fund_name=etf.fund_name)
 
 
-def from_twse(fund: Dict[str, Any]) -> ListedEtf:
+def from_twse(fund: dict[str, Any]) -> ListedEtf:
     """A row of t187ap47_L, whose names carry HTML entities ("S&amp;P")."""
     def text(field: str) -> str:
         return html.unescape(str(fund.get(field, ""))).strip()
@@ -71,7 +71,7 @@ def format_listed(etf: ListedEtf) -> str:
     return " | ".join([f"- {etf.code} {etf.short_name}", *details]) + "\n"
 
 
-def sitca_section(etf: Optional[EtfInfo]) -> List[str]:
+def sitca_section(etf: EtfInfo | None) -> list[str]:
     if etf is None:
         return []
     items = (("經理公司", etf.issuer), ("基金名稱", etf.fund_name), ("基金成立日期", _fmt_ymd(etf.inception)),
@@ -79,7 +79,7 @@ def sitca_section(etf: Optional[EtfInfo]) -> List[str]:
     return ["\n▍投信投顧公會"] + [f"{label}: {value}" for label, value in items if value and value != "-"]
 
 
-def twse_section(fund: Optional[Dict[str, Any]]) -> List[str]:
+def twse_section(fund: dict[str, Any] | None) -> list[str]:
     if fund is None:
         return []
     lines = ["\n▍證交所基金基本資料"]
@@ -91,8 +91,8 @@ def twse_section(fund: Optional[Dict[str, Any]]) -> List[str]:
     return lines
 
 
-def tpex_section(client: TWSEAPIClient, code: str) -> List[str]:
-    etf_type: Optional[EtfType] = next(
+def tpex_section(client: TWSEAPIClient, code: str) -> list[str]:
+    etf_type: EtfType | None = next(
         (t for t in ETF_TYPES if any(e.code == code for e in tpex_etfs(client, t))), None)
     if etf_type is None:
         return []
@@ -112,7 +112,7 @@ def describe_etf(client: TWSEAPIClient, code: str) -> str:
     return "\n".join([f"【{code} {name} ETF 基本資料】", *sections])
 
 
-def listed_etfs(client: TWSEAPIClient) -> List[ListedEtf]:
+def listed_etfs(client: TWSEAPIClient) -> list[ListedEtf]:
     """Every ETF by code. Futures-trust and foreign-currency codes are not SITCA funds; t187ap47_L still has them."""
     etfs = {etf.code: from_sitca(etf) for etf in etf_infos(client)}
     for fund in map(from_twse, client.fetch_data(FUND_BASIC_ENDPOINT)):
@@ -121,7 +121,7 @@ def listed_etfs(client: TWSEAPIClient) -> List[ListedEtf]:
     return [etfs[code] for code in sorted(etfs)]
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register ETF basic-info tools."""
     _client = client or TWSEAPIClient.get_instance()
 

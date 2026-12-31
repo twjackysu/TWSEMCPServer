@@ -1,6 +1,6 @@
 """News and major announcements related tools for Taiwan Stock Exchange MCP server."""
 
-from typing import Annotated, Optional
+from typing import Annotated
 from fastmcp import FastMCP
 from pydantic import Field
 from utils import TWSEAPIClient, format_multiple_records, format_records_or_no_data
@@ -8,7 +8,7 @@ from toolkit import TradingDate, handle_api_errors
 from utils.date_helper import month_bounds, roc_date, taipei_today
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     # Use injected client or fallback to singleton
     _client = client or TWSEAPIClient.get_instance()
 

@@ -9,7 +9,8 @@ something is stored, so a list read once does not stay for the life of the proce
 import threading
 import time
 from collections import OrderedDict
-from typing import Callable, Generic, NamedTuple, Optional, TypeVar
+from typing import Generic, NamedTuple, TypeVar
+from collections.abc import Callable
 
 T = TypeVar("T")
 
@@ -24,7 +25,7 @@ class _Entry(NamedTuple):
 class ExpiringCache(Generic[T]):
     """Thread-safe. ``max_entries`` / ``max_size`` None means no such bound; ``size_of`` measures one value."""
 
-    def __init__(self, max_entries: Optional[int] = None, max_size: Optional[int] = None,
+    def __init__(self, max_entries: int | None = None, max_size: int | None = None,
                  size_of: Callable[[T], int] = lambda value: 0):
         self.max_entries = max_entries
         self.max_size = max_size
@@ -37,7 +38,7 @@ class ExpiringCache(Generic[T]):
         with self._lock:
             return len(self._entries)
 
-    def get(self, key: str, ttl: float) -> Optional[T]:
+    def get(self, key: str, ttl: float) -> T | None:
         """The value stored under ``key`` less than ``ttl`` seconds ago, or None."""
         with self._lock:
             entry = self._entries.get(key)

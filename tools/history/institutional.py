@@ -8,7 +8,6 @@ Rows come from the gateway (sources/twse/t86.py) as InstitutionalFlow, the recor
 """
 
 import re
-from typing import List, Optional
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, format_titled_list
@@ -22,11 +21,11 @@ from sources.twse.t86 import t86_flows
 CATEGORIES = {"": "ALLBUT0999", "stock": "ALLBUT0999", "etf": "0099P", "all": "ALL"}
 
 
-def _section(heading: str, trades: Trades) -> List[str]:
+def _section(heading: str, trades: Trades) -> list[str]:
     return [heading, f"  買進：{trades.buy:,} 股", f"  賣出：{trades.sell:,} 股", f"  買賣超：{trades.net:,} 股", ""]
 
 
-def select_type(category: str) -> Optional[str]:
+def select_type(category: str) -> str | None:
     """T86 selectType for a category: default (no warrants), etf, all, or an industry code."""
     category = category.strip().lower()
     if category in CATEGORIES:
@@ -39,7 +38,7 @@ def format_nets(f: InstitutionalFlow) -> str:
             f"投信: {f.trust.net:,} | 自營: {f.dealer.net:,} | 合計: {f.total_net:,}")
 
 
-def format_flow(f: InstitutionalFlow) -> List[str]:
+def format_flow(f: InstitutionalFlow) -> list[str]:
     """One stock's buys, sells and nets by investor.
 
     The split groups come in pairs: 外資自營商 reported separately since 2017-12-18, 自營商 split into
@@ -60,7 +59,7 @@ def format_flow(f: InstitutionalFlow) -> List[str]:
     return lines + [f"  合計買賣超：{f.dealer.net:,} 股", ""]
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register TWSE listed stocks institutional investor tools."""
     _client = client or TWSEAPIClient.get_instance()
 

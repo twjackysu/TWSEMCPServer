@@ -21,7 +21,7 @@ manufacturers, a bank, a financial holding, a securities firm, a leasing company
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Dict, List, Literal, Optional, Tuple
+from typing import Literal
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
@@ -31,7 +31,7 @@ from utils.parse import decimal_or_none
 from ..columns import column_index
 
 Kind = Literal["income", "balance", "cashflow"]  # API_NAMES
-API_NAMES: Dict[Kind, str] = {"income": "t164sb04", "balance": "t164sb03", "cashflow": "t164sb05"}
+API_NAMES: dict[Kind, str] = {"income": "t164sb04", "balance": "t164sb03", "cashflow": "t164sb05"}
 ITEM = "會計項目"
 
 
@@ -39,7 +39,7 @@ ITEM = "會計項目"
 class StatementLine:
     item: str                              # 會計項目 without its indentation ("推銷費用")
     level: int                             # indentation: the full-width spaces MOPS puts before it (0 = none)
-    values: Tuple[Optional[Decimal], ...]  # one per FinancialStatement.columns; None where the cell is empty
+    values: tuple[Decimal | None, ...]  # one per FinancialStatement.columns; None where the cell is empty
 
     @property
     def is_heading(self) -> bool:
@@ -51,11 +51,11 @@ class StatementLine:
 class FinancialStatement:
     name: str                  # companyAbbreviation
     report_type: str           # reportType as published ("合併")
-    columns: Tuple[str, ...]   # each value column's flattened title: "114年第2季 金額", "114年第2季 %", "114年度 金額"
-    lines: List[StatementLine]
+    columns: tuple[str, ...]   # each value column's flattened title: "114年第2季 金額", "114年第2季 %", "114年度 金額"
+    lines: list[StatementLine]
 
 
-def _value(cell, api_name: str) -> Optional[Decimal]:
+def _value(cell, api_name: str) -> Decimal | None:
     text = str(cell).strip()
     if not text:
         return None
@@ -65,8 +65,8 @@ def _value(cell, api_name: str) -> Optional[Decimal]:
     return value
 
 
-def financial_statement(client: TWSEAPIClient, kind: Kind, code: str, roc_year: Optional[int] = None,
-                        season: Optional[int] = None) -> Optional[FinancialStatement]:
+def financial_statement(client: TWSEAPIClient, kind: Kind, code: str, roc_year: int | None = None,
+                        season: int | None = None) -> FinancialStatement | None:
     """``code``'s ``kind`` statement for ``season`` of ROC year ``roc_year``, or the latest quarter's without a year;
     None when MOPS has none (not yet published, or before IFRS). Raises ``UpstreamFormatError`` if 會計項目 is gone
     or a row does not match the titles."""

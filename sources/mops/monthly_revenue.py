@@ -14,7 +14,6 @@ order. Months before IFRS (checked: 2009-12, 2010-01) answer ``yymm`` only, with
 """
 
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import parse_roc_date, roc_year_of
@@ -36,17 +35,17 @@ class RevenueItem:
 @dataclass(frozen=True)
 class MonthlyRevenue:
     name: str                          # companyAbbreviation; "" when MOPS leaves it out
-    period: Optional[Tuple[int, int]]  # (西元 year, month) of yymm; None without one
-    items: List[RevenueItem]           # in MOPS's order; empty for a month without a report
+    period: tuple[int, int] | None  # (西元 year, month) of yymm; None without one
+    items: list[RevenueItem]           # in MOPS's order; empty for a month without a report
 
     @property
-    def current(self) -> Optional[int]:
+    def current(self) -> int | None:
         """本月 revenue (仟元), or None."""
         return next((int_or_none(i.value) for i in self.items if i.label == CURRENT_MONTH_LABEL), None)
 
 
-def monthly_revenue(client: TWSEAPIClient, code: str, year: Optional[int] = None,
-                    month: Optional[int] = None) -> Optional[MonthlyRevenue]:
+def monthly_revenue(client: TWSEAPIClient, code: str, year: int | None = None,
+                    month: int | None = None) -> MonthlyRevenue | None:
     """``code``'s revenue report for ``year``-``month`` (西元), or the latest one without them; None when MOPS has
     none. Raises ``UpstreamFormatError`` if the titles changed."""
     if year is None or month is None:

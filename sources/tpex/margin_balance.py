@@ -18,7 +18,6 @@ no rows. Same fields checked 2010–2026.
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Dict, List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import slash_date
@@ -37,14 +36,14 @@ FIELDS = ("代號", "名稱", "前資餘額(張)", "資買", "資賣", "現償",
 @dataclass(frozen=True)
 class OtcCreditSide:
     """融資 or 融券 of one security, in lots."""
-    previous: Optional[int]     # 前資餘額 / 前券餘額
-    buy: Optional[int]          # 資買 / 券買
-    sell: Optional[int]         # 資賣 / 券賣
-    repaid: Optional[int]       # 現償 / 券償
-    balance: Optional[int]      # 資餘額 / 券餘額
-    finance: Optional[int]      # 資屬證金 / 券屬證金
-    usage: Optional[Decimal]    # 資使用率 / 券使用率 (%)
-    limit: Optional[int]        # 資限額 / 券限額
+    previous: int | None     # 前資餘額 / 前券餘額
+    buy: int | None          # 資買 / 券買
+    sell: int | None         # 資賣 / 券賣
+    repaid: int | None       # 現償 / 券償
+    balance: int | None      # 資餘額 / 券餘額
+    finance: int | None      # 資屬證金 / 券屬證金
+    usage: Decimal | None    # 資使用率 / 券使用率 (%)
+    limit: int | None        # 資限額 / 券限額
 
 
 @dataclass(frozen=True)
@@ -53,25 +52,25 @@ class OtcMarginBalance:
     name: str
     margin: OtcCreditSide       # 融資
     short: OtcCreditSide        # 融券
-    offset: Optional[int]       # 資券相抵(張)
+    offset: int | None       # 資券相抵(張)
     note: str                   # 備註 flags as published ("OX", "11     C", "")
 
 
 @dataclass(frozen=True)
 class OtcMarginTotal:
     label: str                  # 合計(張) / 融資金(仟元)
-    margin_balance: Optional[int]  # 資餘額
-    short_balance: Optional[int]   # 券餘額; None on the 融資金(仟元) row
+    margin_balance: int | None  # 資餘額
+    short_balance: int | None   # 券餘額; None on the 融資金(仟元) row
 
 
 @dataclass(frozen=True)
 class OtcMarginDay:
     date: str                   # the day TPEx answered for, YYYYMMDD
-    balances: List[OtcMarginBalance]  # empty on a day without trading
-    totals: List[OtcMarginTotal]
+    balances: list[OtcMarginBalance]  # empty on a day without trading
+    totals: list[OtcMarginTotal]
 
 
-def _side(r: List, col: Dict[str, int], previous: str, buy: str, sell: str, repaid: str, balance: str,
+def _side(r: list, col: dict[str, int], previous: str, buy: str, sell: str, repaid: str, balance: str,
           finance: str, usage: str, limit: str) -> OtcCreditSide:
     return OtcCreditSide(
         previous=int_or_none(r[col[previous]]), buy=int_or_none(r[col[buy]]), sell=int_or_none(r[col[sell]]),

@@ -10,7 +10,8 @@ have no download-page counterpart.
 import csv
 import io
 from datetime import date, datetime, timedelta
-from typing import Callable, List, Literal, Optional, Tuple, TypeVar
+from typing import Literal, TypeVar
+from collections.abc import Callable
 
 from .date_helper import LATEST_LOOKBACK_DAYS, taipei_today  # noqa: F401  (re-exported; tools use taipei_today)
 from .deadline import time_budget
@@ -36,7 +37,7 @@ TAIFEX_CACHE_TTL = 300
 # site could take ten minutes.
 LATEST_LOOKUP_BUDGET = 60
 
-ParsedCsv = Tuple[List[str], List[List[str]]]
+ParsedCsv = tuple[list[str], list[list[str]]]
 T = TypeVar("T")
 
 
@@ -48,7 +49,7 @@ def parse_date_range(
     start_date: str,
     end_date: str,
     max_span_days: int,
-) -> Tuple[datetime, datetime]:
+) -> tuple[datetime, datetime]:
     """Check the start/end pair every download tool takes, as one range.
 
     Each date's format is checked before the tool runs (``toolkit.TradingDate``); what is
@@ -69,7 +70,7 @@ def parse_date_range(
     return start_dt, end_dt
 
 
-def decode_and_parse_csv(body: bytes) -> Optional[ParsedCsv]:
+def decode_and_parse_csv(body: bytes) -> ParsedCsv | None:
     """Decode a Big5 (cp950) CSV response body from a www.taifex.com.tw download endpoint.
 
     These endpoints return an HTML alert page (not an HTTP error status) when the query is
@@ -101,12 +102,12 @@ def decode_and_parse_csv(body: bytes) -> Optional[ParsedCsv]:
 
 
 def fetch_period(
-    fetch: Callable[[datetime, datetime], Optional[T]],
+    fetch: Callable[[datetime, datetime], T | None],
     start_date: str,
     end_date: str,
     max_span_days: int,
-    is_complete: Optional[Callable[[T], bool]] = None,
-) -> Tuple[Optional[T], str]:
+    is_complete: Callable[[T], bool] | None = None,
+) -> tuple[T | None, str]:
     """Run ``fetch`` for the requested period, or for the latest trading day when both
     dates are empty. ``fetch`` returns what the caller reads (a ``ParsedCsv``, or a gateway's
     typed rows), None when that period has no data.

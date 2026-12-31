@@ -9,31 +9,31 @@ from typing import Final
 
 class APIConfig:
     """TWSE API configuration settings."""
-    
+
     # API Base URL
     BASE_URL: Final[str] = os.getenv(
         'TWSE_API_BASE_URL',
         'https://openapi.twse.com.tw/v1'
     )
-    
+
     # User Agent for API requests
     USER_AGENT: Final[str] = os.getenv(
         'TWSE_USER_AGENT',
         'stock-mcp/1.0'
     )
-    
+
     # Minimum interval between API requests (seconds) to avoid rate limiting
     REQUEST_INTERVAL: Final[float] = float(os.getenv(
         'TWSE_REQUEST_INTERVAL',
         '0.5'
     ))
-    
+
     # Default timeout for API requests (seconds)
     DEFAULT_TIMEOUT: Final[float] = float(os.getenv(
         'TWSE_API_TIMEOUT',
         '30.0'
     ))
-    
+
     # TLS certificate verification for every upstream (on by default; every host verifies,
     # see utils/http_transport.py). Setting it to false turns verification off everywhere — an
     # escape hatch for e.g. a TLS-intercepting corporate proxy, not something any upstream needs.
@@ -110,7 +110,7 @@ class ServerConfig:
 
 class DisplayConfig:
     """Display and formatting configuration."""
-    
+
     # Default number of records to display in list responses
     DEFAULT_DISPLAY_LIMIT: Final[int] = int(os.getenv(
         'DISPLAY_LIMIT',
@@ -120,7 +120,7 @@ class DisplayConfig:
 
 class TestConfig:
     """Test-specific configuration."""
-    
+
     # Delay between test requests (seconds)
     TEST_DELAY: Final[float] = float(os.getenv(
         'PYTEST_DELAY_SECONDS',

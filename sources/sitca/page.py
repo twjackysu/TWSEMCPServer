@@ -5,7 +5,7 @@ error page) and is not kept in the cache.
 """
 
 import re
-from typing import Any, List
+from typing import Any
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
@@ -24,7 +24,7 @@ def fetch_page(client: TWSEAPIClient, url: str, timeout: float = 60, **request: 
     return body.decode("utf-8", errors="replace")
 
 
-def offered_months(html: str, select: str, page: str) -> List[str]:
+def offered_months(html: str, select: str, page: str) -> list[str]:
     """The YYYYMM periods the ``select`` control of ``page`` offers, newest first."""
     found = re.search(rf'name="{re.escape(FIELD_PREFIX + select)}"[^>]*>(.*?)</select>', html, re.S)
     months = re.findall(r'<option[^>]*value="(\d{6})"', found.group(1)) if found else []

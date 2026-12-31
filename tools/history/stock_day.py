@@ -1,7 +1,6 @@
 """Historical daily OHLCV data for individual stocks."""
 
 from datetime import datetime
-from typing import Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient
 from toolkit import RequiredTradingDate, StockCode, handle_api_errors
@@ -13,7 +12,7 @@ def _text(value) -> str:
     return "--" if value is None else str(value)
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register historical stock day tools."""
     _client = client or TWSEAPIClient.get_instance()
 

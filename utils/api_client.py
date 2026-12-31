@@ -5,7 +5,8 @@ import requests
 import logging
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional, TypeVar
+from typing import Any, Optional, TypeVar
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 from .types import TWSEDataItem
@@ -61,17 +62,17 @@ def throttle_key(url: str) -> str:
 
 class TWSEAPIClient:
     """Client for Taiwan Stock Exchange API."""
-    
+
     # What get_instance() hands out: the client of a tool module registered without one
     _instance: Optional['TWSEAPIClient'] = None
-    
+
     def __init__(self,
                  base_url: str = APIConfig.BASE_URL,
                  user_agent: str = APIConfig.USER_AGENT,
                  request_interval: float = APIConfig.REQUEST_INTERVAL,
                  verify_ssl: bool = APIConfig.VERIFY_SSL,
                  cache_ttl: float = APIConfig.CACHE_TTL,
-                 breaker: Optional[CircuitBreaker] = None):
+                 breaker: CircuitBreaker | None = None):
         """Initialize the API client."""
         self.base_url = base_url
         self.user_agent = user_agent
@@ -84,14 +85,14 @@ class TWSEAPIClient:
         # Tools run in worker threads (see handle_api_errors), so every piece of shared
         # state below is guarded. One throttle clock and lock per site (throttle_key):
         # requests to one site stay one at a time and spaced, other sites proceed meanwhile.
-        self._site_locks: Dict[str, threading.Lock] = {}
+        self._site_locks: dict[str, threading.Lock] = {}
         self._site_locks_guard = threading.Lock()
-        self._last_request_at: Dict[str, float] = {}
+        self._last_request_at: dict[str, float] = {}
         # One pooled session per site (utils/http_transport.py), used only under that site's lock.
-        self._sessions: Dict[str, requests.Session] = {}
+        self._sessions: dict[str, requests.Session] = {}
         self._flight_locks = [threading.Lock() for _ in range(_FLIGHT_STRIPES)]
         # Parsed OpenAPI lists (fetch_data), by URL.
-        self._cache: ExpiringCache[List[TWSEDataItem]] = ExpiringCache()
+        self._cache: ExpiringCache[list[TWSEDataItem]] = ExpiringCache()
         # Raw response bodies for fetch_json / fetch_bytes calls that opt in with cache_ttl.
         # Bytes, not parsed objects, so no caller can mutate what another caller receives.
         self._response_cache: ExpiringCache[bytes] = ExpiringCache(
@@ -128,13 +129,13 @@ class TWSEAPIClient:
     def _request(
         self,
         url: str,
-        params: Optional[Dict[str, Any]] = None,
-        headers: Optional[Dict[str, str]] = None,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
         timeout: float = APIConfig.DEFAULT_TIMEOUT,
         method: str = "GET",
-        data: Optional[Dict[str, Any]] = None,
-        json_body: Optional[Dict[str, Any]] = None,
-        session: Optional[requests.Session] = None,
+        data: dict[str, Any] | None = None,
+        json_body: dict[str, Any] | None = None,
+        session: requests.Session | None = None,
         expect_json: bool = False,
     ) -> requests.Response:
         """Throttle, send GET/POST, stamp last-request time, and return the response.
@@ -227,7 +228,7 @@ class TWSEAPIClient:
                 return result
         return read(body)
 
-    def fetch_data(self, endpoint: str, timeout: float = APIConfig.DEFAULT_TIMEOUT) -> List[TWSEDataItem]:
+    def fetch_data(self, endpoint: str, timeout: float = APIConfig.DEFAULT_TIMEOUT) -> list[TWSEDataItem]:
         """Fetch from a TWSE OpenAPI endpoint (base_url-relative) and normalise to a list.
 
         Results are cached in-memory per endpoint for ``self.cache_ttl`` seconds. OpenAPI
@@ -255,7 +256,7 @@ class TWSEAPIClient:
                     self._cache.put(url, rows, self.cache_ttl)
         return list(rows)
 
-    def fetch_company_data(self, endpoint: str, code: str, timeout: float = APIConfig.DEFAULT_TIMEOUT) -> Optional[TWSEDataItem]:
+    def fetch_company_data(self, endpoint: str, code: str, timeout: float = APIConfig.DEFAULT_TIMEOUT) -> TWSEDataItem | None:
         """Fetch one company's record from a list endpoint, or None if absent.
 
         Failures propagate deliberately. ``None`` means "this endpoint has no row
@@ -270,7 +271,7 @@ class TWSEAPIClient:
             if isinstance(item, dict) and code in (item.get("公司代號"), item.get("Code"), item.get("權證代號"))
         ), None)
 
-    def fetch_latest_market_data(self, endpoint: str, count: Optional[int] = None, timeout: float = APIConfig.DEFAULT_TIMEOUT) -> List[TWSEDataItem]:
+    def fetch_latest_market_data(self, endpoint: str, count: int | None = None, timeout: float = APIConfig.DEFAULT_TIMEOUT) -> list[TWSEDataItem]:
         """Fetch the trailing ``count`` records of a list endpoint.
 
         As with ``fetch_company_data``, failures propagate rather than degrading
@@ -282,12 +283,12 @@ class TWSEAPIClient:
     def fetch_json(
         self,
         url: str,
-        params: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         timeout: float = APIConfig.DEFAULT_TIMEOUT,
-        headers: Optional[Dict[str, str]] = None,
-        json_body: Optional[Dict[str, Any]] = None,
+        headers: dict[str, str] | None = None,
+        json_body: dict[str, Any] | None = None,
         cache_ttl: float = 0,
-        data: Optional[Dict[str, Any]] = None,
+        data: dict[str, Any] | None = None,
     ) -> Any:
         """Fetch raw JSON from an arbitrary full URL (not base_url-relative).
 
@@ -309,13 +310,13 @@ class TWSEAPIClient:
     def fetch_bytes(
         self,
         url: str,
-        data: Optional[Dict[str, Any]] = None,
-        params: Optional[Dict[str, Any]] = None,
-        headers: Optional[Dict[str, str]] = None,
+        data: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
         timeout: float = APIConfig.DEFAULT_TIMEOUT,
         method: str = "GET",
         cache_ttl: float = 0,
-        session: Optional[requests.Session] = None,
+        session: requests.Session | None = None,
         cache_if: Callable[[bytes], bool] = _always,
     ) -> bytes:
         """Fetch raw response bytes from an arbitrary full URL, supporting POST form submissions.
@@ -327,7 +328,7 @@ class TWSEAPIClient:
         A ``session`` makes the call stateful (cookies persist), so it is never cached.
         """
         try:
-            request: Dict[str, Any] = dict(params=params, data=data, headers=headers, timeout=timeout, method=method)
+            request: dict[str, Any] = dict(params=params, data=data, headers=headers, timeout=timeout, method=method)
             if session is not None:
                 return self._request(url, session=session, **request).content
             return self._fetch(url, bytes, cache_ttl, cache_if, **request)

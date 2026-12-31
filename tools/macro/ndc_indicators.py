@@ -4,7 +4,7 @@ The files come from data.gov.tw (index.ndc.gov.tw blocks bots) and are read thro
 ``sources.ndc.indicators``.
 """
 
-from typing import Annotated, Optional
+from typing import Annotated
 from fastmcp import FastMCP
 from utils import TWSEAPIClient
 from pydantic import Field
@@ -24,7 +24,7 @@ def format_monthly_table(table: MonthlyTable, months: int, title: str) -> str:
     return "\n".join(lines)
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register NDC business-cycle and PMI tools."""
     _client = client or TWSEAPIClient.get_instance()
 

@@ -10,7 +10,6 @@ openapi counterpart among our tools; it mirrors get_foreign_holdings for listed 
 """
 
 from decimal import Decimal
-from typing import Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient, format_list_response, plain, printed, DEFAULT_DISPLAY_LIMIT
 from toolkit import Limit, Offset, StockCode, TradingDate, handle_api_errors, select_stocks
@@ -18,7 +17,7 @@ from sources.tpex.pe_qry_date import OtcValuation, otc_valuation_ratios
 from sources.tpex.qfii import OtcForeignHolding, otc_foreign_holdings
 
 
-def _number(value: Optional[Decimal]) -> str:
+def _number(value: Decimal | None) -> str:
     return "N/A" if value is None else f"{value:f}"  # as TPEx prints it: no separators, all its decimals
 
 
@@ -30,7 +29,7 @@ def format_valuation(v: OtcValuation) -> str:
     )
 
 
-def _percent(value: Optional[Decimal]) -> str:
+def _percent(value: Decimal | None) -> str:
     return f"{plain(value, blank='N/A')}%"  # TPEx prints "87.86%", "100%"
 
 
@@ -42,7 +41,7 @@ def format_holding(h: OtcForeignHolding) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register TPEx valuation and foreign-holding tools."""
     _client = client or TWSEAPIClient.get_instance()
 

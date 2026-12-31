@@ -8,7 +8,6 @@ larger) and has 均價 and 次日參考價, while the website's afterTrading/otc
 """
 
 from decimal import Decimal
-from typing import Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, plain, printed
 from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
@@ -21,7 +20,7 @@ from sources.tpex.openapi import OtcClose, otc_daily_closes
 
 
 def format_latest(q: OtcClose) -> str:
-    def price(value: Optional[Decimal]) -> str:
+    def price(value: Decimal | None) -> str:
         return plain(value, blank="---")  # how TPEx marks a price without a trade
 
     return (
@@ -32,7 +31,7 @@ def format_latest(q: OtcClose) -> str:
 
 
 def format_past(q: OtcQuote) -> str:
-    def price(value: Optional[Decimal]) -> str:
+    def price(value: Decimal | None) -> str:
         return printed(value, blank="----")  # how TPEx marks a price without a trade
 
     return (
@@ -42,7 +41,7 @@ def format_past(q: OtcQuote) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register OTC daily close tools."""
     _client = client or TWSEAPIClient.get_instance()
 

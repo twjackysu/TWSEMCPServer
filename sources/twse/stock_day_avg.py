@@ -15,7 +15,6 @@ or a month without trades, answers with another ``stat`` and nothing else. Same 
 from dataclasses import dataclass
 from datetime import date as Date
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import parse_roc_date, taipei_today
@@ -35,18 +34,18 @@ AVERAGE_LABEL = "月平均收盤價"
 @dataclass(frozen=True)
 class DailyClose:
     day: Date
-    close: Optional[Decimal]     # 收盤價 as published ("1,065.00" → 1065.00); None on "--"
+    close: Decimal | None     # 收盤價 as published ("1,065.00" → 1065.00); None on "--"
 
 
 @dataclass(frozen=True)
 class MonthlyCloses:
     date: str                    # YYYYMMDD TWSE served
     title: str                   # "114年01月 2330 台積電 日收盤價及月平均收盤價"
-    closes: List[DailyClose]
-    average: Optional[Decimal]   # 月平均收盤價, printed by TWSE without thousands separators
+    closes: list[DailyClose]
+    average: Decimal | None   # 月平均收盤價, printed by TWSE without thousands separators
 
 
-def monthly_closes(client: TWSEAPIClient, code: str, date: str = "") -> Optional[MonthlyCloses]:
+def monthly_closes(client: TWSEAPIClient, code: str, date: str = "") -> MonthlyCloses | None:
     """``code``'s closes in the month of ``date`` (YYYYMMDD; "" = this month) and their average, or None when
     TWSE has none (not a listed code, no trades that month). Raises ``UpstreamFormatError`` if the reply changed."""
     params = {"response": "json", "stockNo": code}

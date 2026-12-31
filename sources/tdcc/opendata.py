@@ -15,7 +15,6 @@ import csv
 import io
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient, is_not_html
 from utils.errors import UpstreamFormatError
@@ -34,10 +33,10 @@ FIELDS = ("資料日期", "證券代號", "持股分級", "人數", "股數", "�
 @dataclass(frozen=True)
 class Distribution:
     date: date                  # 資料日期
-    levels: List[LevelHolding]  # in the file's order (持股分級 1–17)
+    levels: list[LevelHolding]  # in the file's order (持股分級 1–17)
 
 
-def latest_distribution(client: TWSEAPIClient, code: str) -> Optional[Distribution]:
+def latest_distribution(client: TWSEAPIClient, code: str) -> Distribution | None:
     """``code``'s distribution in the latest week's file, or None when the file has no rows for it. Raises
     ``UpstreamFormatError`` on a changed header or a row that does not read as numbers."""
     body = client.fetch_bytes(URL, timeout=60, cache_ttl=CACHE_TTL, cache_if=is_not_html)
@@ -47,8 +46,8 @@ def latest_distribution(client: TWSEAPIClient, code: str) -> Optional[Distributi
         raise UpstreamFormatError(f"{SOURCE} 是空檔案")
     col = column_index(header, FIELDS, SOURCE)
     width, security = len(header), col["證券代號"]
-    day: Optional[date] = None
-    levels: List[LevelHolding] = []
+    day: date | None = None
+    levels: list[LevelHolding] = []
     for r in rows:
         if not r:
             continue

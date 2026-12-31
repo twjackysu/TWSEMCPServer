@@ -1,10 +1,10 @@
 """Type definitions for TWSE API data structures."""
 
-from typing import Any, Dict, Protocol
+from typing import Any, Protocol
 
 # One record of a TWSE OpenAPI list: the endpoint's published field names (Chinese or English,
 # different for every endpoint) to their values, as the JSON gave them.
-TWSEDataItem = Dict[str, Any]
+TWSEDataItem = dict[str, Any]
 
 
 class DataFormatter(Protocol):

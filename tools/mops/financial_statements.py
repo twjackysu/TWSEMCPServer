@@ -6,7 +6,7 @@ statement at all. MOPS's t164sb03/04/05 cover listed, OTC, emerging and public c
 every industry, for the latest quarter or any past one; ``sources.mops.financial_statements`` reads them.
 """
 
-from typing import Annotated, Optional
+from typing import Annotated
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import Field
@@ -41,7 +41,7 @@ def format_statement(statement: FinancialStatement, code: str, statement_name: s
     return "\n".join(lines)
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register MOPS financial statement tools."""
     _client = client or TWSEAPIClient.get_instance()
 

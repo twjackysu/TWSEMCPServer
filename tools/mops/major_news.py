@@ -10,7 +10,7 @@ read through ``sources.mops.major_news``.
 """
 
 from datetime import timedelta
-from typing import Literal, Optional
+from typing import Literal
 from fastmcp import FastMCP
 from sources.mops.major_news import NewsLink, company_news, market_news, news_detail
 from utils import TWSEAPIClient, format_titled_list, truncate
@@ -34,7 +34,7 @@ def _one_line(text) -> str:
     return " ".join(str(text).split())
 
 
-def format_detail(client: TWSEAPIClient, link: Optional[NewsLink]) -> str:
+def format_detail(client: TWSEAPIClient, link: NewsLink | None) -> str:
     """Full text of one announcement from its 詳細資料 link, "" when it has none."""
     d = news_detail(client, link) if link else None
     if d is None:
@@ -79,7 +79,7 @@ def market_reply(client: TWSEAPIClient, date: str, market: str, limit: int, offs
         limit, offset, data_type=f"{served} 的重大訊息", note="指定 code 可看各則全文", unit="則")
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool

@@ -20,7 +20,7 @@ by name.
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Dict, List, Optional, Sequence
+from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.taifex import TAIFEX_DOWNLOAD_BASE
@@ -55,18 +55,18 @@ BUY_SELL_FIELDS = (
 class Positions:
     """One identity's trades and open interest: lots, and amounts in the page's unit. On the calls/puts page
     long = 買方, short = 賣方."""
-    long_volume: Optional[int]
-    long_value: Optional[Decimal]
-    short_volume: Optional[int]
-    short_value: Optional[Decimal]
-    net_volume: Optional[int]
-    net_value: Optional[Decimal]
-    long_oi: Optional[int]
-    long_oi_value: Optional[Decimal]
-    short_oi: Optional[int]
-    short_oi_value: Optional[Decimal]
-    net_oi: Optional[int]
-    net_oi_value: Optional[Decimal]
+    long_volume: int | None
+    long_value: Decimal | None
+    short_volume: int | None
+    short_value: Decimal | None
+    net_volume: int | None
+    net_value: Decimal | None
+    long_oi: int | None
+    long_oi_value: Decimal | None
+    short_oi: int | None
+    short_oi_value: Decimal | None
+    net_oi: int | None
+    net_oi_value: Decimal | None
 
 
 @dataclass(frozen=True)
@@ -96,7 +96,7 @@ class ContractPositions:
     call_put: str = ""   # 買賣權別 CALL / PUT on the calls/puts page
 
 
-def _positions(r: List[str], col: Dict[str, int], names: Sequence[str]) -> Positions:
+def _positions(r: list[str], col: dict[str, int], names: Sequence[str]) -> Positions:
     def at(i: int) -> str:
         return r[col[names[i]]]
     return Positions(
@@ -109,7 +109,7 @@ def _positions(r: List[str], col: Dict[str, int], names: Sequence[str]) -> Posit
     )
 
 
-def institutional_totals(client: TWSEAPIClient, start: date, end: date) -> Optional[List[IdentityPositions]]:
+def institutional_totals(client: TWSEAPIClient, start: date, end: date) -> list[IdentityPositions] | None:
     """totalTableDateDown from ``start`` to ``end``, or None when TAIFEX has no data for it."""
     fields = long_short_fields("百萬元")
     table = download_table(client, TOTAL_TABLE_DATE_DOWN_URL, "totalTableDateDown", ("日期", "身份別") + fields,
@@ -124,7 +124,7 @@ def institutional_totals(client: TWSEAPIClient, start: date, end: date) -> Optio
     ) for r in rows]
 
 
-def institutional_split(client: TWSEAPIClient, start: date, end: date) -> Optional[List[SplitPositions]]:
+def institutional_split(client: TWSEAPIClient, start: date, end: date) -> list[SplitPositions] | None:
     """futAndOptDateDown from ``start`` to ``end``, or None when TAIFEX has no data for it."""
     futures, options = long_short_fields("千元", "期貨"), long_short_fields("千元", "選擇權")
     table = download_table(client, FUT_AND_OPT_DATE_DOWN_URL, "futAndOptDateDown",
@@ -141,7 +141,7 @@ def institutional_split(client: TWSEAPIClient, start: date, end: date) -> Option
 
 
 def _contract_positions(client: TWSEAPIClient, url: str, source: str, start: date, end: date, code: str,
-                        call_put: bool) -> Optional[List[ContractPositions]]:
+                        call_put: bool) -> list[ContractPositions] | None:
     fields = BUY_SELL_FIELDS if call_put else long_short_fields("千元")
     keys = ("日期", "商品名稱", "身份別") + (("買賣權別",) if call_put else ())
     table = download_table(client, url, source, keys + fields, start, end, commodityId=code)
@@ -158,18 +158,18 @@ def _contract_positions(client: TWSEAPIClient, url: str, source: str, start: dat
 
 
 def futures_contract_positions(client: TWSEAPIClient, start: date, end: date,
-                               code: str = "") -> Optional[List[ContractPositions]]:
+                               code: str = "") -> list[ContractPositions] | None:
     """futContractsDateDown for futures contract ``code`` (TXF, MXF …; "" = every contract), or None."""
     return _contract_positions(client, FUT_CONTRACTS_DATE_DOWN_URL, "futContractsDateDown", start, end, code, False)
 
 
 def option_contract_positions(client: TWSEAPIClient, start: date, end: date,
-                              code: str = "") -> Optional[List[ContractPositions]]:
+                              code: str = "") -> list[ContractPositions] | None:
     """optContractsDateDown for option contract ``code`` (TXO …; "" = every contract), or None."""
     return _contract_positions(client, OPT_CONTRACTS_DATE_DOWN_URL, "optContractsDateDown", start, end, code, False)
 
 
 def calls_puts_positions(client: TWSEAPIClient, start: date, end: date,
-                         code: str = "") -> Optional[List[ContractPositions]]:
+                         code: str = "") -> list[ContractPositions] | None:
     """callsAndPutsDateDown for option contract ``code`` ("" = every contract), CALL and PUT rows apart, or None."""
     return _contract_positions(client, CALLS_AND_PUTS_DATE_DOWN_URL, "callsAndPutsDateDown", start, end, code, True)

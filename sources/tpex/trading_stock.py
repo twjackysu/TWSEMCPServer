@@ -19,7 +19,6 @@ thousands of shares and value in NT$ thousands, and 漲跌 has no "+" sign. The 
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import parse_roc_date, slash_date
@@ -40,24 +39,24 @@ VOLUME_FIELDS = ("成交張數", "成交仟股")  # from 2025-01 / before
 @dataclass(frozen=True)
 class TradingStockRow:
     day: date
-    lots: Optional[int]             # 成交張數 / 成交仟股 (1 張 = 1,000 shares)
-    value_thousands: Optional[int]  # 成交仟元 (NT$ thousand)
-    open: Optional[Decimal]         # Decimal keeps the printed digits ("1085.00"); None on "--"
-    high: Optional[Decimal]
-    low: Optional[Decimal]
-    close: Optional[Decimal]
+    lots: int | None             # 成交張數 / 成交仟股 (1 張 = 1,000 shares)
+    value_thousands: int | None  # 成交仟元 (NT$ thousand)
+    open: Decimal | None         # Decimal keeps the printed digits ("1085.00"); None on "--"
+    high: Decimal | None
+    low: Decimal | None
+    close: Decimal | None
     change: str                     # 漲跌 exactly as published: "50.00", "-0.50", "0.00"
-    transactions: Optional[int]     # 筆數
+    transactions: int | None     # 筆數
 
 
 @dataclass(frozen=True)
 class TradingStockMonth:
     code: str
     name: str                       # "" if TPEx gives none
-    rows: List[TradingStockRow]
+    rows: list[TradingStockRow]
 
 
-def trading_stock_month(client: TWSEAPIClient, code: str, year: int, month: int) -> Optional[TradingStockMonth]:
+def trading_stock_month(client: TWSEAPIClient, code: str, year: int, month: int) -> TradingStockMonth | None:
     """``code``'s trading days in ``year``-``month``, or None when TPEx has none (not an OTC code,
     or no trades that month). Raises ``UpstreamFormatError`` if the reply's shape or columns changed."""
     resp = client.fetch_json(

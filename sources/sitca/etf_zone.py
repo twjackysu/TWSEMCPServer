@@ -18,7 +18,7 @@ with thousands separators. The 原幣 columns are 0 for funds in NT$, so only th
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Dict, List, Optional, Sequence
+from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
@@ -77,12 +77,12 @@ class EtfMonth:
         return self.subscribed - self.redeemed
 
 
-def _months(client: TWSEAPIClient, page: str) -> List[str]:
+def _months(client: TWSEAPIClient, page: str) -> list[str]:
     return offered_months(fetch_page(client, f"{BASE_URL}/{page}"), "ddlYM", page)
 
 
 def _rows(client: TWSEAPIClient, page: str, ym: str, fields: Sequence[str], code: str = "",
-          fund_id: str = "") -> List[Dict[str, str]]:
+          fund_id: str = "") -> list[dict[str, str]]:
     """The grid's data rows, each as {field: cell}."""
     params = {"txtYM": ym, "txtcomid": "", "txtfund": f"{fund_id}," if fund_id else "",
               "txtemcode": f"{code}," if code else "", "txtkeyword": "", "txtR1": "1", "txtR2": "1"}
@@ -103,19 +103,19 @@ def _amount(cell: str) -> Decimal:
     return decimal_or_none(cell) or Decimal(0)
 
 
-def etf_infos(client: TWSEAPIClient) -> List[EtfInfo]:
+def etf_infos(client: TWSEAPIClient) -> list[EtfInfo]:
     """Every ETF's basic information; funds without a 證券代號 yet are left out."""
     ym = _months(client, "etf_info.aspx")[0]
     return [EtfInfo(*(r[f] for f in INFO_FIELDS)) for r in _rows(client, "etf_info2.aspx", ym, INFO_FIELDS)
             if _code(r["證券代號"])]
 
 
-def report_months(client: TWSEAPIClient) -> List[str]:
+def report_months(client: TWSEAPIClient) -> list[str]:
     """The YYYYMM months with a monthly report, newest first."""
     return _months(client, "etf_statement.aspx")
 
 
-def monthly_report(client: TWSEAPIClient, ym: str, code: str = "", fund_id: str = "") -> List[EtfMonth]:
+def monthly_report(client: TWSEAPIClient, ym: str, code: str = "", fund_id: str = "") -> list[EtfMonth]:
     """The monthly report of ``ym`` (one of ``report_months``) for one ETF, by ``code`` or by ``fund_id`` (基金統編, the
     only way in months without codes), or for every ETF. A fund with several share classes has a row per class."""
     return [EtfMonth(
@@ -129,6 +129,6 @@ def monthly_report(client: TWSEAPIClient, ym: str, code: str = "", fund_id: str 
     ) for r in _rows(client, "etf_statement2.aspx", ym, STATEMENT_FIELDS, code, fund_id)]
 
 
-def etf_month(client: TWSEAPIClient, ym: str, code: str) -> Optional[EtfMonth]:
+def etf_month(client: TWSEAPIClient, ym: str, code: str) -> EtfMonth | None:
     """``code``'s row in the report of ``ym``, or None (not a SITCA fund, or a month without codes)."""
     return next(iter(monthly_report(client, ym, code=code)), None)

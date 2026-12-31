@@ -13,7 +13,6 @@ is the factor by which every earlier price is multiplied for a backward-adjusted
 
 from dataclasses import dataclass, replace
 from datetime import date
-from typing import List, Optional, Tuple
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import taipei_today
@@ -28,10 +27,10 @@ from sources.twse.twt49u import exright_results
 @dataclass(frozen=True)
 class Bar:
     day: date
-    open: Optional[float]
-    high: Optional[float]
-    low: Optional[float]
-    close: Optional[float]
+    open: float | None
+    high: float | None
+    low: float | None
+    close: float | None
     volume: float  # shares
 
 
@@ -47,7 +46,7 @@ class ExRightEvent:
         return self.reference / self.close_before
 
 
-def months_back(count: int, end: Optional[date] = None) -> List[Tuple[int, int]]:
+def months_back(count: int, end: date | None = None) -> list[tuple[int, int]]:
     """The last ``count`` calendar months up to ``end`` (default: this month), oldest first."""
     end = end or taipei_today().date()
     y, m = end.year, end.month
@@ -58,7 +57,7 @@ def months_back(count: int, end: Optional[date] = None) -> List[Tuple[int, int]]
     return out[::-1]
 
 
-def _listed_month(client: TWSEAPIClient, code: str, y: int, m: int) -> Tuple[Optional[str], List[Bar]]:
+def _listed_month(client: TWSEAPIClient, code: str, y: int, m: int) -> tuple[str | None, list[Bar]]:
     month = stock_day_month(client, code, y, m)
     if month is None:
         return None, []
@@ -67,7 +66,7 @@ def _listed_month(client: TWSEAPIClient, code: str, y: int, m: int) -> Tuple[Opt
     return month.name, bars
 
 
-def _otc_month(client: TWSEAPIClient, code: str, y: int, m: int) -> Tuple[Optional[str], List[Bar]]:
+def _otc_month(client: TWSEAPIClient, code: str, y: int, m: int) -> tuple[str | None, list[Bar]]:
     month = trading_stock_month(client, code, y, m)
     if month is None:
         return None, []
@@ -76,7 +75,7 @@ def _otc_month(client: TWSEAPIClient, code: str, y: int, m: int) -> Tuple[Option
     return month.name or None, bars
 
 
-def fetch_daily_bars(client: TWSEAPIClient, code: str, months: List[Tuple[int, int]]) -> Tuple[Optional[str], str, List[Bar]]:
+def fetch_daily_bars(client: TWSEAPIClient, code: str, months: list[tuple[int, int]]) -> tuple[str | None, str, list[Bar]]:
     """Daily bars for ``months`` (oldest first). Returns (market, name, bars) or (None, "", [])
     when the code trades on neither market in the most recent months requested.
 
@@ -96,13 +95,13 @@ def fetch_daily_bars(client: TWSEAPIClient, code: str, months: List[Tuple[int, i
     if not market:
         return None, "", []
     fetch = _listed_month if market == LISTED else _otc_month
-    bars: List[Bar] = []
+    bars: list[Bar] = []
     for y, m in months:
         bars += fetched.get((y, m)) or fetch(client, code, y, m)[1]
     return market, name, sorted(bars, key=lambda b: b.day)
 
 
-def fetch_exright_events(client: TWSEAPIClient, market: str, code: str, start: date, end: date) -> List[ExRightEvent]:
+def fetch_exright_events(client: TWSEAPIClient, market: str, code: str, start: date, end: date) -> list[ExRightEvent]:
     """Ex-rights / ex-dividend results for ``code`` between ``start`` and ``end``."""
     results = (exright_results(client, start, end).results if market == LISTED
                else otc_exright_results(client, start, end).results)
@@ -111,7 +110,7 @@ def fetch_exright_events(client: TWSEAPIClient, market: str, code: str, start: d
     return sorted(events, key=lambda e: e.day)
 
 
-def adjust_bars(bars: List[Bar], events: List[ExRightEvent]) -> List[Bar]:
+def adjust_bars(bars: list[Bar], events: list[ExRightEvent]) -> list[Bar]:
     """Backward-adjust prices: each bar before an ex-date is multiplied by that event's factor."""
     out = []
     for b in bars:
@@ -127,5 +126,5 @@ def adjust_bars(bars: List[Bar], events: List[ExRightEvent]) -> List[Bar]:
     return out
 
 
-def _scaled(price: Optional[float], factor: float) -> Optional[float]:
+def _scaled(price: float | None, factor: float) -> float | None:
     return None if price is None else round(price * factor, 4)

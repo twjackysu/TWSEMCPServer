@@ -11,7 +11,7 @@ against the daily market report: the night session matches within 0.3%; the day 
 
 import threading
 from collections import OrderedDict
-from typing import Dict, List, Literal, Optional, Tuple
+from typing import Literal
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -43,13 +43,13 @@ def _contracts(volume: float) -> str:
     return f"{volume / 2:,.0f}"
 
 
-def build_bars(ticks: List[Trade], interval: int, start_minute: int, end_minute: int) -> List[dict]:
+def build_bars(ticks: list[Trade], interval: int, start_minute: int, end_minute: int) -> list[dict]:
     """Bucket chronologically ordered ticks into OHLCV bars aligned to the session start.
 
     The closing call auction prints exactly at the session end (13:45:00); it closes the last
     bar instead of opening a one-trade bar of its own.
     """
-    bars: "OrderedDict[Tuple[str, int], dict]" = OrderedDict()
+    bars: "OrderedDict[tuple[str, int], dict]" = OrderedDict()
     length = (end_minute - start_minute) % (24 * 60)
     for date, _month, hhmmss, price, volume in ticks:
         minutes = hhmmss // 10000 * 60 + hhmmss // 100 % 100
@@ -69,7 +69,7 @@ def build_bars(ticks: List[Trade], interval: int, start_minute: int, end_minute:
     return list(bars.values())
 
 
-def summarize(ticks: List[Trade]) -> str:
+def summarize(ticks: list[Trade]) -> str:
     first, last = ticks[0], ticks[-1]
     high = max(ticks, key=lambda t: t.price)
     low = min(ticks, key=lambda t: t.price)
@@ -87,7 +87,7 @@ def summarize(ticks: List[Trade]) -> str:
     )
 
 
-def format_session(label: str, ticks: List[Trade], interval: int, start_minute: int, end_minute: int) -> List[str]:
+def format_session(label: str, ticks: list[Trade], interval: int, start_minute: int, end_minute: int) -> list[str]:
     bars = build_bars(ticks, interval, start_minute, end_minute)
     lines = [f"▍{label}", summarize(ticks)]
     busiest = sorted(bars, key=lambda b: b["volume"], reverse=True)[:3]
@@ -112,10 +112,10 @@ class ParsedDays:
 
     def __init__(self, client: TWSEAPIClient):
         self._client = client
-        self._parsed: "OrderedDict[Tuple[str, str], List[Trade]]" = OrderedDict()
+        self._parsed: "OrderedDict[tuple[str, str], list[Trade]]" = OrderedDict()
         self._lock = threading.Lock()
 
-    def ticks(self, day: str, contract: str) -> List[Trade]:
+    def ticks(self, day: str, contract: str) -> list[Trade]:
         key = (day, contract)
         with self._lock:
             ticks = self._parsed.get(key)
@@ -132,7 +132,7 @@ class ParsedDays:
         # Return our own result: another call may evict `key` before we could read it back.
         return ticks
 
-    def latest_day(self, days: List[str], session: str) -> str:
+    def latest_day(self, days: list[str], session: str) -> str:
         """The newest of ``days`` that has ``session``. Before the day session opens, the newest file holds only the
         night session of the evening before; TX tells which day already has its day session."""
         if session == "night":
@@ -140,14 +140,14 @@ class ParsedDays:
         return next((d for d in days[:3] if any(session_of(t.time) == "day" for t in self.ticks(d, "TX"))), days[0])
 
 
-def busiest_month(ticks: List[Trade]) -> str:
-    volume: Dict[str, int] = {}
+def busiest_month(ticks: list[Trade]) -> str:
+    volume: dict[str, int] = {}
     for t in ticks:
         volume[t.month] = volume.get(t.month, 0) + t.volume
     return max(volume, key=lambda m: volume[m])
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register the futures intraday tool."""
     _client = client or TWSEAPIClient.get_instance()
     parsed = ParsedDays(_client)

@@ -6,7 +6,6 @@ request, so a range is fetched month by month; the span is capped to keep a sing
 call to a handful of seconds under the client's rate limit. Read through ``sources.mops.monthly_revenue``.
 """
 
-from typing import Optional, Tuple
 from fastmcp import FastMCP
 from sources.mops.monthly_revenue import MonthlyRevenue, monthly_revenue
 from utils import TWSEAPIClient
@@ -18,11 +17,11 @@ MAX_MONTHS = 12
 REVENUE_BUDGET = 60  # seconds for one call's requests: one per month, up to 13
 
 
-def previous_month(y: int, m: int) -> Tuple[int, int]:
+def previous_month(y: int, m: int) -> tuple[int, int]:
     return (y - 1, 12) if m == 1 else (y, m - 1)
 
 
-def format_month(label: str, revenue: Optional[MonthlyRevenue], prev: Optional[MonthlyRevenue]) -> str:
+def format_month(label: str, revenue: MonthlyRevenue | None, prev: MonthlyRevenue | None) -> str:
     """One output line: MOPS's own 項目:值 pairs, plus 月增率 when the prior month is known."""
     if revenue is None or not revenue.items:
         return f"{label}: 尚未公告或查無資料"
@@ -34,7 +33,7 @@ def format_month(label: str, revenue: Optional[MonthlyRevenue], prev: Optional[M
     return f"{label} | " + " | ".join(pairs)
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register MOPS monthly revenue tools."""
     _client = client or TWSEAPIClient.get_instance()
 

@@ -1,7 +1,8 @@
 """Decorators for error handling and common patterns."""
 
 from functools import wraps
-from typing import Callable, TypeVar, ParamSpec
+from typing import TypeVar, ParamSpec
+from collections.abc import Callable
 import logging
 
 from fastmcp.exceptions import ToolError

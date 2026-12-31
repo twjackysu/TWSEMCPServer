@@ -9,7 +9,6 @@ Neither page has a contract filter (any extra field is ignored), so every reques
 commodities (~340 futures, ~36 options) and filtering is local.
 """
 
-from typing import List, Optional, Union
 from fastmcp import FastMCP
 from sources.taifex.large_traders import LargeTraderPosition, futures_large_traders, option_large_traders
 from utils import TWSEAPIClient, cap_rows, plain
@@ -37,7 +36,7 @@ def _positions(r: LargeTraderPosition) -> str:
             f"前十大: 多 {plain(r.top10_buy)} / 空 {plain(r.top10_sell)} | 市場總未平倉: {plain(r.market_oi)}")
 
 
-def of_contract(rows: List[LargeTraderPosition], contract: str, kind: str, label: str) -> Union[List[LargeTraderPosition], str]:
+def of_contract(rows: list[LargeTraderPosition], contract: str, kind: str, label: str) -> list[LargeTraderPosition] | str:
     """``contract``'s rows, or the reply to give instead: the contracts there are, when it is blank or not among them."""
     contract = contract.strip().upper()
     if not contract:
@@ -48,7 +47,7 @@ def of_contract(rows: List[LargeTraderPosition], contract: str, kind: str, label
         f"查無契約 {contract} 在 {label} 的大額交易人資料（留空 contract 可列出可用代碼）")
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool

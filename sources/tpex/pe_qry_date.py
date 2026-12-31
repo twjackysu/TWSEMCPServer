@@ -15,7 +15,6 @@ A day without trading is an empty table.
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import slash_date
@@ -35,18 +34,18 @@ FISCAL = "財報年/季"  # from 2025-01-02
 class OtcValuation:
     code: str
     name: str
-    pe: Optional[Decimal]                  # 本益比; None ("N/A") without earnings
-    dividend_per_share: Optional[Decimal]  # 每股股利 (NT$, published to eight decimals)
+    pe: Decimal | None                  # 本益比; None ("N/A") without earnings
+    dividend_per_share: Decimal | None  # 每股股利 (NT$, published to eight decimals)
     dividend_year: str                     # 股利年度, ROC year as published ("113")
-    dividend_yield: Optional[Decimal]      # 殖利率(%)
-    pb: Optional[Decimal]                  # 股價淨值比; None ("N/A")
+    dividend_yield: Decimal | None      # 殖利率(%)
+    pb: Decimal | None                  # 股價淨值比; None ("N/A")
     fiscal: str                            # 財報年/季 ("113Q3"); "" before 2025-01-02
 
 
 @dataclass(frozen=True)
 class OtcValuationReport:
     date: str                     # the day TPEx answered for, YYYYMMDD
-    valuations: List[OtcValuation]  # empty on a day without trading
+    valuations: list[OtcValuation]  # empty on a day without trading
 
 
 def otc_valuation_ratios(client: TWSEAPIClient, date: str = "") -> OtcValuationReport:

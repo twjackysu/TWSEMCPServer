@@ -14,7 +14,6 @@ and the name, padded with spaces; the closing 合計 row is left out. Same layou
 """
 
 from dataclasses import dataclass
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.constants import SUMMARY_ROW_LABELS
@@ -33,20 +32,20 @@ FIELDS = ("證券名稱", "融券賣出成交/數量", "融券賣出成交/金�
 class ShortLendingSale:
     code: str
     name: str
-    short_volume: Optional[int]    # 融券賣出成交 數量
-    short_value: Optional[int]     # 融券賣出成交 金額 (元)
-    lending_volume: Optional[int]  # 借券賣出成交 數量
-    lending_value: Optional[int]   # 借券賣出成交 金額 (元)
+    short_volume: int | None    # 融券賣出成交 數量
+    short_value: int | None     # 融券賣出成交 金額 (元)
+    lending_volume: int | None  # 借券賣出成交 數量
+    lending_value: int | None   # 借券賣出成交 金額 (元)
 
 
 @dataclass(frozen=True)
 class ShortLendingSaleDay:
     date: str    # YYYYMMDD
     title: str   # "114年01月03日當日融券賣出與借券賣出成交量值"
-    sales: List[ShortLendingSale]  # without the 合計 row
+    sales: list[ShortLendingSale]  # without the 合計 row
 
 
-def short_lending_sales(client: TWSEAPIClient, date: str) -> Optional[ShortLendingSaleDay]:
+def short_lending_sales(client: TWSEAPIClient, date: str) -> ShortLendingSaleDay | None:
     """Every listed security's 融券賣出 and 借券賣出 on ``date`` (YYYYMMDD), or None when TWSE has none (not a
     trading day, before 2008-09-26). Raises ``UpstreamFormatError`` if the reply's columns changed."""
     resp = json_object(client.fetch_json(TWTASU_URL, params={"response": "json", "date": date}, cache_ttl=day_cache_ttl(date)), SOURCE)

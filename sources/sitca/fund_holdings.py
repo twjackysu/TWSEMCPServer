@@ -15,7 +15,6 @@ which is why names are compared through ``fund_name_key``.
 
 import re
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
 
 from utils.api_client import TWSEAPIClient
 from utils.parse import float_or_none
@@ -44,8 +43,8 @@ class Holding:
     kind: str                 # 標的種類 "國內上市", "政府公債"
     code: str                 # a Taiwan code, or an ISIN / Bloomberg code
     name: str
-    amount: Optional[float]   # NT$
-    weight: Optional[float]   # % of net assets
+    amount: float | None   # NT$
+    weight: float | None   # % of net assets
     weight_text: str          # the same as published ("57.35")
 
 
@@ -53,7 +52,7 @@ def _page(quarterly: bool) -> str:
     return QUARTERLY_PAGE if quarterly else MONTHLY_PAGE
 
 
-def holding_periods(client: TWSEAPIClient, quarterly: bool = False) -> List[str]:
+def holding_periods(client: TWSEAPIClient, quarterly: bool = False) -> list[str]:
     """The YYYYMM periods with holdings, newest first (quarter-end months when ``quarterly``)."""
     page = _page(quarterly)
     return offered_months(fetch_page(client, f"{BASE_URL}/{page}"), "ddlQ_YM", page)
@@ -65,7 +64,7 @@ def fund_name_key(name: str) -> str:
     return re.sub(r"\s", "", _SHARE_CLASS_RE.sub("", name))
 
 
-def _table(html: str) -> Tuple[List[str], Dict[str, List[List[str]]]]:
+def _table(html: str) -> tuple[list[str], dict[str, list[list[str]]]]:
     """(header, {fund name: its rows}) of a result page, a row one cell short belonging to the fund above it; the rows
     are without the fund name."""
     start = html.find("DTHeader")
@@ -77,8 +76,8 @@ def _table(html: str) -> Tuple[List[str], Dict[str, List[List[str]]]]:
     def clean(cell: str) -> str:
         return " ".join(_TAG_RE.sub(" ", cell.replace("<br>", " ")).replace("&nbsp;", " ").split())
 
-    header: List[str] = []
-    funds: Dict[str, List[List[str]]] = {}
+    header: list[str] = []
+    funds: dict[str, list[list[str]]] = {}
     current = None
     for row in _ROW_RE.findall(table):
         cells = [clean(c) for _attrs, c in _CELL_RE.findall(row)]
@@ -94,7 +93,7 @@ def _table(html: str) -> Tuple[List[str], Dict[str, List[List[str]]]]:
     return header, funds
 
 
-def parse_holdings(html: str) -> Optional[Dict[str, List[Holding]]]:
+def parse_holdings(html: str) -> dict[str, list[Holding]] | None:
     """{fund name as published: its holdings in the page's order}, None for a page without a result table. Raises
     ``UpstreamFormatError`` if a column is gone."""
     header, funds = _table(html)
@@ -111,12 +110,12 @@ def parse_holdings(html: str) -> Optional[Dict[str, List[Holding]]]:
 
 
 def holdings_by_class(client: TWSEAPIClient, ym: str, fund_class: str,
-                      quarterly: bool = False) -> Optional[Dict[str, List[Holding]]]:
+                      quarterly: bool = False) -> dict[str, list[Holding]] | None:
     """The holdings of every fund of one SITCA class (類型代號) in ``ym`` (one of ``holding_periods``), by fund name;
     None when the query gives no result table."""
     url = f"{BASE_URL}/{_page(quarterly)}"
 
-    def post(previous: str, form: Dict[str, str]) -> str:
+    def post(previous: str, form: dict[str, str]) -> str:
         return fetch_page(client, url, timeout=120, method="POST", data={**dict(_HIDDEN_RE.findall(previous)), **form})
 
     by_class = {FIELD_PREFIX + "ddlQ_YM": ym, FIELD_PREFIX + "rdo1": "rbClass"}

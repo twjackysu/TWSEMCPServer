@@ -1,12 +1,11 @@
 """Broker tools for TWSE data."""
 
-from typing import List, Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient, create_simple_list_formatter
 from toolkit import ListToolSpec, create_list_tool
 
 
-BROKER_TOOLS: List[ListToolSpec] = [
+BROKER_TOOLS: list[ListToolSpec] = [
     ListToolSpec(
         endpoint="/opendata/t187ap01", name="get_broker_service_personnel",
         summary="查詢券商業務別人員數。",
@@ -70,7 +69,7 @@ BROKER_TOOLS: List[ListToolSpec] = [
 ]
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register broker tools with the MCP instance."""
 
     for spec in BROKER_TOOLS:

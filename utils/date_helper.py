@@ -6,7 +6,6 @@ TWSE legacy APIs return dates in ROC format (e.g., "114/01/02" for 2025-01-02).
 
 import calendar
 from datetime import date, datetime, timedelta, timezone
-from typing import List, Optional, Tuple
 
 from .errors import InvalidArgument
 
@@ -53,13 +52,13 @@ def slash_date(ymd: str) -> str:
     return f"{ymd[:4]}/{ymd[4:6]}/{ymd[6:]}"
 
 
-def month_bounds(ymd: str) -> Tuple[str, str]:
+def month_bounds(ymd: str) -> tuple[str, str]:
     """'20240210' → ('20240201', '20240229'): the first and last day of its month."""
     last = calendar.monthrange(int(ymd[:4]), int(ymd[4:6]))[1]
     return f"{ymd[:6]}01", f"{ymd[:6]}{last:02d}"
 
 
-def month_span(start: str, end: str, max_months: int) -> List[Tuple[int, int]]:
+def month_span(start: str, end: str, max_months: int) -> list[tuple[int, int]]:
     """Every (year, month) from ``start`` to ``end`` (YYYYMM; ``end`` "" means ``start``), oldest first.
 
     ``InvalidArgument`` for a value that is not a month, a start after the end, or a span over ``max_months``.
@@ -80,7 +79,7 @@ def month_span(start: str, end: str, max_months: int) -> List[Tuple[int, int]]:
     return [(m // 12, m % 12 + 1) for m in months]
 
 
-def parse_roc_date(text: str) -> Optional[date]:
+def parse_roc_date(text: str) -> date | None:
     """'115/09/01' or '115年09月01日' → date(2026, 9, 1); None when it is not such a date."""
     parts = str(text).replace("年", "/").replace("月", "/").replace("日", "").strip().split("/")
     try:

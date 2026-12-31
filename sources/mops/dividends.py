@@ -16,7 +16,7 @@
 
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Literal
 
 from utils.api_client import TWSEAPIClient
 from utils.mops import leaf_titles, mops_post
@@ -48,17 +48,17 @@ _TAG_RE = re.compile(r"<[^>]+>")
 @dataclass(frozen=True)
 class Dividend:
     stock: str               # "2882A 國泰特" for preferred stock, "" for common stock
-    values: Dict[str, str]   # COLUMNS → the value as published, without HTML ("114年第4季", "6.00003573", "不適用")
+    values: dict[str, str]   # COLUMNS → the value as published, without HTML ("114年第4季", "6.00003573", "不適用")
 
 
 @dataclass(frozen=True)
 class DividendHistory:
     name: str                    # companyAbbreviation
-    common: List[Dividend]       # newest first
-    preferred: List[Dividend]
+    common: list[Dividend]       # newest first
+    preferred: list[Dividend]
 
 
-def _section(section: Optional[Dict[str, Any]], preferred: bool) -> List[Dividend]:
+def _section(section: dict[str, Any] | None, preferred: bool) -> list[Dividend]:
     data = (section or {}).get("data") or []
     if not data:
         return []
@@ -73,7 +73,7 @@ def _section(section: Optional[Dict[str, Any]], preferred: bool) -> List[Dividen
 
 
 def dividend_history(client: TWSEAPIClient, code: str, first_year: int, last_year: int,
-                     year_type: YearType = "dividend") -> Optional[DividendHistory]:
+                     year_type: YearType = "dividend") -> DividendHistory | None:
     """``code``'s distributions for the ROC years ``first_year`` to ``last_year``, counted by the year they belong to
     ("dividend") or the year the board resolved them ("board"); None when MOPS has no such company or years. Raises
     ``UpstreamFormatError`` if a column is gone or a row does not match the titles."""

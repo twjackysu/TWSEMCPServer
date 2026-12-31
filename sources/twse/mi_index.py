@@ -21,7 +21,6 @@ A non-trading day answers with another ``stat`` and no tables.
 import re
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.parse import decimal_or_none, int_or_none
@@ -45,7 +44,7 @@ def strip_tags(value) -> str:
     return _TAG_RE.sub("", str(value)).strip()
 
 
-def _signed(direction: str, points: Optional[Decimal]) -> Optional[Decimal]:
+def _signed(direction: str, points: Decimal | None) -> Decimal | None:
     return -points if points is not None and direction == "-" else points
 
 
@@ -53,19 +52,19 @@ def _signed(direction: str, points: Optional[Decimal]) -> Optional[Decimal]:
 class StockQuote:
     code: str
     name: str
-    volume: Optional[int]          # 成交股數
-    transactions: Optional[int]    # 成交筆數
-    value: Optional[int]           # 成交金額 (NT$)
-    open: Optional[Decimal]        # Decimal keeps the printed digits; None on "--"
-    high: Optional[Decimal]
-    low: Optional[Decimal]
-    close: Optional[Decimal]
+    volume: int | None          # 成交股數
+    transactions: int | None    # 成交筆數
+    value: int | None           # 成交金額 (NT$)
+    open: Decimal | None        # Decimal keeps the printed digits; None on "--"
+    high: Decimal | None
+    low: Decimal | None
+    close: Decimal | None
     direction: str                 # 漲跌(+/-) without its HTML: "+", "-", "" (unchanged) or "X" (除權息)
-    change_points: Optional[Decimal]  # 漲跌價差, unsigned as published
-    pe: Optional[Decimal]          # 本益比; None when blank
+    change_points: Decimal | None  # 漲跌價差, unsigned as published
+    pe: Decimal | None          # 本益比; None when blank
 
     @property
-    def change(self) -> Optional[Decimal]:
+    def change(self) -> Decimal | None:
         """漲跌價差 with its sign (negative when the direction is "-")."""
         return _signed(self.direction, self.change_points)
 
@@ -75,36 +74,36 @@ class QuoteTable:
     date: str                      # YYYYMMDD of the day the reply covers
     title: str
     group: str                     # what the title's 每日收盤行情(…) names: "半導體業", "全部(…)"
-    quotes: List[StockQuote]
+    quotes: list[StockQuote]
 
 
 @dataclass(frozen=True)
 class IndexQuote:
     name: str
-    close: Optional[Decimal]
+    close: Decimal | None
     direction: str                 # "+" / "-" / ""
-    change_points: Optional[Decimal]  # unsigned as published
-    change_pct: Optional[Decimal]  # signed as published
+    change_points: Decimal | None  # unsigned as published
+    change_pct: Decimal | None  # signed as published
     note: str                      # 特殊處理註記
 
     @property
-    def change(self) -> Optional[Decimal]:
+    def change(self) -> Decimal | None:
         return _signed(self.direction, self.change_points)
 
 
 @dataclass(frozen=True)
 class IndexTable:
     title: str                     # "115年09月30日 價格指數(臺灣證券交易所)", "報酬指數(跨市場)", …
-    quotes: List[IndexQuote]
+    quotes: list[IndexQuote]
 
 
 @dataclass(frozen=True)
 class IndexBoard:
     date: str                      # YYYYMMDD of the day the reply covers
-    tables: List[IndexTable]
+    tables: list[IndexTable]
 
 
-def _fetch(client: TWSEAPIClient, select: str, date: str) -> Optional[dict]:
+def _fetch(client: TWSEAPIClient, select: str, date: str) -> dict | None:
     params = {"response": "json", "type": select}
     if date:
         params["date"] = date
@@ -112,7 +111,7 @@ def _fetch(client: TWSEAPIClient, select: str, date: str) -> Optional[dict]:
     return resp if resp.get("stat") == "OK" else None
 
 
-def stock_quotes(client: TWSEAPIClient, select: str = "ALLBUT0999", date: str = "") -> Optional[QuoteTable]:
+def stock_quotes(client: TWSEAPIClient, select: str = "ALLBUT0999", date: str = "") -> QuoteTable | None:
     """The 每日收盤行情 table for ``select`` (ALLBUT0999 or an industry code) on ``date``
     (YYYYMMDD, "" = latest). None when TWSE has none (not a trading day, no such group)."""
     resp = _fetch(client, select, date)
@@ -146,7 +145,7 @@ def stock_quotes(client: TWSEAPIClient, select: str = "ALLBUT0999", date: str = 
                       quotes=quotes)
 
 
-def index_quotes(client: TWSEAPIClient, date: str = "") -> Optional[IndexBoard]:
+def index_quotes(client: TWSEAPIClient, date: str = "") -> IndexBoard | None:
     """Every index table (type=IND) on ``date`` (YYYYMMDD, "" = latest), or None on a non-trading day."""
     resp = _fetch(client, "IND", date)
     if resp is None:

@@ -15,7 +15,8 @@ prefix names (tse_ listed, otc_ OTC) is answered with a placeholder whose ``c`` 
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import List, Literal, Optional, Sequence, Tuple
+from typing import Literal
+from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
@@ -35,24 +36,24 @@ class Quote:
     market: str                         # "tse" (上市) or "otc" (上櫃)
     date: str                           # YYYYMMDD
     time: str                           # HH:MM:SS of the last trade
-    price: Optional[Decimal]            # None before the first trade
-    open: Optional[Decimal]
-    high: Optional[Decimal]
-    low: Optional[Decimal]
-    previous_close: Optional[Decimal]
-    limit_up: Optional[Decimal]
-    limit_down: Optional[Decimal]
-    volume: Optional[int]               # 張
-    asks: Tuple[Tuple[Decimal, Optional[int]], ...]  # (price, 張), best first, at most five
-    bids: Tuple[Tuple[Decimal, Optional[int]], ...]
+    price: Decimal | None            # None before the first trade
+    open: Decimal | None
+    high: Decimal | None
+    low: Decimal | None
+    previous_close: Decimal | None
+    limit_up: Decimal | None
+    limit_down: Decimal | None
+    volume: int | None               # 張
+    asks: tuple[tuple[Decimal, int | None], ...]  # (price, 張), best first, at most five
+    bids: tuple[tuple[Decimal, int | None], ...]
 
 
-def _levels(prices, volumes) -> Tuple[Tuple[Decimal, Optional[int]], ...]:
+def _levels(prices, volumes) -> tuple[tuple[Decimal, int | None], ...]:
     pairs = zip(str(prices or "").split("_"), str(volumes or "").split("_"), strict=False)
     return tuple((price, int_or_none(v)) for price, v in ((decimal_or_none(p), v) for p, v in pairs) if price is not None)
 
 
-def realtime_quotes(client: TWSEAPIClient, market: Market, codes: Sequence[str]) -> List[Quote]:
+def realtime_quotes(client: TWSEAPIClient, market: Market, codes: Sequence[str]) -> list[Quote]:
     """The quotes of those ``codes`` that ``market`` has; the others are missing from the list. Raises
     ``UpstreamFormatError`` if the reply's shape or a quote's basic fields changed."""
     params = {"ex_ch": "|".join(f"{market}_{code}.tw" for code in codes), "json": 1, "delay": 0}

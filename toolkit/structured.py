@@ -13,7 +13,7 @@ and could cut a reply down to text alone — so each one bounds its own size (e.
 """
 
 from functools import lru_cache
-from typing import Any, Dict
+from typing import Any
 
 from fastmcp.tools import ToolResult
 from fastmcp.utilities.json_schema import compress_schema
@@ -25,7 +25,7 @@ def _adapter(result_type: type) -> TypeAdapter:
     return TypeAdapter(result_type)
 
 
-def output_schema(result_type: type) -> Dict[str, Any]:
+def output_schema(result_type: type) -> dict[str, Any]:
     """The JSON schema of a dataclass result, built the way FastMCP builds one from a return type."""
     return compress_schema(_adapter(result_type).json_schema(mode="serialization"), prune_titles=True)
 

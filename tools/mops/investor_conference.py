@@ -4,7 +4,7 @@ The new MOPS front end forwards this page to the legacy mopsov site (action type
 which returns an HTML table rather than JSON; ``sources.mops.investor_conference`` reads it.
 """
 
-from typing import Literal, Optional
+from typing import Literal
 from fastmcp import FastMCP
 from sources.mops.investor_conference import Conference, investor_conferences
 from utils import TWSEAPIClient, format_titled_list, truncate
@@ -23,7 +23,7 @@ def format_conference(c: Conference) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register MOPS investor conference tools."""
     _client = client or TWSEAPIClient.get_instance()
 

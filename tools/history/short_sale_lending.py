@@ -5,7 +5,6 @@ cover the securities-lending (借券) side of short selling. Balances come from 
 sources/twse/twt93u.py, the day's sales from TWTASU through sources/twse/twtasu.py.
 """
 
-from typing import Optional
 from fastmcp import FastMCP
 from utils import (
     TWSEAPIClient,
@@ -40,7 +39,7 @@ def format_sale(s: ShortLendingSale) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register TWSE short-sale/securities-lending history tools."""
     _client = client or TWSEAPIClient.get_instance()
 

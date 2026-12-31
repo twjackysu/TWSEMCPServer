@@ -14,7 +14,7 @@ field holding a link to the issuer's site) and 標的指數資訊. Cells may hol
 
 import re
 from dataclasses import dataclass
-from typing import List, Literal, Tuple
+from typing import Literal
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
@@ -25,7 +25,7 @@ from ..columns import column_index, field_names
 ETF_LIST_URL = "https://www.tpex.org.tw/www/zh-tw/ETF/list"
 ETF_DETAIL_URL = "https://www.tpex.org.tw/www/zh-tw/ETF/detail"
 EtfType = Literal["domestic", "foreign", "bond"]
-ETF_TYPES: Tuple[EtfType, ...] = ("domestic", "foreign", "bond")
+ETF_TYPES: tuple[EtfType, ...] = ("domestic", "foreign", "bond")
 HEADERS = {"User-Agent": BROWSER_USER_AGENT}
 # ETFs are listed a few times a month and their specifications rarely change.
 CACHE_TTL = 6 * 3600
@@ -42,7 +42,7 @@ class TpexEtf:
 @dataclass(frozen=True)
 class DetailSection:
     title: str                        # 商品規格, 標的指數資訊
-    items: Tuple[Tuple[str, str], ...]  # (field, value) in published order, HTML tags removed, whitespace collapsed
+    items: tuple[tuple[str, str], ...]  # (field, value) in published order, HTML tags removed, whitespace collapsed
 
 
 def _post(client: TWSEAPIClient, url: str, form: dict) -> dict:
@@ -56,7 +56,7 @@ def _text(cell) -> str:
     return " ".join(_TAG_RE.sub(" ", str(cell)).split())
 
 
-def tpex_etfs(client: TWSEAPIClient, etf_type: EtfType) -> List[TpexEtf]:
+def tpex_etfs(client: TWSEAPIClient, etf_type: EtfType) -> list[TpexEtf]:
     """The TPEx-listed ETFs of ``etf_type``, in TPEx's order."""
     tables = _post(client, ETF_LIST_URL, {"type": etf_type})["tables"]
     if not tables:
@@ -68,7 +68,7 @@ def tpex_etfs(client: TWSEAPIClient, etf_type: EtfType) -> List[TpexEtf]:
             for r in table.get("data") or [] if r]
 
 
-def tpex_etf_detail(client: TWSEAPIClient, etf_type: EtfType, code: str) -> List[DetailSection]:
+def tpex_etf_detail(client: TWSEAPIClient, etf_type: EtfType, code: str) -> list[DetailSection]:
     """``code``'s specification tables in TPEx's order; the PCF table (only an unnamed link) and tables without a row
     are left out. Raises ``UpstreamFormatError`` if a table has more than one row or a row does not match its fields."""
     sections = []

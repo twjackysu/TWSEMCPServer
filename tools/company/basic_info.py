@@ -1,6 +1,6 @@
 """Company basic information tools."""
 
-from typing import List, Optional, Sequence
+from collections.abc import Sequence
 from fastmcp import FastMCP
 from utils import (
     TWSEAPIClient,
@@ -58,7 +58,7 @@ def _fmt_insufficient_shares(i):
     return f"- {i.get('公司名稱', 'N/A')} ({i.get('公司代號', 'N/A')}): {', '.join(shortages)}\n"
 
 
-def _companies(rows: Sequence[TWSEDataItem]) -> List[TWSEDataItem]:
+def _companies(rows: Sequence[TWSEDataItem]) -> list[TWSEDataItem]:
     """One row per company, by code, of a feed with one row per director."""
     return sorted({r["公司代號"]: r for r in rows if r.get("公司代號")}.values(), key=lambda r: r["公司代號"])
 
@@ -90,7 +90,7 @@ _INSUFFICIENT_MONTHS = ("連續不足達3個月", "連續不足達4個月", "連
                         "連續不足逾1年以上")
 
 # Simple list tools: fetch → optional name filter → paginate.
-SIMPLE_LIST_TOOLS: List[ListToolSpec] = [
+SIMPLE_LIST_TOOLS: list[ListToolSpec] = [
     ListToolSpec(
         endpoint="/announcement/punish", name="get_market_disposal_stocks",
         summary="查詢集中市場公布處置股票。",
@@ -183,7 +183,7 @@ SIMPLE_LIST_TOOLS: List[ListToolSpec] = [
 ]
 
 # Simple tools: fetch_company_data(endpoint, code) → format as properties.
-SIMPLE_BASIC_INFO_TOOLS: List[CompanyToolSpec] = [
+SIMPLE_BASIC_INFO_TOOLS: list[CompanyToolSpec] = [
     CompanyToolSpec("/opendata/t187ap03_L", "get_company_profile",
                     "根據股票代號查詢上市公司基本資料（公司資料）：產業別、董事長、總經理、成立與上市日期、實收資本額、地址、網址等。"),
     CompanyToolSpec("/opendata/t187ap02_L", "get_company_major_shareholders",
@@ -213,7 +213,7 @@ SIMPLE_BASIC_INFO_TOOLS: List[CompanyToolSpec] = [
 ]
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register company basic info tools with the MCP instance."""
 
     _client = client or TWSEAPIClient.get_instance()

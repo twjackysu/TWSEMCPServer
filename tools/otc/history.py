@@ -7,7 +7,6 @@ coverage TWSE stocks get from tools/history/. Each is read through its gateway i
 """
 
 import re
-from typing import Optional
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from utils import TWSEAPIClient, format_list_response, printed, DEFAULT_DISPLAY_LIMIT
@@ -23,7 +22,7 @@ from sources.tpex.trading_stock import trading_stock_month
 OTC_SECTS = {"": "EW", "stock": "EW", "etf": "EE", "all": "AL"}  # stock = EW minus 00-prefixed ETFs
 
 
-def otc_sect(category: str) -> Optional[str]:
+def otc_sect(category: str) -> str | None:
     """insti/dailyTrade ``sect`` for a category: a key of OTC_SECTS or a two-character industry code."""
     category = category.strip().lower()
     if category in OTC_SECTS:
@@ -31,7 +30,7 @@ def otc_sect(category: str) -> Optional[str]:
     return category.upper() if re.fullmatch(r"[0-9a-z]{2}", category) else None
 
 
-def _net(trades: Optional[Trades]) -> str:
+def _net(trades: Trades | None) -> str:
     return "-" if trades is None else f"{trades.net:,}"
 
 
@@ -63,7 +62,7 @@ def format_totals(day: OtcMarginDay) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register TPEx website tools."""
     _client = client or TWSEAPIClient.get_instance()
 

@@ -21,7 +21,6 @@ Prices without a trade are "----"; 漲跌 is "---", "除息" or "除權" on such
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import slash_date
@@ -42,26 +41,26 @@ FIELDS = ("代號", "名稱", "收盤", "漲跌", "開盤", "最高", "最低", 
 class OtcQuote:
     code: str
     name: str
-    close: Optional[Decimal]      # None when there was no trade ("----")
+    close: Decimal | None      # None when there was no trade ("----")
     change: str                   # 漲跌 exactly as published: "+0.23", "- 0.19", "---", "除息"
-    open: Optional[Decimal]
-    high: Optional[Decimal]
-    low: Optional[Decimal]
-    volume: Optional[int]         # 成交股數 (shares; 定價 trades not included)
-    value: Optional[int]          # 成交金額 (NT$)
-    transactions: Optional[int]   # 成交筆數
-    last_bid: Optional[Decimal]   # 最後買價
-    last_ask: Optional[Decimal]   # 最後賣價
+    open: Decimal | None
+    high: Decimal | None
+    low: Decimal | None
+    volume: int | None         # 成交股數 (shares; 定價 trades not included)
+    value: int | None          # 成交金額 (NT$)
+    transactions: int | None   # 成交筆數
+    last_bid: Decimal | None   # 最後買價
+    last_ask: Decimal | None   # 最後賣價
 
 
 @dataclass(frozen=True)
 class OtcQuoteDay:
     date: str                     # the day TPEx answered for, YYYYMMDD
     group: str                    # the industry's name for an industry-code type, else ""
-    quotes: List[OtcQuote]
+    quotes: list[OtcQuote]
 
 
-def otc_daily_quotes(client: TWSEAPIClient, date: str = "", security_type: str = STOCKS_AND_ETFS) -> Optional[OtcQuoteDay]:
+def otc_daily_quotes(client: TWSEAPIClient, date: str = "", security_type: str = STOCKS_AND_ETFS) -> OtcQuoteDay | None:
     """The quotes of ``security_type`` (EW, AL or an industry code) on ``date`` (YYYYMMDD; "" = latest day),
     or None when TPEx has none (not a trading day). Raises ``UpstreamFormatError`` if the reply's shape
     or columns changed."""

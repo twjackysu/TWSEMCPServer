@@ -1,6 +1,5 @@
 """Warrants related tools for Taiwan Stock Exchange MCP server."""
 
-from typing import Optional
 from fastmcp import FastMCP
 from utils import (
     TWSEAPIClient,
@@ -23,7 +22,7 @@ def _format_warrant_summary(item) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     # Use injected client or fallback to singleton
     _client = client or TWSEAPIClient.get_instance()
 

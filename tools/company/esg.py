@@ -1,12 +1,11 @@
 """Company ESG and governance tools."""
 
-from typing import List, Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient, has_meaningful_data
 from toolkit import CompanyToolSpec, create_company_tool, handle_api_errors
 
 # Simple company data tools
-SIMPLE_ESG_TOOLS: List[CompanyToolSpec] = [
+SIMPLE_ESG_TOOLS: list[CompanyToolSpec] = [
     CompanyToolSpec("/opendata/t187ap46_L_9", "get_company_governance_info",
                     "根據股票代號查詢上市公司公司治理資訊。"),
     CompanyToolSpec("/opendata/t187ap46_L_8", "get_company_climate_management",
@@ -50,32 +49,32 @@ SIMPLE_ESG_TOOLS: List[CompanyToolSpec] = [
 ]
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register company ESG tools with the MCP instance."""
-    
+
     # Use injected client or fallback to singleton
     _client = client or TWSEAPIClient.get_instance()
-    
+
     # Register simple tools via factory
     for spec in SIMPLE_ESG_TOOLS:
         create_company_tool(mcp, spec, client)
-    
+
     # Complex tools with custom logic below
-    
+
     @mcp.tool
     @handle_api_errors()
     def get_companies_with_anticompetitive_losses() -> str:
         """查詢所有已申報反競爭行為法律訴訟損失的上市公司（排除零值及N/A）。"""
         data = _client.fetch_data("/opendata/t187ap46_L_20")
         filtered_data = [
-            item for item in data 
-            if isinstance(item, dict) and 
+            item for item in data
+            if isinstance(item, dict) and
             has_meaningful_data(item, "因與反競爭行為條例相關的法律訴訟而造成的金錢損失總額(仟元)")
         ]
-        
+
         if not filtered_data:
             return "目前沒有公司報告反競爭行為法律訴訟的金錢損失。"
-        
+
         result = f"共有 {len(filtered_data)} 家公司報告反競爭行為法律訴訟的金錢損失：\n\n"
         for item in filtered_data:
             company_code = item.get("公司代號", "N/A")
@@ -83,7 +82,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             loss_amount = item.get("因與反競爭行為條例相關的法律訴訟而造成的金錢損失總額(仟元)", "N/A")
             report_year = item.get("報告年度", "N/A")
             result += f"- {company_name} ({company_code}): {loss_amount} 千元 (報告年度: {report_year})\n"
-        
+
         return result
 
     @mcp.tool

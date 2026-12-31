@@ -6,7 +6,6 @@ but could not reach further back.
 """
 
 from datetime import timedelta
-from typing import Optional
 from fastmcp import FastMCP
 from sources.taifex.put_call_ratio import put_call_ratios
 from utils import TWSEAPIClient, plain
@@ -17,7 +16,7 @@ from utils.taifex import parse_date_range, taipei_today
 MAX_SPAN_DAYS = 30
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register TAIFEX put/call ratio tools."""
     _client = client or TWSEAPIClient.get_instance()
 

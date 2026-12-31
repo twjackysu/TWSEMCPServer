@@ -14,7 +14,6 @@ company code. A query without rows is a page saying 查無資料. Same headers c
 """
 
 from dataclasses import dataclass
-from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
@@ -48,8 +47,8 @@ class Conference:
     other: str         # 其他應敘明事項
 
 
-def investor_conferences(client: TWSEAPIClient, market: str, roc_year: int, month: Optional[int] = None,
-                         code: str = "") -> List[Conference]:
+def investor_conferences(client: TWSEAPIClient, market: str, roc_year: int, month: int | None = None,
+                         code: str = "") -> list[Conference]:
     """Conferences in ``market`` in ROC year ``roc_year`` (and ``month``), of ``code`` or every company, in MOPS's
     order; empty when MOPS has none. Raises ``UpstreamFormatError`` on a page without the table (MOPS restricting
     access, or a redesign) or a changed header."""

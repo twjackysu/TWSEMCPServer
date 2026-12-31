@@ -8,7 +8,6 @@ and the futures page additionally carried 臺灣中型100期貨, which openapi o
 """
 
 from collections import OrderedDict
-from typing import List, Optional, Tuple, Union
 from fastmcp import FastMCP
 from sources.taifex.institutional import (
     ContractPositions,
@@ -26,7 +25,7 @@ MAX_SPAN_DAYS = 92
 MAX_OUTPUT_ROWS = 300
 
 
-def format_trader_rows(rows: List[ContractPositions], value_unit: str, side_labels=("多", "空")) -> List[str]:
+def format_trader_rows(rows: list[ContractPositions], value_unit: str, side_labels=("多", "空")) -> list[str]:
     """Render ``ContractPositions`` grouped by date and contract (and CALL / PUT on the calls/puts page)."""
     long_, short_ = side_labels
     groups: "OrderedDict[tuple, list]" = OrderedDict()
@@ -51,7 +50,7 @@ def format_trader_rows(rows: List[ContractPositions], value_unit: str, side_labe
 
 
 def query(client: TWSEAPIClient, gateway, contract: str, start_date: str, end_date: str,
-          data_type: str) -> Tuple[Union[List[ContractPositions], str], str]:
+          data_type: str) -> tuple[list[ContractPositions] | str, str]:
     """The period's rows of a contract code (server-side filter), of the contracts whose Chinese name holds
     ``contract`` (filtered here) or of every contract, and the period's label.
 
@@ -72,7 +71,7 @@ def query(client: TWSEAPIClient, gateway, contract: str, start_date: str, end_da
     return rows, label
 
 
-def render(title: str, rows: List[ContractPositions], label: str, value_unit: str, side_labels=("多", "空")) -> str:
+def render(title: str, rows: list[ContractPositions], label: str, value_unit: str, side_labels=("多", "空")) -> str:
     total = len(rows)
     shown, cap_note = cap_rows(rows, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date 或指定 contract")
     lines = [f"【{title}】{label}（共 {total} 筆{cap_note}）\n"]
@@ -80,7 +79,7 @@ def render(title: str, rows: List[ContractPositions], label: str, value_unit: st
     return "\n".join(lines)
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool

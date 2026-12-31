@@ -12,7 +12,7 @@ Both agree on levels 1-15 and the total; only 差異數調整 differs, so the tr
 
 import threading
 from decimal import Decimal
-from typing import Annotated, Dict, List, Optional, Tuple, Union
+from typing import Annotated
 
 from fastmcp import FastMCP
 from pydantic import Field
@@ -55,16 +55,16 @@ BIG_HOLDER_LEVELS = (15,)  # 1000 張以上
 BIG_HOLDER_400_LEVELS = (12, 13, 14, 15)
 SMALL_HOLDER_LEVELS = (1, 2, 3)  # 10 張以下
 
-Metrics = Dict[str, Union[int, Decimal]]
+Metrics = dict[str, int | Decimal]
 
 
-def _group(levels: List[LevelHolding], keys) -> Tuple[int, Decimal]:
+def _group(levels: list[LevelHolding], keys) -> tuple[int, Decimal]:
     """(people, % of the depository) of the holding-size levels in ``keys``."""
     present = [h for h in levels if h.level in keys]
     return sum(h.people for h in present), sum((h.pct for h in present), Decimal(0))
 
 
-def summarize(levels: List[LevelHolding]) -> str:
+def summarize(levels: list[LevelHolding]) -> str:
     """Render one security's level rows plus big/small-holder ratios."""
     by_level = {h.level: h for h in levels}
     lines = []
@@ -97,7 +97,7 @@ def week_metrics(week: WeekDistribution) -> Metrics:
     }
 
 
-def format_trend(code: str, weekly: List[Tuple[str, Metrics]], queried: List[str]) -> str:
+def format_trend(code: str, weekly: list[tuple[str, Metrics]], queried: list[str]) -> str:
     """Newest-first trend lines with the change against the previous (older) week shown.
 
     ``queried`` is every week asked for, newest first. When a week in between had no data the
@@ -124,12 +124,12 @@ def format_trend(code: str, weekly: List[Tuple[str, Metrics]], queried: List[str
     return "\n".join(lines)
 
 
-def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     """Register TDCC shareholding distribution tools."""
     _client = client or TWSEAPIClient.get_instance()
     # Past weeks never change, so keep them for the life of the process (bounded).
     # Tools run in worker threads, so eviction + insert happen under a lock.
-    week_cache: Dict[Tuple[str, str], WeekDistribution] = {}
+    week_cache: dict[tuple[str, str], WeekDistribution] = {}
     week_cache_lock = threading.Lock()
 
     def _latest_week_table(code: str) -> str:
@@ -142,7 +142,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
     @time_budget(TREND_BUDGET, "已查到的週次會留在快取，可稍後再試或減少 weeks")
     def _weekly_trend(code: str, weeks: int) -> str:
         query = StockQuery(_client)
-        weekly: List[Tuple[str, Metrics]] = []
+        weekly: list[tuple[str, Metrics]] = []
         for date in query.dates[:weeks]:
             week = week_cache.get((code, date))
             if week is None:

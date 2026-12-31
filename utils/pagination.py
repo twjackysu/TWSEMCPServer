@@ -10,7 +10,8 @@ A tool normally gets all of this from ``utils.format_titled_list`` / ``format_li
 """
 
 from dataclasses import dataclass
-from typing import Generic, List, Optional, Sequence, TypeVar
+from typing import Generic, TypeVar
+from collections.abc import Sequence
 
 from .constants import MSG_OFFSET_OUT_OF_RANGE
 from .errors import InvalidArgument
@@ -24,7 +25,7 @@ class Page:
 
     limit: int
     offset: int = 0
-    max_limit: Optional[int] = None
+    max_limit: int | None = None
 
     def __post_init__(self):
         if self.limit < 1 or (self.max_limit is not None and self.limit > self.max_limit):
@@ -41,7 +42,7 @@ class Page:
 class Paged(Generic[T]):
     """The rows of one page, and how to tell the reader where they sit."""
 
-    rows: List[T]
+    rows: list[T]
     total: int
     offset: int
     limit: int

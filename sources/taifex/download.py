@@ -14,7 +14,7 @@ separators and "-" where there is no value.
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
@@ -25,7 +25,7 @@ from ..columns import column_index
 
 
 def download_table(client: TWSEAPIClient, url: str, source: str, required: Sequence[str],
-                   start: date, end: date, **form: str) -> Optional[Tuple[Dict[str, int], List[List[str]]]]:
+                   start: date, end: date, **form: str) -> tuple[dict[str, int], list[list[str]]] | None:
     """(column positions by name, data rows) of ``url`` for ``start``..``end``, or None when TAIFEX has
     no data for it. Raises ``UpstreamFormatError`` if a ``required`` column is gone or a row is too
     short to hold them."""
@@ -51,11 +51,11 @@ def trade_date(value: str, source: str) -> date:
         raise UpstreamFormatError(f"{source} 日期格式已變更：{value!r}") from None
 
 
-def number(value: str) -> Optional[Decimal]:
+def number(value: str) -> Decimal | None:
     """A price as published ("22935", "9.9", "5200.0000"); None for "-"."""
     return decimal_or_none(value)
 
 
-def count(value: str) -> Optional[int]:
+def count(value: str) -> int | None:
     """A volume / open interest ("62488"); None for "-"."""
     return int_or_none(value)

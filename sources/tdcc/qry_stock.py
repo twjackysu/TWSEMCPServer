@@ -19,7 +19,6 @@ table with a single 查無此資料 cell.
 
 import re
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
 
 import requests
 
@@ -49,14 +48,14 @@ _TAG_RE = re.compile(r"<[^>]+>")
 
 @dataclass(frozen=True)
 class WeekDistribution:
-    levels: List[LevelHolding]  # 持股分級 1–15 and 合計 (level TOTAL); 差異數調整 is left out (see sources.tdcc.levels)
+    levels: list[LevelHolding]  # 持股分級 1–15 and 合計 (level TOTAL); 差異數調整 is left out (see sources.tdcc.levels)
 
     @property
     def total(self) -> LevelHolding:
         return next(h for h in self.levels if h.level == TOTAL)
 
 
-def _levels(html: str) -> List[LevelHolding]:
+def _levels(html: str) -> list[LevelHolding]:
     """The result table's rows, found by its header; [] when the page has no such table."""
     for table in _TABLE_RE.findall(html):
         rows = [[_TAG_RE.sub("", c).strip() for c in _CELL_RE.findall(r)] for r in _ROW_RE.findall(table)]
@@ -90,7 +89,7 @@ class StockQuery:
         self._session = requests.Session()
         self._token, self.first_date, self.dates = self._load()
 
-    def _load(self) -> Tuple[str, str, List[str]]:
+    def _load(self) -> tuple[str, str, list[str]]:
         """(one-time token, newest week, selectable weeks newest first) from a fresh copy of the page."""
         html = self._client.fetch_bytes(URL, headers=HEADERS, timeout=60, session=self._session).decode(
             "utf-8", errors="replace")
@@ -101,7 +100,7 @@ class StockQuery:
             raise UpstreamFormatError("集保查詢頁結構與預期不符（找不到 token 或日期清單），頁面可能改版")
         return token.group(1), first.group(1), dates
 
-    def week(self, code: str, date: str) -> Optional[WeekDistribution]:
+    def week(self, code: str, date: str) -> WeekDistribution | None:
         """``code``'s distribution in week ``date`` (one of ``dates``), or None when TDCC answers 查無此資料. Raises
         ``UpstreamFormatError`` on a reply with neither the table nor that notice (an error page or a redesign)."""
         html = self._client.fetch_bytes(
