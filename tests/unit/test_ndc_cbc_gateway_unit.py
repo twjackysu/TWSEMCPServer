@@ -113,7 +113,7 @@ def test_exchange_rates_parses_only_the_requested_days():
 def test_exchange_rates_format_changes_raise():
     with pytest.raises(UpstreamFormatError, match="結構已變更"):
         exchange_rates(_cbc({"meta": {}, "data": {"rows": []}}))
-    with pytest.raises(UpstreamFormatError, match="對不上"):
+    with pytest.raises(UpstreamFormatError, match="資料列有"):
         exchange_rates(_cbc(cbc_reply(rows=[LAST_DAY[:-1]])))
     with pytest.raises(UpstreamFormatError, match="日期格式"):
         exchange_rates(_cbc(cbc_reply(rows=[["2026-09-30"] + LAST_DAY[1:]])))

@@ -7,8 +7,8 @@ openapi endpoint value for value.
 """
 
 from fastmcp import FastMCP
-from sources.taifex.institutional import Positions, institutional_split
-from utils import TWSEAPIClient, cap_rows, plain
+from sources.taifex.institutional import Positions, SplitPositions, institutional_split
+from utils import TWSEAPIClient, format_capped_rows, plain
 from toolkit import TradingDate, handle_api_errors
 from utils.taifex import fetch_period
 
@@ -22,6 +22,12 @@ def _summary(p: Positions) -> str:
             f"（淨額 {plain(p.net_value)} 千元）| "
             f"未平倉 多{plain(p.long_oi)}/空{plain(p.short_oi)}/淨{plain(p.net_oi)}"
             f"（淨額 {plain(p.net_oi_value)} 千元）")
+
+
+def format_split(r: SplitPositions) -> str:
+    return (f"{r.day:%Y/%m/%d} | {r.identity}\n"
+            f"  期貨: {_summary(r.futures)}\n"
+            f"  選擇權: {_summary(r.options)}")
 
 
 def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
@@ -46,13 +52,5 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         if rows is None:
             return f"查無 {label} 的三大法人期貨/選擇權分計資料，日期區間可能超出資料保存範圍（約近 3 年內）"
 
-        total = len(rows)
-        shown, cap_note = cap_rows(rows, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date")
-        lines = [f"【三大法人期貨/選擇權分計】{label}（共 {total} 筆{cap_note}）\n"]
-        for r in shown:
-            lines.append(
-                f"{r.day:%Y/%m/%d} | {r.identity}\n"
-                f"  期貨: {_summary(r.futures)}\n"
-                f"  選擇權: {_summary(r.options)}"
-            )
-        return "\n".join(lines)
+        return format_capped_rows(f"【三大法人期貨/選擇權分計】{label}", rows, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date",
+                                  lambda shown: map(format_split, shown))

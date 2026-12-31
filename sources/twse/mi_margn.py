@@ -29,7 +29,8 @@ from utils.parse import int_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, field_names, qualified_fields
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 MI_MARGN_URL = "https://www.twse.com.tw/exchangeReport/MI_MARGN"
 SOURCE = "MI_MARGN"
@@ -88,11 +89,8 @@ def _side(r: list[Any], col: dict[str, int], group: str, repaid: str) -> CreditS
 def margin_balances(client: TWSEAPIClient, date: str = "") -> MarginDay | None:
     """Credit-trading totals and every listed security's margin balances on ``date`` (YYYYMMDD; "" = latest
     trading day), or None when TWSE has none for that day. Raises ``UpstreamFormatError`` if the tables changed."""
-    params = {"response": "json", "selectType": "ALL"}
-    if date:
-        params["date"] = date
-    resp = json_object(client.fetch_json(MI_MARGN_URL, params=params, cache_ttl=day_cache_ttl(date)), SOURCE)
-    if resp.get("stat") != "OK":
+    resp = found_report(client, MI_MARGN_URL, SOURCE, day_cache_ttl(date), selectType="ALL", date=date)
+    if resp is None:
         return None
     served = str(resp.get("date") or date)
     tables = [t for t in resp.get("tables") or [] if isinstance(t, dict)]

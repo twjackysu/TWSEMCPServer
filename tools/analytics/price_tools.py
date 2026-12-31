@@ -109,11 +109,15 @@ class TechnicalIndicators:
     days: Annotated[list[IndicatorDay], Field(description="最近的交易日，由舊到新；最後一筆是最新一日")]
 
 
+def _relation(a: float, b: float) -> str:
+    return "高於" if a > b else "低於" if a < b else "等於"
+
+
 def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool(output_schema=output_schema(AdjustedPriceHistory))
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     @time_budget(PRICES_BUDGET, BUDGET_HINT)
     def get_adjusted_price_history(code: StockCode, start_month: YearMonth = "", end_month: YearMonth = "") -> ToolResult:
         """查詢上市或上櫃股票的「還原權息」日K（還原股價）：把除權息造成的價格缺口還原，才能正確比較長期漲跌與報酬。
@@ -157,7 +161,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         return structured_reply("\n".join(lines), result)
 
     @mcp.tool(output_schema=output_schema(TechnicalIndicators))
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     @time_budget(PRICES_BUDGET, BUDGET_HINT)
     def get_technical_indicators(code: StockCode, adjusted: bool = True, days: Annotated[int, Field(ge=1, le=MAX_DAYS)] = 10) -> ToolResult:
         """計算上市或上櫃股票的技術指標（以最近約半年的日K計算，預設使用還原權息價避免除權息缺口干擾）：
@@ -200,17 +204,18 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         last = result.days[-1]
         c = last.close
         ma = {n: getattr(last, f"ma{n}") for n in MA_PERIODS}
-        rel = lambda a, b: "高於" if a > b else ("低於" if a < b else "等於")  # noqa: E731
         lines = [
             f"【{name}({code}) {market} 技術指標 {last.day}】（{'還原權息價' if adjusted else '原始價'}，"
             f"樣本 {len(bars)} 個交易日：{bars[0].day}～{last.day}）",
             f"收盤: {fixed(c)} | " + " | ".join(
-                f"MA{n}: {fixed(ma[n])}（收盤{rel(c, ma[n])}）" if ma[n] is not None else f"MA{n}: -"
+                f"MA{n}: {fixed(ma[n])}（收盤{_relation(c, ma[n])}）" if ma[n] is not None else f"MA{n}: -"
                 for n in MA_PERIODS
             ),
-            f"KD(9): K={fixed(last.k)} D={fixed(last.d)}（K{rel(last.k, last.d)}D）| RSI(14): {fixed(last.rsi14)}",
+            f"KD(9): K={fixed(last.k)} D={fixed(last.d)}"
+            + (f"（K{_relation(last.k, last.d)}D）" if last.k is not None and last.d is not None else "")
+            + f"| RSI(14): {fixed(last.rsi14)}",
             f"MACD: DIF={fixed(last.dif)} MACD={fixed(last.macd)} OSC={fixed(last.osc)}"
-            + (f"（DIF{rel(last.dif, last.macd)}MACD）" if last.dif is not None and last.macd is not None else ""),
+            + (f"（DIF{_relation(last.dif, last.macd)}MACD）" if last.dif is not None and last.macd is not None else ""),
             f"布林(20,2): 上軌 {fixed(last.bollinger_upper)} / 中軌 {fixed(last.bollinger_middle)} / "
             f"下軌 {fixed(last.bollinger_lower)}"
             + (f"（收盤{'在上軌之上' if c > last.bollinger_upper else '在下軌之下' if c < last.bollinger_lower else '在通道內'}）"

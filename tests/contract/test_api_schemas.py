@@ -8,8 +8,13 @@ return "N/A" instead of real data.
 To add a new endpoint: edit tests/contract/tool_field_dependencies.py.
 """
 
+from importlib import import_module
+
 import pytest
+from toolkit import CompanyToolSpec
+from tools import discover_tool_modules
 from utils import TWSEAPIClient
+from utils.errors import UpstreamFormatError
 from tests.contract.tool_field_dependencies import TOOL_REQUIRED_FIELDS
 
 
@@ -37,3 +42,18 @@ def test_tool_required_fields_present(endpoint):
         f"Fix: update the tool's .get() calls to use the new field names, "
         f"then update tool_field_dependencies.py to match."
     )
+
+
+def test_every_company_list_has_a_code_column():
+    """The company tools find their rows by code. t187ap22_L and t187ap23_L publish it as 股票代號 where the other lists
+    say 公司代號; filtered by the wrong name, their tools answered 查無 for every company."""
+    endpoints = {spec.endpoint for module in map(import_module, discover_tool_modules()) for specs in vars(module).values()
+                 if isinstance(specs, list) for spec in specs if isinstance(spec, CompanyToolSpec)}
+    assert len(endpoints) > 30, f"找不到公司查詢工具的規格：{sorted(endpoints)}"
+    changed = []
+    for endpoint in sorted(endpoints):
+        try:
+            TWSEAPIClient.get_instance().fetch_company_data(endpoint, "2330")
+        except UpstreamFormatError as e:
+            changed.append(str(e))
+    assert not changed, "\n".join(changed)

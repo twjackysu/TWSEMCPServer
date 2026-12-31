@@ -25,6 +25,7 @@ from utils.mops import mops_legacy_post, parse_html_tables
 from utils.parse import decimal_or_none, int_or_none
 
 from ..columns import column_index
+from ..replies import same_width
 from .legacy import UNEXPECTED_PAGE, two_row_header
 
 SOURCE = "t35sc09"
@@ -84,11 +85,8 @@ def treasury_buybacks(client: TWSEAPIClient, market: str, start: str, end: str) 
     col = column_index(names, FIELDS, SOURCE)
     seq = col["序號"]
     buybacks = []
-    for r in rows:
-        if len(r) <= seq or not r[seq].isdigit():
-            continue  # titles, headers, 家數合計 and the other totals under the table
-        if len(r) != len(names):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 格，表頭有 {len(names)} 欄：{r}")
+    numbered = [r for r in rows if len(r) > seq and r[seq].isdigit()]  # not titles, headers, 家數合計 and the totals below it
+    for r in same_width(numbered, names, SOURCE):
         buybacks.append(Buyback(
             code=r[col["公司代號"]],
             name=r[col["公司名稱"]],

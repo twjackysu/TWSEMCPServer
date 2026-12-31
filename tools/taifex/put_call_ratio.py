@@ -10,7 +10,8 @@ from fastmcp import FastMCP
 from sources.taifex.put_call_ratio import put_call_ratios
 from utils import TWSEAPIClient, plain
 from toolkit import TradingDate, handle_api_errors
-from utils.taifex import parse_date_range, taipei_today
+from utils.date_helper import taipei_today
+from utils.taifex import parse_date_range
 
 # Server-enforced max span: 30 calendar days.
 MAX_SPAN_DAYS = 30

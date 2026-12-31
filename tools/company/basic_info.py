@@ -182,7 +182,7 @@ SIMPLE_LIST_TOOLS: list[ListToolSpec] = [
     ),
 ]
 
-# Simple tools: fetch_company_data(endpoint, code) → format as properties.
+# Simple tools: every field of every row fetch_company_data(endpoint, code) finds.
 SIMPLE_BASIC_INFO_TOOLS: list[CompanyToolSpec] = [
     CompanyToolSpec("/opendata/t187ap03_L", "get_company_profile",
                     "根據股票代號查詢上市公司基本資料（公司資料）：產業別、董事長、總經理、成立與上市日期、實收資本額、地址、網址等。"),
@@ -268,15 +268,17 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         return "董監事持股不足法定成數連續達 3 個月以上的公司：\n\n" + "\n".join(listed)
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_company_shareholder_meeting_announcements_by_code(code: StockCode) -> str:
         """根據股票代號查詢上市公司股東會公告-召集股東常(臨時)會公告資料彙總表。"""
-        data = _client.fetch_company_data("/opendata/t187ap38_L", code)
-        if not data:
+        meetings = _client.fetch_company_data("/opendata/t187ap38_L", code)
+        if not meetings:
             return f"查無股票代碼 {code} 的股東會公告資料。"
 
-        details = format_meaningful_fields_only(data, ["公司代號", "公司名稱", "出表日期"])
-        return f"{data.get('公司名稱', 'N/A')} ({code}) 股東會公告資訊：\n\n{details or '無其他詳細資訊。'}"
+        # A company calling both a regular and an extraordinary meeting has a row for each.
+        details = [format_meaningful_fields_only(m, ["公司代號", "公司名稱", "出表日期"]) or "無其他詳細資訊。" for m in meetings]
+        count = f"（共 {len(meetings)} 場）" if len(meetings) > 1 else ""
+        return f"{meetings[0].get('公司名稱', 'N/A')} ({code}) 股東會公告資訊{count}：\n\n" + f"\n{'-' * 30}\n".join(details)
 
     @mcp.tool
     @handle_api_errors()

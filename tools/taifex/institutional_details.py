@@ -15,7 +15,7 @@ from sources.taifex.institutional import (
     futures_contract_positions,
     option_contract_positions,
 )
-from utils import TWSEAPIClient, cap_rows, plain
+from utils import TWSEAPIClient, format_capped_rows, plain
 from toolkit import TradingDate, handle_api_errors
 from utils.taifex import CallPut, fetch_period, is_contract_code, is_side
 
@@ -72,11 +72,8 @@ def query(client: TWSEAPIClient, gateway, contract: str, start_date: str, end_da
 
 
 def render(title: str, rows: list[ContractPositions], label: str, value_unit: str, side_labels=("多", "空")) -> str:
-    total = len(rows)
-    shown, cap_note = cap_rows(rows, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date 或指定 contract")
-    lines = [f"【{title}】{label}（共 {total} 筆{cap_note}）\n"]
-    lines += format_trader_rows(shown, value_unit, side_labels)
-    return "\n".join(lines)
+    return format_capped_rows(f"【{title}】{label}", rows, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date 或指定 contract",
+                              lambda shown: format_trader_rows(shown, value_unit, side_labels))
 
 
 def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:

@@ -20,6 +20,8 @@ from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none
 
+from ..replies import same_width
+
 URL = "https://cpx.cbc.gov.tw/API/DataAPI/Get"
 FILE = "BP01D01"
 # The whole 1993-to-date file comes back on every request and CBC refreshes it about monthly.
@@ -71,9 +73,7 @@ def exchange_rates(client: TWSEAPIClient, start: str = "", end: str = "", last: 
     if not table1 or not rows:
         return None
     currencies = tuple(str(c.get("data", "")).strip() for c in table1)
-    bad = next((r for r in rows if not isinstance(r, list) or len(r) != len(currencies) + 1), None)
-    if bad is not None:
-        raise UpstreamFormatError(f"{SOURCE} 資料列與 Table1（{len(currencies)} 種幣別）對不上：{str(bad)[:200]}")
+    rows = list(same_width(rows, ("日期", *currencies), SOURCE))
     latest = _day(rows[-1])
     period = [r for r in rows if start <= str(r[0]) <= (end or "99999999")]
     days = [RateDay(date=_day(r), rates=tuple(_rate(c) for c in r[1:])) for r in (period[-last:] if last else period)]

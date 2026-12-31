@@ -30,7 +30,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_company_dividend(code: StockCode, start_year: Year = "", end_year: Year = "",
                              year_type: YearType = "dividend") -> str:
         """查詢公司股利分派（公開資訊觀測站）：預設近兩年，也可回溯多年評估配息穩定性。

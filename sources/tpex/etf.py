@@ -12,7 +12,6 @@ field holding a link to the issuer's site) and 標的指數資訊. Cells may hol
 (``<a href="http://www.yuantaetfs.com/" target="_blank">http://www.yuantaetfs.com/</a>``); the gateway keeps their text.
 """
 
-import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -21,6 +20,8 @@ from utils.errors import UpstreamFormatError
 from utils.http_transport import BROWSER_USER_AGENT
 
 from ..columns import column_index, field_names
+from ..markup import cell_text
+from ..replies import same_width
 
 ETF_LIST_URL = "https://www.tpex.org.tw/www/zh-tw/ETF/list"
 ETF_DETAIL_URL = "https://www.tpex.org.tw/www/zh-tw/ETF/detail"
@@ -29,7 +30,6 @@ ETF_TYPES: tuple[EtfType, ...] = ("domestic", "foreign", "bond")
 HEADERS = {"User-Agent": BROWSER_USER_AGENT}
 # ETFs are listed a few times a month and their specifications rarely change.
 CACHE_TTL = 6 * 3600
-_TAG_RE = re.compile(r"<[^>]+>")
 
 
 @dataclass(frozen=True)
@@ -52,20 +52,17 @@ def _post(client: TWSEAPIClient, url: str, form: dict) -> dict:
     return resp
 
 
-def _text(cell) -> str:
-    return " ".join(_TAG_RE.sub(" ", str(cell)).split())
-
-
 def tpex_etfs(client: TWSEAPIClient, etf_type: EtfType) -> list[TpexEtf]:
     """The TPEx-listed ETFs of ``etf_type``, in TPEx's order."""
     tables = _post(client, ETF_LIST_URL, {"type": etf_type})["tables"]
     if not tables:
         return []
     table = tables[0]
-    col = column_index(table.get("fields"), ("證券代號", "ETF簡稱", "上櫃日期"), "ETF/list")
+    fields = field_names(table)
+    col = column_index(fields, ("證券代號", "ETF簡稱", "上櫃日期"), "ETF/list")
     return [TpexEtf(code=str(r[col["證券代號"]]).strip(), name=str(r[col["ETF簡稱"]]).strip(),
                     listed=str(r[col["上櫃日期"]]).strip())
-            for r in table.get("data") or [] if r]
+            for r in same_width(table.get("data") or [], fields, "ETF/list")]
 
 
 def tpex_etf_detail(client: TWSEAPIClient, etf_type: EtfType, code: str) -> list[DetailSection]:
@@ -79,5 +76,5 @@ def tpex_etf_detail(client: TWSEAPIClient, etf_type: EtfType, code: str) -> list
         if len(data) > 1 or len(data[0]) != len(fields):
             raise UpstreamFormatError(f"ETF/detail {table.get('title')} 不再是一列對應 {len(fields)} 個欄位：{str(data)[:200]}")
         sections.append(DetailSection(title=str(table.get("title") or ""),
-                                      items=tuple(zip(fields, map(_text, data[0]), strict=True))))
+                                      items=tuple(zip(fields, map(cell_text, data[0]), strict=True))))
     return sections

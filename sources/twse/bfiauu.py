@@ -22,7 +22,8 @@ from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 BFIAUU_URL = "https://www.twse.com.tw/rwd/zh/block/BFIAUU"
 SOURCE = "BFIAUU"
@@ -51,8 +52,8 @@ class BlockTradeDay:
 def block_trades(client: TWSEAPIClient, date: str) -> BlockTradeDay | None:
     """Every listed block trade on ``date`` (YYYYMMDD), or None when TWSE has none (not a trading day,
     before 2005-04-04). Raises ``UpstreamFormatError`` if the reply's columns changed."""
-    resp = json_object(client.fetch_json(BFIAUU_URL, params={"response": "json", "date": date}, cache_ttl=day_cache_ttl(date)), SOURCE)
-    if resp.get("stat") != "OK":
+    resp = found_report(client, BFIAUU_URL, SOURCE, day_cache_ttl(date), date=date)
+    if resp is None:
         return None
     served, title = str(resp.get("date") or date), str(resp.get("title") or "")
     data = resp.get("data") or []

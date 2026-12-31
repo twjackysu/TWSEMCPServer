@@ -9,17 +9,17 @@ against the daily market report: the night session matches within 0.3%; the day 
 ~12% lower because legs filled from calendar-spread orders are not in the tick file.
 """
 
-import threading
-from collections import OrderedDict
 from typing import Literal
+from collections.abc import Collection
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from sources.taifex.openapi import stock_futures
-from sources.taifex.ticks import Trade, products, trades, trading_days
+from sources.taifex.ticks import Trade, products, ticks_cache_ttl, trades, trading_days
 from utils import TWSEAPIClient
 from toolkit import TradingDate, handle_api_errors
 from utils.deadline import time_budget
+from utils.response_cache import ExpiringCache
 from utils.taifex import is_stock_code
 
 Interval = Literal[1, 5, 15, 30, 60]
@@ -28,7 +28,8 @@ SESSIONS = {"day": "日盤", "night": "夜盤", "all": "夜盤＋日盤"}
 DAY_START, DAY_END = 8 * 60 + 45, 13 * 60 + 45  # minutes since midnight
 NIGHT_START, NIGHT_END = 15 * 60, 5 * 60
 MAX_BARS = 300
-MAX_PARSED = 16
+# Parsed trades kept between calls, ~150 bytes each: 300,000 are ~45 MB, about four trading days of TX (~77,000 a day).
+MAX_CACHED_TRADES = 300_000
 # Time for one call's requests (utils/deadline.py): the page plus up to three zips (looking for
 # a day that already has its day session). Normally a few seconds; each zip may wait up to 120 s.
 INTRADAY_BUDGET = 120
@@ -49,7 +50,7 @@ def build_bars(ticks: list[Trade], interval: int, start_minute: int, end_minute:
     The closing call auction prints exactly at the session end (13:45:00); it closes the last
     bar instead of opening a one-trade bar of its own.
     """
-    bars: "OrderedDict[tuple[str, int], dict]" = OrderedDict()
+    bars: dict[tuple[str, int], dict] = {}
     length = (end_minute - start_minute) % (24 * 60)
     for date, _month, hhmmss, price, volume in ticks:
         minutes = hhmmss // 10000 * 60 + hhmmss // 100 % 100
@@ -104,40 +105,34 @@ def format_session(label: str, ticks: list[Trade], interval: int, start_minute: 
 
 
 class ParsedDays:
-    """Parsed ticks of the last ``MAX_PARSED`` (trading day, contract) pairs asked for.
-
-    Shared by concurrent calls (tools run in worker threads): every read and write of the cache
-    happens under the lock.
-    """
+    """Parsed ticks of the (trading day, contract) pairs asked for lately, shared by concurrent calls."""
 
     def __init__(self, client: TWSEAPIClient):
         self._client = client
-        self._parsed: "OrderedDict[tuple[str, str], list[Trade]]" = OrderedDict()
-        self._lock = threading.Lock()
+        self._parsed: ExpiringCache[list[Trade]] = ExpiringCache(max_size=MAX_CACHED_TRADES, size_of=len)
 
-    def ticks(self, day: str, contract: str) -> list[Trade]:
-        key = (day, contract)
-        with self._lock:
-            ticks = self._parsed.get(key)
-        if ticks is not None:
-            return ticks
-        # Parse outside the lock (seconds for a ~45 MB file) so cache hits for other days don't
-        # wait. Two calls missing the same key both parse; the zip itself is fetched once.
-        ticks = trades(self._client, day, contract)
-        with self._lock:
-            self._parsed.pop(key, None)
-            while len(self._parsed) >= MAX_PARSED:
-                self._parsed.popitem(last=False)
-            self._parsed[key] = ticks
-        # Return our own result: another call may evict `key` before we could read it back.
-        return ticks
+    def ticks(self, day: str, contracts: Collection[str]) -> dict[str, list[Trade]]:
+        """``day``'s trades of each of ``contracts``; those not in the cache are read in one pass over the file."""
+        ttl = ticks_cache_ttl(day)
+        cached = {c: self._parsed.get(f"{day} {c}", ttl) for c in contracts}
+        # Two calls missing the same key both parse; the zip itself is fetched once.
+        missing = [c for c, ticks in cached.items() if ticks is None]
+        parsed = trades(self._client, day, missing) if missing else {}
+        for contract, ticks in parsed.items():
+            self._parsed.put(f"{day} {contract}", ticks, ttl)
+        return {c: parsed[c] if ticks is None else ticks for c, ticks in cached.items()}
 
-    def latest_day(self, days: list[str], session: str) -> str:
+    def latest_day(self, days: list[str], session: str, contracts: Collection[str] = ()) -> str:
         """The newest of ``days`` that has ``session``. Before the day session opens, the newest file holds only the
-        night session of the evening before; TX tells which day already has its day session."""
+        night session of the evening before; TX tells which day already has its day session (the file's last trades).
+        ``contracts``: what the caller reads next, parsed in the same pass."""
         if session == "night":
             return days[0]
-        return next((d for d in days[:3] if any(session_of(t.time) == "day" for t in self.ticks(d, "TX"))), days[0])
+        for day in days[:3]:
+            tx = self.ticks(day, {"TX", *contracts})["TX"]
+            if tx and session_of(tx[-1].time) == "day":
+                return day
+        return days[0]
 
 
 def busiest_month(ticks: list[Trade]) -> str:
@@ -177,23 +172,24 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             raise ToolError(f"只能查最近 30 個交易日：{days[-1]}～{days[0]}（{day} 不在範圍內或非交易日）")
 
         contract = contract.strip().upper()
-        day = day or parsed.latest_day(days, session)
+        matches = stock_futures(_client, contract) if is_stock_code(contract) else []
+        if is_stock_code(contract) and not matches:
+            return f"{contract} 沒有股票期貨"
+        contracts = [m.contract for m in matches] or ([contract] if contract else [])
+        day = day or parsed.latest_day(days, session, contracts)
         if not contract:
             codes = products(_client, day)
             return f"{day} 有成交的期貨商品代號（共 {len(codes)} 種）：\n" + "、".join(codes)
 
-        note = ""
-        if is_stock_code(contract):
-            matches = stock_futures(_client, contract)
-            if not matches:
-                return f"{contract} 沒有股票期貨"
+        note, by_contract = "", parsed.ticks(day, contracts)
+        if matches:
             # 標準型與小型契約同一標的、同一價格：取當日成交筆數多的那一個
-            _count, chosen = max((len(parsed.ticks(day, m.contract)), m.contract) for m in matches)
+            _count, chosen = max((len(ticks), c) for c, ticks in by_contract.items())
             others = "、".join(m.contract for m in matches if m.contract != chosen)
             note = f"（{contract} {matches[0].stock_name} 的股票期貨{'；另有 ' + others if others else ''}）"
             contract = chosen
 
-        ticks = parsed.ticks(day, contract)
+        ticks = by_contract[contract]
         if not ticks:
             return f"{day} 查無 {contract} 的成交資料（留空 contract 可列出當日商品代號）"
         month = month.strip().upper() or busiest_month(ticks)

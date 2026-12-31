@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from typing import Literal, TypeVar
 from collections.abc import Callable
 
-from .date_helper import LATEST_LOOKBACK_DAYS, taipei_today  # noqa: F401  (re-exported; tools use taipei_today)
+from .date_helper import LATEST_LOOKBACK_DAYS, taipei_today
 from .deadline import time_budget
 from .errors import InvalidArgument
 from .http_transport import BROWSER_USER_AGENT

@@ -1,9 +1,8 @@
 """Decorators for error handling and common patterns."""
 
-from functools import wraps
-from typing import TypeVar, ParamSpec
-from collections.abc import Callable
 import logging
+from collections.abc import Callable
+from functools import wraps
 
 from fastmcp.exceptions import ToolError
 
@@ -12,11 +11,8 @@ from utils.errors import InvalidArgument
 
 logger = logging.getLogger(__name__)
 
-P = ParamSpec('P')
-R = TypeVar('R')
 
-
-def handle_api_errors(use_code_param: bool = False):
+def handle_api_errors[**P, R]() -> Callable[[Callable[P, R]], Callable[P, R]]:
     """
     Decorator that reports a tool's failures as MCP errors with the localized message.
 
@@ -27,20 +23,15 @@ def handle_api_errors(use_code_param: bool = False):
     through as is, and ``utils.errors.InvalidArgument`` (a bad argument noticed in utils/, e.g. by
     ``Page``) becomes a ``ToolError`` with its own message.
 
+    This is the one place a failure is logged: with the tool's name, the arguments it was called
+    with, and the traceback, which ends with the URL being fetched (a note ``TWSEAPIClient`` adds).
+
     The tool stays a plain function: FastMCP 4 runs sync tools in a worker thread, so one
     blocked on ``requests`` or on the client's throttle wait does not stall the server.
 
-    Args:
-        use_code_param: If True, expects the function to have a 'code' parameter
-                       and includes it in error logs
-
     Usage:
         @handle_api_errors()
-        def get_broker_info() -> str:
-            ...
-
-        @handle_api_errors(use_code_param=True)
-        def get_stock_info(code: str) -> str:
+        def get_stock_info(code: StockCode) -> str:
             ...
     """
     def decorator(func: Callable[P, R]) -> Callable[P, R]:
@@ -54,18 +45,8 @@ def handle_api_errors(use_code_param: bool = False):
                 # The caller's argument, raised from utils/ (which cannot import ToolError)
                 raise ToolError(str(e)) from e
             except Exception as e:
-                # Extract code parameter if it exists
-                code = None
-                if use_code_param:
-                    # Try to get 'code' from kwargs or first positional arg
-                    code = kwargs.get('code')
-                    if code is None and len(args) > 0:
-                        code = args[0]
-
-                # Log the error with context
-                error_context = f" for code {code}" if code else ""
-                logger.error(f"Error in {func.__name__}{error_context}: {e}", exc_info=True)
-
+                called_with = ", ".join([*map(repr, args), *(f"{name}={value!r}" for name, value in kwargs.items())])
+                logger.error(f"Error in {func.__name__}({called_with}): {e}", exc_info=True)
                 raise ToolError(MSG_QUERY_FAILED.format(error=str(e))) from e
 
         return wrapper

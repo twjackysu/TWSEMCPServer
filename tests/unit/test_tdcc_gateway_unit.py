@@ -113,6 +113,24 @@ def test_week_without_data_error_page_and_changed_table():
         query.week("2330", "20261016")
 
 
+def test_the_session_is_closed_when_done_and_when_the_page_changed(monkeypatch):
+    closed = []
+
+    class Recording(OfflineClient):
+        def new_session(self, url):
+            session = super().new_session(url)
+            monkeypatch.setattr(session, "close", lambda: closed.append(url))
+            assert session.get_adapter(url).max_retries.status == 2, "與其他請求相同的重試設定"
+            return session
+
+    with StockQuery(Recording({"qryStock": Site(result_page("t1"))})) as query:
+        query.week("2330", "20261008")
+        assert closed == []
+    with pytest.raises(UpstreamFormatError):
+        StockQuery(Recording({"qryStock": lambda _params, _body: b"<html>changed</html>"}))
+    assert len(closed) == 2
+
+
 def test_changed_query_page_raises():
     with pytest.raises(UpstreamFormatError, match="頁面可能改版"):
         StockQuery(OfflineClient({"qryStock": lambda _params, _body: b"<html>changed</html>"}))

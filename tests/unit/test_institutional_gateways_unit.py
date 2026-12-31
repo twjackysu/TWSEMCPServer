@@ -49,6 +49,12 @@ def test_t86_current_layout_splits_foreign_and_dealer():
     assert [f.net(k) for k in ("total", "foreign", "trust", "dealer")] == [735, 750, -10, -5]
 
 
+def test_t86_of_one_security():
+    client = _t86(T86_19, [ROW_19, ["2317", "鴻海"] + ROW_19[2:]])
+    assert [f.code for f in t86_flows(client, "ALL", "20260930", "2317").flows] == ["2317"]
+    assert t86_flows(client, "ALL", "20260930", "9999").flows == []
+
+
 def test_t86_older_layouts_are_read_by_name():
     f16 = t86_flows(_t86(T86_16, [ROW_16]), "ALL", "20171003").flows[0]
     assert f16.foreign == Trades(1050, 300, 750) and f16.foreign_ex_dealer is None and f16.foreign_dealer is None

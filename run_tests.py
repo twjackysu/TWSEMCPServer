@@ -6,6 +6,7 @@ import subprocess
 import os
 import webbrowser
 
+
 def run_tests(scope="all"):
     """Run tests based on scope."""
     commands = {
@@ -46,6 +47,7 @@ def run_tests(scope="all"):
             webbrowser.open(f"file://{html_path}")
 
     return result.returncode
+
 
 if __name__ == "__main__":
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"

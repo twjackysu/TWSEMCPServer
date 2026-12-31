@@ -7,7 +7,7 @@ titles（含「本月增加」「本月減少」兩組、結尾帶換行的欄�
 import pytest
 from fastmcp.exceptions import ToolError
 
-from sources.mops.insiders import board_holdings, insider_changes, period_body
+from sources.mops.insiders import board_holdings, insider_changes
 from tests.helpers import register_module_tools
 from tests.offline import OfflineClient
 from tools.mops import insiders
@@ -58,9 +58,13 @@ NOT_FOUND = {"code": 406, "message": "查無相符資料", "result": None}
 
 
 def test_request_body():
-    assert period_body("2330") == {"companyId": "2330", "dataType": "1", "year": "", "month": "", "subsidiaryCompanyId": ""}
-    assert period_body("2330", 115, 6) == {"companyId": "2330", "dataType": "2", "year": "115", "month": "06",
-                                           "subsidiaryCompanyId": ""}
+    sent = []
+    client = OfflineClient({"": lambda _params, body: sent.append(body) or NOT_FOUND})
+    for period in ((), (115, 6)):
+        assert board_holdings(client, "2330", *period) is None and insider_changes(client, "2330", *period) is None
+    latest = {"companyId": "2330", "dataType": "1", "year": "", "month": "", "subsidiaryCompanyId": ""}
+    june = {"companyId": "2330", "dataType": "2", "year": "115", "month": "06", "subsidiaryCompanyId": ""}
+    assert sent == [latest, latest, june, june]
 
 
 def test_insider_changes_find_the_two_groups_by_title():
@@ -90,7 +94,7 @@ def test_no_data_and_changed_titles():
     renamed = _titles("身份別", "姓名", "持股種類", "選任當時持有股數", "上月持股") + Q6_TITLES[5:]
     with pytest.raises(UpstreamFormatError, match="上月實際持有股數"):
         insider_changes(OfflineClient({"/mops/api/query6_1": q6_reply(titles=renamed)}), "2330")
-    with pytest.raises(UpstreamFormatError, match="對不上"):
+    with pytest.raises(UpstreamFormatError, match="資料列有"):
         insider_changes(OfflineClient({"/mops/api/query6_1": q6_reply([CHAIRMAN[:23]])}), "2330")
 
 

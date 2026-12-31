@@ -13,6 +13,7 @@ from .types import TWSEDataItem
 from .config import APIConfig
 from .circuit_breaker import CircuitBreaker, failure_of_exception, failure_of_response, is_timeout
 from .deadline import budget_exceeded, held, request_timeout
+from .errors import UpstreamFormatError
 from .http_transport import AttemptTimeout, new_site_session
 from .response_cache import ExpiringCache
 
@@ -21,6 +22,9 @@ logger = logging.getLogger(__name__)
 # Lock stripes for single-flight: concurrent identical requests wait for the first one
 # and read its cached result instead of each hitting upstream.
 _FLIGHT_STRIPES = 64
+
+# The column a list publishes a security's code in (no list has two of them).
+CODE_FIELDS = ("公司代號", "股票代號", "Code", "權證代號")
 
 T = TypeVar("T")
 
@@ -91,10 +95,9 @@ class TWSEAPIClient:
         # One pooled session per site (utils/http_transport.py), used only under that site's lock.
         self._sessions: dict[str, requests.Session] = {}
         self._flight_locks = [threading.Lock() for _ in range(_FLIGHT_STRIPES)]
-        # Parsed OpenAPI lists (fetch_data), by URL.
-        self._cache: ExpiringCache[list[TWSEDataItem]] = ExpiringCache()
-        # Raw response bodies for fetch_json / fetch_bytes calls that opt in with cache_ttl.
-        # Bytes, not parsed objects, so no caller can mutate what another caller receives.
+        # Raw response bodies: every fetch_data list, and the fetch_json / fetch_bytes calls that opt in with
+        # cache_ttl. Bytes, not parsed objects, so no caller can mutate what another caller receives, and so
+        # their size is known (the list of every warrant is 48 MB, 84 MB once parsed).
         self._response_cache: ExpiringCache[bytes] = ExpiringCache(
             APIConfig.RESPONSE_CACHE_MAX_ENTRIES, APIConfig.RESPONSE_CACHE_MAX_BYTES, size_of=len)
 
@@ -126,6 +129,11 @@ class TWSEAPIClient:
             logger.debug(f"Rate limiting {site}: sleeping for {wait:.2f} seconds")
             time.sleep(wait)
 
+    def new_session(self, url: str) -> requests.Session:
+        """A session of the caller's own for ``url``'s site, with the TLS policy and retries every request has
+        (utils/http_transport.py). The caller closes it."""
+        return new_site_session(throttle_key(url), verify=self.verify_ssl)
+
     def _request(
         self,
         url: str,
@@ -141,8 +149,8 @@ class TWSEAPIClient:
         """Throttle, send GET/POST, stamp last-request time, and return the response.
 
         Sent through the site's pooled session (TLS policy and retries: utils/http_transport.py).
-        Pass ``session`` for flows that need cookies carried between requests (the TDCC
-        query page ties a one-time form token to a JSESSIONID cookie); that session is used as is.
+        Pass ``session`` (a ``new_session``) for flows that need cookies carried between requests: the TDCC
+        query page ties a one-time form token to a JSESSIONID cookie.
         The outcome goes to the site's circuit breaker; while it is open this raises
         ``UpstreamUnavailable`` without sending. ``expect_json`` lets an empty body or an HTML page
         count as a failure (see utils/circuit_breaker.py). Inside a ``utils.deadline.time_budget``
@@ -162,8 +170,7 @@ class TWSEAPIClient:
             logger.info(f"Fetching {method} {url} params={params}")
             own = session is None
             if own:
-                session = self._sessions.get(site) or self._sessions.setdefault(
-                    site, new_site_session(site, verify=self.verify_ssl))
+                session = self._sessions.get(site) or self._sessions.setdefault(site, self.new_session(url))
             try:
                 resp = session.request(
                     method,
@@ -231,45 +238,37 @@ class TWSEAPIClient:
     def fetch_data(self, endpoint: str, timeout: float = APIConfig.DEFAULT_TIMEOUT) -> list[TWSEDataItem]:
         """Fetch from a TWSE OpenAPI endpoint (base_url-relative) and normalise to a list.
 
-        Results are cached in-memory per endpoint for ``self.cache_ttl`` seconds. OpenAPI
+        Replies are cached in-memory per endpoint for ``self.cache_ttl`` seconds. OpenAPI
         list endpoints (company profiles, financials, governance, etc.) change at most daily,
         but a single prompt often triggers several tools that read the same full list within
-        seconds of each other — the cache turns those into one HTTP round-trip. The list is the
-        caller's own; its records are shared with other callers and must not be changed.
+        seconds of each other — the cache turns those into one HTTP round-trip.
+
+        A body that is not JSON raises: TWSE serves an HTML maintenance page on some outages, and
+        returning [] would render that as "this endpoint has no data" — a false negative
+        indistinguishable from a genuinely empty result.
         """
-        url = f"{self.base_url}{endpoint}"
-        # Tools of one prompt run concurrently and often read the same list: the first
-        # fetches it, the rest wait here and read it from the cache.
-        with held(self._flight_lock(url)):
-            rows = self._cache.get(url, self.cache_ttl)
-            if rows is None:
-                try:
-                    data = _parse_json(self._request(url, timeout=timeout, expect_json=True).content)
-                except Exception as e:
-                    # TWSE serves an HTML maintenance page on some outages. Returning [] here would
-                    # render that as "this endpoint has no data" — a false negative
-                    # indistinguishable from a genuinely empty result.
-                    logger.error(f"Failed to fetch data from {url}: {e}")
-                    raise
-                rows = data if isinstance(data, list) else ([data] if data else [])
-                if self.cache_ttl > 0:
-                    self._cache.put(url, rows, self.cache_ttl)
-        return list(rows)
+        data = self.fetch_json(f"{self.base_url}{endpoint}", timeout=timeout, cache_ttl=self.cache_ttl)
+        return data if isinstance(data, list) else ([data] if data else [])
 
-    def fetch_company_data(self, endpoint: str, code: str, timeout: float = APIConfig.DEFAULT_TIMEOUT) -> TWSEDataItem | None:
-        """Fetch one company's record from a list endpoint, or None if absent.
+    def fetch_company_data(self, endpoint: str, code: str, timeout: float = APIConfig.DEFAULT_TIMEOUT) -> list[TWSEDataItem]:
+        """Every row a list endpoint has for ``code``, in its order; empty if it has none.
 
-        Failures propagate deliberately. ``None`` means "this endpoint has no row
-        for ``code``" and nothing else; swallowing timeouts, 5xx or maintenance
-        pages here would collapse "the API is down" into that same ``None`` and
+        Some lists have several rows per company (a row per regulation, per major shareholder, per filing),
+        so callers show them all rather than the first.
+
+        Failures propagate deliberately. An empty list means "this endpoint has no row
+        for ``code``" and nothing else: a list without a code column raises
+        ``UpstreamFormatError``, and swallowing timeouts, 5xx or maintenance
+        pages here would collapse "the API is down" into that same reply and
         make every caller report a confident false negative. Callers are tools
         wrapped in ``@handle_api_errors``, which turns the exception into
         ``MSG_QUERY_FAILED``.
         """
-        return next((
-            item for item in self.fetch_data(endpoint, timeout)
-            if isinstance(item, dict) and code in (item.get("公司代號"), item.get("Code"), item.get("權證代號"))
-        ), None)
+        rows = self.fetch_data(endpoint, timeout)
+        fields = [f for f in CODE_FIELDS if rows and f in rows[0]]
+        if rows and not fields:
+            raise UpstreamFormatError(f"{endpoint} 找不到代號欄位（{'、'.join(CODE_FIELDS)}）：{str(rows[0])[:200]}")
+        return [row for row in rows if any(row.get(f) == code for f in fields)]
 
     def fetch_latest_market_data(self, endpoint: str, count: int | None = None, timeout: float = APIConfig.DEFAULT_TIMEOUT) -> list[TWSEDataItem]:
         """Fetch the trailing ``count`` records of a list endpoint.
@@ -304,7 +303,7 @@ class TWSEAPIClient:
                                method="GET" if json_body is None and data is None else "POST",
                                data=data, json_body=json_body, expect_json=True)
         except Exception as e:
-            logger.error(f"Failed to fetch JSON from {url}: {e}")
+            e.add_note(f"while fetching {url}")
             raise
 
     def fetch_bytes(
@@ -333,5 +332,5 @@ class TWSEAPIClient:
                 return self._request(url, session=session, **request).content
             return self._fetch(url, bytes, cache_ttl, cache_if, **request)
         except Exception as e:
-            logger.error(f"Failed to fetch bytes from {url}: {e}")
+            e.add_note(f"while fetching {url}")
             raise

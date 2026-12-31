@@ -253,7 +253,7 @@ def test_enumerations_reach_the_schema():
     (dividend.YearType, QUERY_TYPES),
     (investor_conference.Market, investor_conference.MARKETS),
     (treasury_guarantees.Market, treasury_guarantees.MARKETS),
-    (major_news.Market, {"": None, **major_news.MARKET_LABELS}),
+    (major_news.AnyMarket, {"": None, **major_news.MARKETS}),
     (financials.ProfitabilitySort,
      set(financials.PROFITABILITY_SORT_FIELDS) | set(financials.PROFITABILITY_SORT_FIELDS.values())),
 ], ids=lambda v: getattr(v, "__name__", None) if not isinstance(v, (dict, set)) else "")

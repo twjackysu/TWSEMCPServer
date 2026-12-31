@@ -67,7 +67,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_otc_stock_history(code: StockCode, date: RequiredTradingDate) -> str:
         """查詢上櫃個股「指定月份」的每日成交資訊（日K／K線、歷史股價：開高低收、成交量值）。
         與 get_otc_daily（單日收盤行情，可看整個市場）不同，這是單一股票整月的走勢，可查任意過去月份。
@@ -80,7 +80,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             date: 該月任一天，格式 西元 YYYYMMDD，例如 "20260801"（會回傳 2026 年 8 月整月）
         """
         month = trading_stock_month(_client, code, int(date[:4]), int(date[4:6]))
-        if month is None:
+        if month is None or not month.rows:
             return f"查無上櫃股票 {code} 在 {date[:6]} 的成交資料（請確認為上櫃股票代號，上市股票請用 get_stock_history）"
 
         lines = [f"【{code} {month.name} 上櫃個股日成交資訊 {date[:4]}-{date[4:6]}】（共 {len(month.rows)} 個交易日）"]

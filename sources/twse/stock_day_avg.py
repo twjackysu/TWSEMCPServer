@@ -17,13 +17,14 @@ from datetime import date as Date
 from decimal import Decimal
 
 from utils.api_client import TWSEAPIClient
-from utils.date_helper import parse_roc_date, taipei_today
+from utils.date_helper import parse_roc_date
 from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none
 
-from ..caching import month_cache_ttl
+from ..caching import day_month_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 STOCK_DAY_AVG_URL = "https://www.twse.com.tw/exchangeReport/STOCK_DAY_AVG"
 SOURCE = "STOCK_DAY_AVG"
@@ -48,12 +49,8 @@ class MonthlyCloses:
 def monthly_closes(client: TWSEAPIClient, code: str, date: str = "") -> MonthlyCloses | None:
     """``code``'s closes in the month of ``date`` (YYYYMMDD; "" = this month) and their average, or None when
     TWSE has none (not a listed code, no trades that month). Raises ``UpstreamFormatError`` if the reply changed."""
-    params = {"response": "json", "stockNo": code}
-    if date:
-        params["date"] = date
-    month = (int(date[:4]), int(date[4:6])) if date else (taipei_today().year, taipei_today().month)
-    resp = json_object(client.fetch_json(STOCK_DAY_AVG_URL, params=params, cache_ttl=month_cache_ttl(*month)), SOURCE)
-    if resp.get("stat") != "OK":
+    resp = found_report(client, STOCK_DAY_AVG_URL, SOURCE, day_month_cache_ttl(date), stockNo=code, date=date)
+    if resp is None:
         return None
     served, title = str(resp.get("date") or date), str(resp.get("title") or "")
     data = resp.get("data") or []

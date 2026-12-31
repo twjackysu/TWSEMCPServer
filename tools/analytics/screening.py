@@ -223,7 +223,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         return structured_reply(format_list_response(found, label, format_row, limit, offset), result)
 
     @mcp.tool(output_schema=output_schema(PeerComparison))
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_industry_peers(code: StockCode, sort_by: SortBy = "pe", limit: Annotated[int, Field(ge=1, le=MAX_ROWS)] = 30) -> ToolResult:
         """同業比較：找出與指定股票同產業的上市、上櫃公司（最新交易日），並列本益比、淨值比、
         殖利率、漲跌幅，附產業中位數與該股的排名位置。

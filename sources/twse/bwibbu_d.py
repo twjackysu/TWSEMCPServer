@@ -18,7 +18,8 @@ from utils.parse import decimal_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import OK, fetch_report
 
 BWIBBU_D_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d"
 SOURCE = "BWIBBU_d"
@@ -46,17 +47,14 @@ class ValuationReport:
 
     @property
     def found(self) -> bool:
-        return self.stat == "OK"
+        return self.stat == OK
 
 
 def valuation_ratios(client: TWSEAPIClient, date: str = "") -> ValuationReport:
     """Every listed stock's P/E, dividend yield and P/B on ``date`` (YYYYMMDD; "" = latest day)."""
-    params = {"response": "json", "selectType": "ALL"}
-    if date:
-        params["date"] = date
-    resp = json_object(client.fetch_json(BWIBBU_D_URL, params=params, cache_ttl=day_cache_ttl(date)), SOURCE)
+    resp = fetch_report(client, BWIBBU_D_URL, SOURCE, day_cache_ttl(date), selectType="ALL", date=date)
     stat, served, title = (str(resp.get(k) or "") for k in ("stat", "date", "title"))
-    if stat != "OK" or not resp.get("data"):
+    if stat != OK or not resp.get("data"):
         return ValuationReport(stat=stat, date=served, title=title, valuations=[])
     fields = field_names(resp)
     col = column_index(fields, FIELDS, SOURCE)

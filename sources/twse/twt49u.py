@@ -21,7 +21,8 @@ from utils.parse import decimal_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import OK, fetch_report
 
 TWT49U_URL = "https://www.twse.com.tw/rwd/zh/exRight/TWT49U"
 SOURCE = "TWT49U"
@@ -53,18 +54,15 @@ class ExRightReport:
 
     @property
     def found(self) -> bool:
-        return self.stat == "OK"
+        return self.stat == OK
 
 
 def exright_results(client: TWSEAPIClient, start: date, end: date) -> ExRightReport:
     """Every listed ex-rights / ex-dividend result between ``start`` and ``end`` (inclusive)."""
-    resp = json_object(client.fetch_json(
-        TWT49U_URL,
-        params={"startDate": f"{start:%Y%m%d}", "endDate": f"{end:%Y%m%d}", "response": "json"},
-        cache_ttl=day_cache_ttl(f"{end:%Y%m%d}"),
-    ), SOURCE)
-    stat = str(resp.get("stat") or "無回應")
-    if stat != "OK" or not resp.get("data"):
+    resp = fetch_report(client, TWT49U_URL, SOURCE, day_cache_ttl(f"{end:%Y%m%d}"),
+                        startDate=f"{start:%Y%m%d}", endDate=f"{end:%Y%m%d}")
+    stat = str(resp["stat"])
+    if stat != OK or not resp.get("data"):
         return ExRightReport(stat=stat, results=[])
     fields = field_names(resp)
     col = column_index(fields, FIELDS, SOURCE)

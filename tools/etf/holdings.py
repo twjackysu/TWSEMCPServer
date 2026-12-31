@@ -17,6 +17,10 @@ from sources.sitca.etf_zone import etf_month, monthly_report, report_months
 from sources.sitca.fund_holdings import Holding, fund_name_key, holding_periods, holdings_by_class
 from utils import TWSEAPIClient
 from toolkit import StockCode, YearMonth, handle_api_errors
+from utils.deadline import time_budget
+
+# Time for one call's requests (utils/deadline.py): up to three ETF zone pages and three holdings pages, 2–4 s each.
+HOLDINGS_BUDGET = 120
 
 
 def _amount(value: float | None) -> str:
@@ -39,6 +43,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
 
     @mcp.tool
     @handle_api_errors()
+    @time_budget(HOLDINGS_BUDGET, "已查到的頁面會快取，稍後再試會較快")
     def get_etf_holdings(code: StockCode, period: YearMonth = "", quarterly: bool = False) -> str:
         """查詢 ETF 成分股（constituents）／持股明細（投信投顧公會「基金投資明細」，涵蓋所有投信、上市與上櫃）。
         預設為每月前十大持股（2021-08 起，約次月第 10 個營業日公布上月資料）；

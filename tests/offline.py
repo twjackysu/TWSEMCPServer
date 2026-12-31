@@ -6,7 +6,7 @@
 """
 
 import json
-from typing import Any, Union
+from typing import Any
 from collections.abc import Callable
 
 from utils.api_client import TWSEAPIClient
@@ -14,8 +14,8 @@ from utils.api_client import TWSEAPIClient
 # 路由值可以是固定 payload，或依 (params, body) 動態回傳 payload 的函式；
 # body 是表單 data 或 JSON body（MOPS 新版 API）。
 # payload 為 bytes 時當作 response body（fetch_bytes），其餘當作已解析的 JSON。
-Payload = Union[bytes, Any]
-Route = Union[Payload, Callable[[dict[str, Any], dict[str, Any]], Payload]]
+Payload = bytes | Any
+Route = Payload | Callable[[dict[str, Any], dict[str, Any]], Payload]
 
 
 class _CannedResponse:

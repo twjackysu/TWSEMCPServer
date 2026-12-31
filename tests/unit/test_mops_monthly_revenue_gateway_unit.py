@@ -55,7 +55,7 @@ def test_request_body_and_months_before_ifrs():
 def test_changed_titles_are_an_error():
     with pytest.raises(UpstreamFormatError, match="營業收入淨額"):
         monthly_revenue(OfflineClient({"/mops/api/t05st10_ifrs": reply(titles=TITLES[:1] + [{"main": "營收"}])}), "2330")
-    with pytest.raises(UpstreamFormatError, match="對不上"):
+    with pytest.raises(UpstreamFormatError, match="資料列有"):
         monthly_revenue(OfflineClient({"/mops/api/t05st10_ifrs": reply([["本月"]])}), "2330")
 
 

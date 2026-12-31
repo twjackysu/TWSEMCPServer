@@ -28,6 +28,7 @@ from utils.api_client import TWSEAPIClient, is_not_html, is_zip
 from utils.errors import UpstreamFormatError
 
 from ..columns import column_index
+from ..replies import same_width
 
 # data.gov.tw/dataset/6099 景氣指標及燈號 (zip of CSVs)
 BUSINESS_CYCLE_ZIP_URL = (
@@ -74,11 +75,7 @@ def _monthly_table(text: str, source: str) -> MonthlyTable | None:
     header = [c.strip() for c in rows[0]]
     date_col = column_index(header, (DATE,), source)[DATE]
     months = []
-    for r in rows[1:]:
-        if not any(c.strip() for c in r):
-            continue
-        if len(r) != len(header):
-            raise UpstreamFormatError(f"{source} 資料列有 {len(r)} 欄，表頭有 {len(header)} 欄：{r}")
+    for r in same_width((r for r in rows[1:] if any(c.strip() for c in r)), header, source):
         ym = r[date_col].strip()
         if len(ym) != 6 or not ym.isdigit():
             raise UpstreamFormatError(f"{source} 的 Date 不再是 YYYYMM：{r}")

@@ -28,7 +28,8 @@ from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 TWTB4U_URL = "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U"
 SOURCE = "TWTB4U"
@@ -78,11 +79,8 @@ def _rows(table: dict[str, Any], fields: list[str]) -> list[list[Any]]:
 def day_trading(client: TWSEAPIClient, date: str = "") -> DayTradingReport | None:
     """The day-trading list of ``date`` (YYYYMMDD; "" = latest trading day), or None when TWSE has none (not a
     trading day, before 2014-01-06). Raises ``UpstreamFormatError`` if the tables' fields changed."""
-    params = {"selectType": "All", "response": "json"}
-    if date:
-        params["date"] = date
-    resp = json_object(client.fetch_json(TWTB4U_URL, params=params, cache_ttl=day_cache_ttl(date)), SOURCE)
-    if resp.get("stat") != "OK":
+    resp = found_report(client, TWTB4U_URL, SOURCE, day_cache_ttl(date), selectType="All", date=date)
+    if resp is None:
         return None
     tables = [t for t in resp.get("tables") or [] if isinstance(t, dict)]
     target_table = next((t for t in tables if "證券代號" in _fields(t)), None)

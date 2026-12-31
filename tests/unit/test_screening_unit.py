@@ -48,7 +48,7 @@ def _routes(seen):
             ["6488", "環球晶", "45.87", "7.7", 114, "0.81", "4.67", "115Q2"]]}]},
         "/afterTrading/otc": otc_quotes,
         "/opendata/t187ap03_L": [{"公司代號": "2330", "產業別": "24"}],
-        "mopsfin_t187ap03_O": [{"SecuritiesCompanyCode": "6488", "SecuritiesIndustryCode": "24"}],
+        "mopsfin_t187ap03_O": [{"Date": "1151231", "SecuritiesCompanyCode": "6488", "SecuritiesIndustryCode": "24"}],
     }
 
 

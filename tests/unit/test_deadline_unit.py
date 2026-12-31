@@ -11,8 +11,8 @@ from fastmcp.exceptions import ToolError
 
 from tests.helpers import register_module_tools, scripted_server
 from tools.analytics import price_tools
-from tools.etf import monthly_stats
-from tools.history import margin_balance
+from tools.etf import holdings, info, monthly_stats
+from tools.history import institutional_amounts, margin_balance
 from tools.mops import major_news, monthly_revenue
 from tools.taifex import intraday
 from tools.tdcc import shareholding_distribution as tdcc
@@ -165,6 +165,9 @@ class _BudgetProbe:
 
     fetch_json = fetch_bytes
 
+    def new_session(self, _url):
+        return requests.Session()
+
 
 def test_intraday_runs_under_its_budget():
     probe = _BudgetProbe()
@@ -190,6 +193,9 @@ def test_tdcc_trend_runs_under_its_budget_and_the_latest_week_does_not():
     (major_news, "get_company_major_news", {"code": "2330"}, major_news.NEWS_BUDGET),
     (major_news, "get_company_major_news", {}, major_news.NEWS_BUDGET),
     (margin_balance, "get_margin_balance", {"date": "20260927"}, margin_balance.LOOKUP_BUDGET),
+    (holdings, "get_etf_holdings", {"code": "0050"}, holdings.HOLDINGS_BUDGET),
+    (info, "get_etf_info", {"code": "0050"}, info.INFO_BUDGET),
+    (institutional_amounts, "get_market_institutional_amounts_history", {"period": "week"}, institutional_amounts.AMOUNTS_BUDGET),
 ], ids=lambda value: value if isinstance(value, str) else "")
 def test_tools_that_chain_requests_run_under_a_budget(module, tool, kwargs, budget):
     probe = _BudgetProbe()

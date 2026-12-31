@@ -141,27 +141,27 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
 
     @time_budget(TREND_BUDGET, "已查到的週次會留在快取，可稍後再試或減少 weeks")
     def _weekly_trend(code: str, weeks: int) -> str:
-        query = StockQuery(_client)
         weekly: list[tuple[str, Metrics]] = []
-        for date in query.dates[:weeks]:
-            week = week_cache.get((code, date))
-            if week is None:
-                week = query.week(code, date)
-                if week is None:  # 查無此資料
-                    if not weekly:
-                        return f"查無證券代號 {code} 的集保股權分散資料"
-                    continue  # no data for that week
-                with week_cache_lock:
-                    if len(week_cache) >= MAX_CACHED_WEEKS:
-                        week_cache.pop(next(iter(week_cache)))
-                    week_cache[(code, date)] = week
-            weekly.append((date, week_metrics(week)))
+        with StockQuery(_client) as query:
+            for date in query.dates[:weeks]:
+                week = week_cache.get((code, date))
+                if week is None:
+                    week = query.week(code, date)
+                    if week is None:  # 查無此資料
+                        if not weekly:
+                            break  # nothing in the newest week: an unknown code, not worth asking every week
+                        continue
+                    with week_cache_lock:
+                        if len(week_cache) >= MAX_CACHED_WEEKS:
+                            week_cache.pop(next(iter(week_cache)))
+                        week_cache[(code, date)] = week
+                weekly.append((date, week_metrics(week)))
         if not weekly:
             return f"查無證券代號 {code} 的集保股權分散資料"
         return format_trend(code, weekly, query.dates[:weeks])
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_shareholding_distribution(code: StockCode, weeks: Annotated[int, Field(ge=1, le=MAX_WEEKS)] = 1) -> str:
         """查詢個股「集保戶股權分散表」，觀察籌碼集中度：預設最新一週的完整級距表；
         weeks > 1 時改為逐週趨勢（最多 13 週）：每週的總人數、千張大戶／400張以上／10張以下散戶的

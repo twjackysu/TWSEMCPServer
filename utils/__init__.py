@@ -17,7 +17,7 @@ from .formatters import (
     format_properties_with_values_multiline,
     format_multiple_records,
     format_records_or_no_data,
-    format_record_or_no_data,
+    format_code_records,
     is_empty_or_na,
     has_meaningful_data,
     filter_meaningful_fields,
@@ -27,11 +27,11 @@ from .formatters import (
     create_simple_list_formatter,
     truncate,
     cap_rows,
+    format_capped_rows,
     printed,
     plain,
     fixed,
 )
-from .date_helper import roc_to_ad
 from .errors import InvalidArgument
 from .pagination import Page, Paged
 
@@ -53,7 +53,7 @@ __all__ = [
     "format_properties_with_values_multiline",
     "format_multiple_records",
     "format_records_or_no_data",
-    "format_record_or_no_data",
+    "format_code_records",
     "is_empty_or_na",
     "has_meaningful_data",
     "filter_meaningful_fields",
@@ -63,10 +63,10 @@ __all__ = [
     "create_simple_list_formatter",
     "truncate",
     "cap_rows",
+    "format_capped_rows",
     "printed",
     "plain",
     "fixed",
-    "roc_to_ad",
     "InvalidArgument",
     "Page",
     "Paged",

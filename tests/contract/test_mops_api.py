@@ -89,11 +89,13 @@ class TestInvestorConferenceGateway:
         rows = gateway_or_skip(investor_conferences, "sii", int(FIXED_ROC_YEAR), 7)
         assert rows, f"民國{FIXED_ROC_YEAR}年07月 應有法說會資料"
 
-    @pytest.mark.parametrize("market", ["otc", "rotc", "pub"])
-    def test_other_markets_parse(self, market):
-        """興櫃與公開發行的頁面網站欄名不同（公司網站是否提供法人說明會內容）、沒有影音連結資訊."""
-        rows = gateway_or_skip(investor_conferences, market, int(FIXED_ROC_YEAR), 7)
-        assert rows, f"{market} 民國{FIXED_ROC_YEAR}年07月 應有法說會資料"
+    @pytest.mark.parametrize("market, month", [("otc", 7), ("rotc", 7), ("pub", None)])
+    def test_other_markets_parse(self, market, month):
+        """興櫃與公開發行的頁面網站欄名不同（公司網站是否提供法人說明會內容）、沒有影音連結資訊.
+
+        MOPS 依公司「現在」的市場別列出過去的法說會，公司登錄興櫃後就從公開發行消失：公開發行一年只有幾場，單月會變成零."""
+        rows = gateway_or_skip(investor_conferences, market, int(FIXED_ROC_YEAR), month)
+        assert rows, f"{market} 民國{FIXED_ROC_YEAR}年 應有法說會資料"
 
     def test_company_filter_is_server_side(self):
         rows = gateway_or_skip(investor_conferences, "sii", int(FIXED_ROC_YEAR), None, FIXED_STOCK)

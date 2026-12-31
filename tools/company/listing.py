@@ -11,17 +11,16 @@ Which field holds the listing date depends on the endpoint (TWSE's swagger descr
 
 from fastmcp import FastMCP
 from utils import TWSEAPIClient
-from utils.date_helper import roc_to_ad
+from utils.date_helper import parse_roc_date
 from utils.types import TWSEDataItem
 from toolkit import ListToolSpec, create_list_tool
 
 
 def _date(value) -> str:
-    """A TWSE ROC date ("1151020", "0890310") as "2026-10-20"; "—" when blank."""
+    """A TWSE ROC date ("1151020", "0890310") as "2026-10-20"; "—" when blank, anything else as it is."""
     text = str(value or "").strip()
-    if text.isdigit() and len(text) == 7:
-        return roc_to_ad(text)
-    return text or "—"
+    day = parse_roc_date(text)
+    return str(day) if day else text or "—"
 
 
 def _application_formatter(listing_date_field: str):

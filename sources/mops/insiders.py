@@ -19,10 +19,11 @@ from typing import Any
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
-from utils.mops import flatten_titles, mops_post
+from utils.mops import flatten_titles, mops_post, report_form
 from utils.parse import int_or_none
 
 from ..columns import column_index
+from ..replies import same_width
 
 CHANGE_GROUPS = ("本月增加", "本月減少")
 
@@ -68,27 +69,16 @@ class InsiderChanges:
     changes: list[InsiderChange]
 
 
-def period_body(code: str, roc_year: int | None = None, month: int | None = None) -> dict[str, str]:
-    """The request body for the latest month (no ``roc_year``) or ``roc_year``-``month``."""
-    if roc_year is None or month is None:
-        return {"companyId": code, "dataType": "1", "year": "", "month": "", "subsidiaryCompanyId": ""}
-    return {"companyId": code, "dataType": "2", "year": str(roc_year), "month": f"{month:02d}", "subsidiaryCompanyId": ""}
-
-
 def _rows(table: dict[str, Any], source: str) -> tuple[list[str], list[list[Any]]]:
     names = flatten_titles(table.get("titles") or [])
-    rows = table.get("data") or []
-    for r in rows:
-        if not isinstance(r, list) or len(r) != len(names):
-            raise UpstreamFormatError(f"{source} 資料列與 titles 對不上（{len(names)} 欄）：{str(r)[:200]}")
-    return names, rows
+    return names, list(same_width(table.get("data") or [], names, source))
 
 
 def board_holdings(client: TWSEAPIClient, code: str, roc_year: int | None = None,
                    month: int | None = None) -> BoardHoldings | None:
     """``code``'s directors' and officers' holdings (stapap1) for the latest month or ``roc_year``-``month``, or None
     when MOPS has none. Raises ``UpstreamFormatError`` if the titles changed."""
-    result = mops_post(client, "stapap1", period_body(code, roc_year, month))
+    result = mops_post(client, "stapap1", report_form(code, roc_year, month=month and f"{month:02d}"))
     parent = (result or {}).get("parentCompany") or {}
     if not parent.get("data"):
         return None
@@ -112,7 +102,7 @@ def insider_changes(client: TWSEAPIClient, code: str, roc_year: int | None = Non
                     month: int | None = None) -> InsiderChanges | None:
     """``code``'s insiders' monthly holding changes (query6_1) for the latest month or ``roc_year``-``month``, or None
     when MOPS has none. Raises ``UpstreamFormatError`` if the titles changed."""
-    result = mops_post(client, "query6_1", period_body(code, roc_year, month))
+    result = mops_post(client, "query6_1", report_form(code, roc_year, month=month and f"{month:02d}"))
     if not result or not result.get("data"):
         return None
     names, rows = _rows(result, "query6_1")

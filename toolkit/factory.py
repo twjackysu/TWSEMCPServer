@@ -13,10 +13,9 @@ from fastmcp import FastMCP
 from utils import (
     TWSEAPIClient,
     MSG_NO_DATA,
-    MSG_NO_DATA_FOR_CODE,
     DEFAULT_DISPLAY_LIMIT,
+    format_code_records,
     format_list_response,
-    format_properties_with_values_multiline,
     has_meaningful_data,
 )
 from utils.types import DataFormatter, TWSEDataItem
@@ -27,13 +26,13 @@ from .params import Limit, Offset, StockCode
 
 @dataclass(frozen=True)
 class CompanyToolSpec:
-    """A tool that returns one company's row of a TWSE OpenAPI list, looked up by stock code."""
+    """A tool that returns one company's rows of a TWSE OpenAPI list, looked up by stock code."""
 
     endpoint: str
     name: str
     description: str
-    # Noun in the "查無…" reply when the company has no row
-    empty_data_type: str = "資料"
+    # Noun in the reply when the company has no row (「查無…」) or several (「共有 N 筆…」)
+    data_type: str = "資料"
 
 
 @dataclass(frozen=True)
@@ -84,15 +83,10 @@ def create_company_tool(
     _client = client or TWSEAPIClient.get_instance()
 
     def tool_fn(code: StockCode) -> str:
-        data = _client.fetch_company_data(spec.endpoint, code)
-        if not data:
-            return MSG_NO_DATA_FOR_CODE.format(
-                query_target=f"公司代號 {code}", data_type=spec.empty_data_type
-            )
-        return format_properties_with_values_multiline(data)
+        return format_code_records(_client.fetch_company_data(spec.endpoint, code), code, spec.data_type, "公司代號")
 
     tool_fn.__name__ = spec.name
-    decorated = handle_api_errors(use_code_param=True)(tool_fn)
+    decorated = handle_api_errors()(tool_fn)
     mcp.tool(name=spec.name, description=spec.description)(decorated)
     return decorated
 

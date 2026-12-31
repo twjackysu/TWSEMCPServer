@@ -7,7 +7,6 @@ Neither has an OpenAPI counterpart among our tools. Buybacks come from the t35sc
 """
 
 from datetime import timedelta
-from typing import Literal
 from fastmcp import FastMCP
 from sources.mops.legacy import UNEXPECTED_PAGE
 from sources.mops.t35sc09 import Buyback, treasury_buybacks
@@ -15,10 +14,8 @@ from utils import TWSEAPIClient, format_list_response, printed, DEFAULT_DISPLAY_
 from toolkit import Limit, Month, Offset, StockCode, TradingDate, Year, handle_api_errors, select_stocks
 from utils.date_helper import taipei_today
 from utils.errors import UpstreamFormatError
-from utils.mops import mops_legacy_post, parse_html_tables, report_month
+from utils.mops import MARKETS, Market, mops_legacy_post, parse_html_tables, report_month
 
-Market = Literal["sii", "otc", "rotc", "pub"]  # MARKETS
-MARKETS = {"sii": "上市", "otc": "上櫃", "rotc": "興櫃", "pub": "公開發行"}
 BUYBACK_PURPOSES = {"1": "轉讓股份予員工", "2": "股權轉換", "3": "維護公司信用及股東權益"}
 DEFAULT_BUYBACK_DAYS = 90
 NO_DATA_TEXT = "查無資料"
@@ -84,7 +81,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         )
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_company_lending_and_guarantees(code: StockCode, year: Year = "", month: Month = "") -> str:
         """查詢公司背書保證與資金貸與餘額（公開資訊觀測站）：預設最新月份，也可查過去月份。
         用於評估公司（含子公司）對外資金貸放與背書保證的風險曝險，含對大陸地區背書保證。

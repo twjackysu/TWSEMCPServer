@@ -96,7 +96,7 @@ def test_no_data_and_changed_format():
     renamed = [{"sub": [], "main": "項目"}] + INCOME_TITLES[1:]
     with pytest.raises(UpstreamFormatError, match="會計項目"):
         financial_statement(_client(reply(titles=renamed)), "income", "2330")
-    with pytest.raises(UpstreamFormatError, match="titles 對不上"):
+    with pytest.raises(UpstreamFormatError, match="資料列有"):
         financial_statement(_client(reply([INCOME_ROWS[0][:5]])), "income", "2330")
     with pytest.raises(UpstreamFormatError, match="數字格式"):
         financial_statement(_client(reply([["營業收入合計", "N/A"] + INCOME_ROWS[0][2:]])), "income", "2330")

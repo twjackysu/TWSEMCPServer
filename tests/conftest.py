@@ -6,7 +6,7 @@ import time
 from urllib.parse import urlsplit
 
 import requests
-from utils.config import TestConfig, APIConfig
+from utils.config import TestConfig
 
 # 設定測試日誌
 logging.basicConfig(
@@ -16,22 +16,6 @@ logging.basicConfig(
 
 # 使用集中管理的配置
 TEST_DELAY = TestConfig.TEST_DELAY
-
-
-@pytest.fixture
-def sample_stock_code():
-    """提供測試用的股票代號（台積電）."""
-    return "2330"
-
-@pytest.fixture
-def sample_stock_code_with_data():
-    """提供有訴訟損失資料的股票代號（大成）."""
-    return "1210"
-
-@pytest.fixture(scope="session")
-def api_timeout():
-    """API 請求超時時間."""
-    return APIConfig.DEFAULT_TIMEOUT
 
 
 LOCAL_HOSTS = ("127.0.0.1", "localhost")

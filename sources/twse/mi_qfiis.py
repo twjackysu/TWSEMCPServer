@@ -24,7 +24,8 @@ from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 MI_QFIIS_URL = "https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS"
 SOURCE = "MI_QFIIS"
@@ -59,11 +60,8 @@ class ForeignHoldingDay:
 def foreign_holdings(client: TWSEAPIClient, date: str = "") -> ForeignHoldingDay | None:
     """Every listed security's foreign shareholding on ``date`` (YYYYMMDD; "" = latest trading day), or None when
     TWSE answers with anything but OK. Raises ``UpstreamFormatError`` if the fields changed."""
-    params = {"response": "json", "selectType": "ALLBUT0999"}
-    if date:
-        params["date"] = date
-    resp = json_object(client.fetch_json(MI_QFIIS_URL, params=params, cache_ttl=day_cache_ttl(date)), SOURCE)
-    if resp.get("stat") != "OK":
+    resp = found_report(client, MI_QFIIS_URL, SOURCE, day_cache_ttl(date), selectType="ALLBUT0999", date=date)
+    if resp is None:
         return None
     served = str(resp.get("date") or date)
     data = resp.get("data") or []

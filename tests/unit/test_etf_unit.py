@@ -308,6 +308,17 @@ def test_parse_holdings_handles_rowspan_and_malformed_header():
     assert parse_holdings("<html>改版</html>") is None
 
 
+def test_holding_rows_of_another_width_are_an_error_but_the_total_row_is_not():
+    def page(extra):
+        html = _holdings_html([("甲ETF基金", [_hold_row("1", "2330", "台積電", "100", "50.00")])]).decode("utf-8")
+        return html.replace("</table></td></tr></table>", f"<tr>{''.join(f'<td>{c}</td>' for c in extra)}</tr></table></td></tr></table>")
+
+    funds = parse_holdings(page(["合計", "50.00"]))
+    assert funds is not None and [h.code for h in funds["甲ETF基金"]] == ["2330"]
+    with pytest.raises(UpstreamFormatError, match="資料列有 3 欄"):
+        parse_holdings(page(["2", "2454", "聯發科"]))
+
+
 def test_fund_name_key_drops_disclaimer_and_share_class_only():
     assert fund_name_key("中國信託日經高股息50 ETF基金 (本子基金之配息來源可能為收益平準金)") == "中國信託日經高股息50ETF基金"
     assert fund_name_key("國泰…20年期(以上)美國公債指數基金-新台幣(配息)") == "國泰…20年期(以上)美國公債指數基金"
@@ -394,7 +405,6 @@ def test_etf_holdings_quarterly_ranks_by_weight_and_messages():
 
     def q_row(code, name, pct):
         return ["國內上市", code, name, "1", "", "", "0", pct]
-
 
     class Quarterly(_FakeHoldingsPage):
         def __call__(self, params, body):

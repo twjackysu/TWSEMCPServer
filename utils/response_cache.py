@@ -1,8 +1,8 @@
 """An in-memory cache whose entries expire and whose total size is bounded.
 
-``TWSEAPIClient`` keeps two: raw response bodies (``fetch_json`` / ``fetch_bytes`` calls that pass ``cache_ttl``)
-and parsed OpenAPI lists (``fetch_data``). Bodies range from 1 KB to 5 MB, so a bound on the number of entries alone
-says nothing about memory: 256 T86 or TPEx daily-close replies are over 1 GB. Expired entries are dropped whenever
+``TWSEAPIClient`` keeps one of raw response bodies, ``tools/taifex/intraday.py`` one of parsed trades. Bodies range from
+1 KB to 48 MB, so a bound on the number of entries alone says nothing about memory: 256 T86 or TPEx daily-close replies
+are over 1 GB. Expired entries are dropped whenever
 something is stored, so a list read once does not stay for the life of the process.
 """
 

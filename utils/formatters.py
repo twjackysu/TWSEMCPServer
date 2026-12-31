@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 from typing import Any, TypeVar
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from .constants import (
     MSG_NO_DATA,
     MSG_NO_DATA_FOR_CODE,
@@ -15,33 +15,18 @@ from .types import DataFormatter, TWSEDataItem
 
 T = TypeVar("T")
 
+
 def format_properties_with_values_multiline(data: TWSEDataItem) -> str:
-    """
-    Format dictionary properties as multiline string.
-
-    Args:
-        data: Dictionary with key-value pairs to format
-
-    Returns:
-        Formatted string with each property on a new line
-    """
+    """One record as "field: value" lines, "" for an empty one."""
     if not data:
         return ""
 
     description_items = [f"{key}: {value}" for key, value in data.items()]
     return "\n".join(description_items)
 
+
 def format_multiple_records(records: list[TWSEDataItem], separator: str = "-" * 30) -> str:
-    """
-    Format multiple records as a single string with separators.
-
-    Args:
-        records: List of dictionary records to format
-        separator: String to separate records
-
-    Returns:
-        Formatted string with all records separated by separator
-    """
+    """Records one after another, each followed by a ``separator`` line."""
     if not records:
         return ""
 
@@ -54,41 +39,28 @@ def format_multiple_records(records: list[TWSEDataItem], separator: str = "-" * 
 
     return "\n".join(formatted_items)
 
+
 def format_records_or_no_data(records: list[TWSEDataItem], data_type: str) -> str:
     """``format_multiple_records``, or MSG_NO_DATA when the source has none (never an empty reply)."""
     return format_multiple_records(records) if records else MSG_NO_DATA.format(data_type=data_type)
 
 
-def format_record_or_no_data(record: TWSEDataItem | None, code: str, data_type: str) -> str:
-    """Every field of ``code``'s row, or MSG_NO_DATA_FOR_CODE when the source has no row for it."""
-    if not record:
-        return MSG_NO_DATA_FOR_CODE.format(query_target=f"代號 {code} ", data_type=data_type)
-    return format_properties_with_values_multiline(record)
+def format_code_records(records: Sequence[TWSEDataItem], code: str, data_type: str, code_label: str = "代號") -> str:
+    """Every field of every row ``fetch_company_data`` found for ``code``, or MSG_NO_DATA_FOR_CODE when there is none.
+    Several rows are counted first and separated by a line."""
+    if not records:
+        return MSG_NO_DATA_FOR_CODE.format(query_target=f"{code_label} {code} ", data_type=data_type)
+    text = f"\n{'-' * 30}\n".join(map(format_properties_with_values_multiline, records))
+    return text if len(records) == 1 else f"{code_label} {code} 共有 {len(records)} 筆{data_type}：\n\n{text}"
 
 
 def is_empty_or_na(value: str | None) -> bool:
-    """
-    Check if a value is considered empty or N/A.
-
-    Args:
-        value: Value to check
-
-    Returns:
-        True if value is "0", "0.000", "N/A", empty string, or None
-    """
+    """Whether a published value says nothing: blank, N/A or zero."""
     return value in ["0.000", "0", "N/A", "", None]
 
+
 def has_meaningful_data(item: TWSEDataItem, fields: str | Sequence[str]) -> bool:
-    """
-    Check if any of the specified fields has meaningful (non-empty, non-N/A) data.
-
-    Args:
-        item: Dictionary to check
-        fields: Single field name or list of field names to check
-
-    Returns:
-        True if ANY field has meaningful data (not "0", "N/A", etc.)
-    """
+    """Whether any of ``fields`` (one name or several) holds more than blank, N/A or zero."""
     if isinstance(fields, str):
         fields = [fields]
 
@@ -96,6 +68,7 @@ def has_meaningful_data(item: TWSEDataItem, fields: str | Sequence[str]) -> bool
         not is_empty_or_na(item.get(field))
         for field in fields
     )
+
 
 def filter_meaningful_fields(item: TWSEDataItem, exclude_fields: str | Sequence[str] | None = None) -> TWSEDataItem:
     """
@@ -119,6 +92,7 @@ def filter_meaningful_fields(item: TWSEDataItem, exclude_fields: str | Sequence[
             result[field] = value
 
     return result
+
 
 def format_meaningful_fields_only(item: TWSEDataItem, exclude_fields: str | Sequence[str] | None = None) -> str:
     """
@@ -170,22 +144,8 @@ def format_list_response(
     limit: int = DEFAULT_DISPLAY_LIMIT,
     offset: int = 0,
 ) -> str:
-    """
-    Format a list of records with standard header and pagination.
-
-    Args:
-        data: List of data records (already filtered if applicable): OpenAPI dicts, gateway
-            dataclasses or rows, whatever ``formatter`` takes
-        data_type: Description of data type for header
-        formatter: Optional custom formatter function for each item (default: every field of a dict)
-        limit: Maximum number of items to display (default 50)
-        offset: Number of records to skip from the start (default 0)
-
-    Returns:
-        Formatted string with header, items, and pagination info, MSG_NO_MATCHING_DATA
-        when there is nothing to show, or MSG_OFFSET_OUT_OF_RANGE when offset is past
-        the last record
-    """
+    """A page of ``data`` (already filtered) under 「共有 N 筆…」, each record through ``formatter`` (default: every field of
+    a dict). MSG_NO_MATCHING_DATA when there is nothing to show, MSG_OFFSET_OUT_OF_RANGE when offset is past the end."""
     if not data:
         # 呼叫端多半在抓完資料後才做 name 關鍵字或有效欄位過濾，過濾到一筆不剩時就會走到
         # 這裡。回空字串等於讓工具回覆一片空白，呼叫端無從分辨是「查無符合的資料」還是
@@ -251,22 +211,8 @@ def create_simple_list_formatter(
     code_field: str = "代號",
     *extra_fields: str
 ) -> DataFormatter:
-    """
-    Create a simple formatter for list items with name, code, and optional extra fields.
-
-    Args:
-        name_field: Field name for the item name
-        code_field: Field name for the item code
-        *extra_fields: Additional field names to include
-
-    Returns:
-        Formatter function that formats a single item
-
-    Example:
-        >>> formatter = create_simple_list_formatter("券商名稱", "券商代號", "總人數")
-        >>> formatter({"券商名稱": "ABC", "券商代號": "001", "總人數": "100"})
-        '- ABC (001): 總人數 100\\n'
-    """
+    """A list formatter showing name, code and ``extra_fields``: ("券商名稱", "券商代號", "總人數") gives
+    "- ABC (001): 總人數 100\\n"."""
     def formatter(item: TWSEDataItem) -> str:
         name = item.get(name_field, "N/A")
         code = item.get(code_field, "N/A")
@@ -286,6 +232,7 @@ def create_simple_list_formatter(
 
     return formatter
 
+
 def cap_rows(rows: list[Any], limit: int, hint: str = "請縮小查詢範圍") -> tuple[list[Any], str]:
     """Cap ``rows`` at ``limit`` and return the kept rows plus a header note.
 
@@ -297,3 +244,9 @@ def cap_rows(rows: list[Any], limit: int, hint: str = "請縮小查詢範圍") -
     if len(rows) <= limit:
         return rows, ""
     return rows[:limit], f"，僅顯示前 {limit} 筆（{hint}）"
+
+
+def format_capped_rows(heading: str, rows: list[T], limit: int, hint: str, lines: Callable[[list[T]], Iterable[str]]) -> str:
+    """``heading`` with the number of ``rows``, then the ``lines`` of the first ``limit`` of them."""
+    shown, note = cap_rows(rows, limit, hint)
+    return "\n".join([f"{heading}（共 {len(rows)} 筆{note}）\n", *lines(shown)])

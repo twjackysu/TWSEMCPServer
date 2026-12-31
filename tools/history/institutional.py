@@ -125,19 +125,16 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             date: 查詢日期 西元 YYYYMMDD（選填，留空＝最新交易日）
         """
         # Stocks and ETFs first (~1,300 rows); every security (~20,000, nearly all warrants) only when it isn't there.
-        day = t86_flows(_client, "ALLBUT0999", date)
-        if day is not None and not any(f.code == stock_no for f in day.flows):
-            day = t86_flows(_client, "ALL", date)
+        day = t86_flows(_client, "ALLBUT0999", date, stock_no)
+        if day is not None and not day.flows:
+            day = t86_flows(_client, "ALL", date, stock_no)
 
         label = date or "最新交易日"
         if day is None:
             return f"查無 {label} 的三大法人買賣超資料，請確認該日期為交易日（非假日或週末）"
         if not day.flows:
-            return f"查無 {label} 的三大法人買賣超資料"
-
-        f = next((f for f in day.flows if f.code == stock_no), None)
-        if f is None:
             return f"查無上市股票代號 {stock_no} 在 {label} 的三大法人資料（上櫃股票請用 get_otc_institutional）"
 
+        f = day.flows[0]
         title = day.title or f"{label} 三大法人買賣超日報"
         return "\n".join([f"【{title}】", *format_flow(f), "═══ 三大法人合計買賣超 ═══", f"  {f.total_net:,} 股"])

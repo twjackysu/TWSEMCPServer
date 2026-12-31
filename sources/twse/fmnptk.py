@@ -23,7 +23,8 @@ from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import year_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 FMNPTK_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/FMNPTK"
 SOURCE = "FMNPTK"
@@ -51,9 +52,8 @@ def _names(fields: list[str]) -> list[str]:
 def yearly_trading(client: TWSEAPIClient, code: str, date: str) -> list[YearlyTrading] | None:
     """``code``'s yearly trading up to the year of ``date`` (YYYYMMDD), oldest first, or None when TWSE has none
     (not a listed code). Raises ``UpstreamFormatError`` if the reply changed."""
-    resp = json_object(client.fetch_json(FMNPTK_URL, params={"response": "json", "date": date, "stockNo": code},
-                             cache_ttl=year_cache_ttl(int(date[:4]))), SOURCE)
-    if resp.get("stat") != "OK":
+    resp = found_report(client, FMNPTK_URL, SOURCE, year_cache_ttl(int(date[:4])), stockNo=code, date=date)
+    if resp is None:
         return None
     tables = [t for t in resp.get("tables") or [] if isinstance(t, dict)]
     table = next((t for t in tables if "年度" in (t.get("fields") or [])), None)

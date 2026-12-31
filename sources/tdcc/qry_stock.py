@@ -20,7 +20,6 @@ table with a single 查無此資料 cell.
 import re
 from dataclasses import dataclass
 
-import requests
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
@@ -28,6 +27,7 @@ from utils.http_transport import BROWSER_USER_AGENT
 from utils.parse import decimal_or_none, int_or_none
 
 from ..columns import column_index
+from ..markup import strip_tags
 from .levels import TOTAL, LevelHolding
 
 URL = "https://www.tdcc.com.tw/portal/zh/smWeb/qryStock"
@@ -43,7 +43,6 @@ _DATE_SELECT_RE = re.compile(r'<select name="scaDate".*?</select>', re.S)
 _TABLE_RE = re.compile(r"<table.*?</table>", re.S)
 _ROW_RE = re.compile(r"<tr[^>]*>(.*?)</tr>", re.S)
 _CELL_RE = re.compile(r"<t[dh][^>]*>(.*?)</t[dh]>", re.S)
-_TAG_RE = re.compile(r"<[^>]+>")
 
 
 @dataclass(frozen=True)
@@ -58,7 +57,7 @@ class WeekDistribution:
 def _levels(html: str) -> list[LevelHolding]:
     """The result table's rows, found by its header; [] when the page has no such table."""
     for table in _TABLE_RE.findall(html):
-        rows = [[_TAG_RE.sub("", c).strip() for c in _CELL_RE.findall(r)] for r in _ROW_RE.findall(table)]
+        rows = [[strip_tags(c) for c in _CELL_RE.findall(r)] for r in _ROW_RE.findall(table)]
         head = next((i for i, r in enumerate(rows) if "持股/單位數分級" in r), None)
         if head is None:
             continue
@@ -82,12 +81,23 @@ def _levels(html: str) -> list[LevelHolding]:
 
 class StockQuery:
     """One session of the query page: the weeks it offers, then one week's distribution at a time (each POST
-    uses the token the previous reply issued). Not shared between threads: every tool call opens its own."""
+    uses the token the previous reply issued). Not shared between threads: every tool call opens its own, in a
+    ``with`` block that closes its connection."""
 
     def __init__(self, client: TWSEAPIClient):
         self._client = client
-        self._session = requests.Session()
-        self._token, self.first_date, self.dates = self._load()
+        self._session = client.new_session(URL)
+        try:
+            self._token, self.first_date, self.dates = self._load()
+        except BaseException:
+            self._session.close()
+            raise
+
+    def __enter__(self) -> "StockQuery":
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self._session.close()
 
     def _load(self) -> tuple[str, str, list[str]]:
         """(one-time token, newest week, selectable weeks newest first) from a fresh copy of the page."""

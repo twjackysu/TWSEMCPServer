@@ -23,7 +23,8 @@ from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import month_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 STOCK_DAY_URL = "https://www.twse.com.tw/exchangeReport/STOCK_DAY"
 SOURCE = "STOCK_DAY"
@@ -54,12 +55,9 @@ class StockDayMonth:
 def stock_day_month(client: TWSEAPIClient, code: str, year: int, month: int) -> StockDayMonth | None:
     """``code``'s trading days in ``year``-``month``, or None when TWSE has none (not a listed
     code, or no trades that month). Raises ``UpstreamFormatError`` if the columns changed."""
-    resp = json_object(client.fetch_json(
-        STOCK_DAY_URL,
-        params={"response": "json", "stockNo": code, "date": f"{year}{month:02d}01"},
-        cache_ttl=month_cache_ttl(year, month),
-    ), SOURCE)
-    if resp.get("stat") != "OK" or not resp.get("data"):
+    resp = found_report(client, STOCK_DAY_URL, SOURCE, month_cache_ttl(year, month),
+                        stockNo=code, date=f"{year}{month:02d}01")
+    if resp is None or not resp.get("data"):
         return None
     fields = field_names(resp)
     col = column_index(fields, FIELDS, SOURCE)

@@ -16,11 +16,10 @@ from sources.mops.major_news import NewsLink, company_news, market_news, news_de
 from utils import TWSEAPIClient, format_titled_list, truncate
 from toolkit import Limit, Offset, StockCode, TradingDate, Year, handle_api_errors
 from utils.deadline import time_budget
-from utils.mops import to_roc_year
+from utils.mops import MARKETS, Market, to_roc_year
 from utils.date_helper import LATEST_LOOKBACK_DAYS, roc_date, roc_year_of, taipei_today
 
-Market = Literal["", "sii", "otc", "rotc", "pub"]  # "" (every market) or a key of MARKET_LABELS
-MARKET_LABELS = {"sii": "上市", "otc": "上櫃", "rotc": "興櫃", "pub": "公發"}
+AnyMarket = Literal["", Market]  # "" for every market
 # Each full text costs one MOPS request, so a company page shows at most this many.
 MAX_DETAILED = 10
 MAX_TEXT_CHARS = 1500
@@ -72,10 +71,10 @@ def market_reply(client: TWSEAPIClient, date: str, market: str, limit: int, offs
     if market:
         rows = [a for a in rows if a.market == market]
         if not rows:
-            return f"查無 {served} {MARKET_LABELS[market]}公司的重大訊息"
+            return f"查無 {served} {MARKETS[market]}公司的重大訊息"
     return format_titled_list(
         rows, f"查詢日 {served} 全市場重大訊息",
-        lambda a: f"{a.date} {a.time} | {MARKET_LABELS.get(a.market, a.market)} {a.code} {a.name} | {_one_line(a.subject)}",
+        lambda a: f"{a.date} {a.time} | {MARKETS.get(a.market, a.market)} {a.code} {a.name} | {_one_line(a.subject)}",
         limit, offset, data_type=f"{served} 的重大訊息", note="指定 code 可看各則全文", unit="則")
 
 
@@ -85,7 +84,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     @mcp.tool
     @handle_api_errors()
     @time_budget(NEWS_BUDGET, "請縮小 limit，或稍後再試")
-    def get_company_major_news(code: StockCode = "", date: TradingDate = "", year: Year = "", market: Market = "",
+    def get_company_major_news(code: StockCode = "", date: TradingDate = "", year: Year = "", market: AnyMarket = "",
                                limit: Limit = 50, offset: Offset = 0) -> str:
         """查詢重大訊息（公開資訊觀測站），上市、上櫃、興櫃、公發公司皆可。
         指定 code：列出該公司某年度的重大訊息（由新到舊，每則附符合條款、事實發生日與說明全文）。

@@ -38,7 +38,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     @time_budget(REVENUE_BUDGET, "請縮短區間；已查到的月份會快取，稍後再試會較快")
     def get_company_monthly_revenue(code: StockCode, start_month: YearMonth = "", end_month: YearMonth = "") -> str:
         """查詢公司月營收（公開資訊觀測站）：預設最新公告月份，也可查任意過去月份區間。

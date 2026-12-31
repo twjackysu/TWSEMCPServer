@@ -13,9 +13,11 @@ Every reply is a list of objects with English names and string values, no parame
                                          "PriceEarningRatio": "21.41"}, …]
     tpex_disposal_information          [{"Date": "1151230", …, "DispositionPeriod": "1151231~1160107",
                                          "DispositionReasons": "連續3個營業日", "DisposalCondition": "* 公布日期：…"}, …]
+    mopsfin_t187ap03_O                 [{"Date": "1151231", "SecuritiesCompanyCode": "1240", "SecuritiesIndustryCode": "33", …}, …]
 
 Dates are ROC (1151230) except tpex_index's. Prices without a trade are "---", a missing P/E is "N/A". The daily quotes
-hold every security (~13,900 rows, 5.4 MB, mostly warrants); tpex_index covers the current month.
+hold every security (~13,900 rows, 5.4 MB, mostly warrants); tpex_index covers the current month; mopsfin_t187ap03_O is
+every OTC company's profile, its industry codes the same two digits as TWSE's 產業別.
 """
 
 from dataclasses import dataclass
@@ -156,3 +158,9 @@ def otc_disposals(client: TWSEAPIClient) -> list[OtcDisposal]:
         **_security(r), period=str(r["DispositionPeriod"]).strip(), reason=str(r["DispositionReasons"]).strip(),
         condition=str(r["DisposalCondition"]).strip(),
     ) for r in rows]
+
+
+def otc_industry_codes(client: TWSEAPIClient) -> dict[str, str]:
+    """OTC company code → its two-digit industry code ("" for a company TPEx gives none)."""
+    rows = _records(client, "mopsfin_t187ap03_O", ("SecuritiesCompanyCode", "SecuritiesIndustryCode"))
+    return {str(r["SecuritiesCompanyCode"]).strip(): str(r["SecuritiesIndustryCode"]).strip() for r in rows}

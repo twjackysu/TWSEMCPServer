@@ -27,7 +27,9 @@ from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import json_object, same_width
+from ..markup import strip_tags
+from ..replies import same_width
+from .report import found_report
 
 MI_INDEX_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
 QUOTE_TABLE_MARK = "每日收盤行情"
@@ -35,13 +37,7 @@ QUOTE_FIELDS = ("證券代號", "證券名稱", "成交股數", "成交筆數", 
                 "漲跌(+/-)", "漲跌價差", "本益比")
 INDEX_FIELDS = ("收盤指數", "漲跌(+/-)", "漲跌點數", "漲跌百分比(%)")
 
-_TAG_RE = re.compile(r"<[^>]+>")
 _GROUP_RE = re.compile(re.escape(QUOTE_TABLE_MARK) + r"\((.*)\)\s*$")
-
-
-def strip_tags(value) -> str:
-    """The text of an HTML cell: "<p style= color:red>+</p>" → "+"."""
-    return _TAG_RE.sub("", str(value)).strip()
 
 
 def _signed(direction: str, points: Decimal | None) -> Decimal | None:
@@ -104,11 +100,7 @@ class IndexBoard:
 
 
 def _fetch(client: TWSEAPIClient, select: str, date: str) -> dict | None:
-    params = {"response": "json", "type": select}
-    if date:
-        params["date"] = date
-    resp = json_object(client.fetch_json(MI_INDEX_URL, params=params, cache_ttl=day_cache_ttl(date)), "MI_INDEX")
-    return resp if resp.get("stat") == "OK" else None
+    return found_report(client, MI_INDEX_URL, "MI_INDEX", day_cache_ttl(date), type=select, date=date)
 
 
 def stock_quotes(client: TWSEAPIClient, select: str = "ALLBUT0999", date: str = "") -> QuoteTable | None:

@@ -18,7 +18,8 @@ from utils.api_client import TWSEAPIClient
 from ..caching import day_cache_ttl
 from ..columns import column_index, field_names
 from ..institutional import FlowDay, InstitutionalFlow, Trades, shares
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 T86_URL = "https://www.twse.com.tw/rwd/zh/fund/T86"
 SOURCE = "T86"
@@ -39,20 +40,19 @@ DEALER_NET = "自營商買賣超股數"
 TOTAL_NET = "三大法人買賣超股數"
 
 
-def t86_flows(client: TWSEAPIClient, select_type: str = "ALLBUT0999", date: str = "") -> FlowDay | None:
-    """Every security's 三大法人 flows on ``date`` (YYYYMMDD; "" = latest day); None when TWSE has none."""
-    params = {"response": "json", "selectType": select_type}
-    if date:
-        params["date"] = date
-    resp = json_object(client.fetch_json(T86_URL, params=params, cache_ttl=day_cache_ttl(date)), SOURCE)
-    if resp.get("stat") != "OK":
+def t86_flows(client: TWSEAPIClient, select_type: str = "ALLBUT0999", date: str = "", code: str = "") -> FlowDay | None:
+    """Every security's 三大法人 flows on ``date`` (YYYYMMDD; "" = latest day), or only ``code``'s; None when TWSE has
+    none for that day."""
+    resp = found_report(client, T86_URL, SOURCE, day_cache_ttl(date), selectType=select_type, date=date)
+    if resp is None:
         return None
     rows = resp.get("data") or []
     flows = []
     if rows:
         fields = field_names(resp)
         parse = _row_parser(fields)
-        flows = [parse(r) for r in same_width(rows, fields, SOURCE)]
+        at = column_index(fields, ["證券代號"], SOURCE)["證券代號"]
+        flows = [parse(r) for r in same_width(rows, fields, SOURCE) if not code or str(r[at]).strip() == code]
     return FlowDay(date=str(resp.get("date") or ""), title=str(resp.get("title") or ""), flows=flows)
 
 

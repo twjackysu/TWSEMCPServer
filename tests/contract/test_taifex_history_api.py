@@ -135,7 +135,7 @@ class TestFuturesTickDownloadAPI:
 
     def test_page_lists_zips_and_trades_parse(self):
         days = gateway_or_skip(trading_days)
-        ticks = gateway_or_skip(trades, days[0], "TX")
+        ticks = gateway_or_skip(trades, days[0], ["TX"])["TX"]
         if not ticks:
             pytest.skip(f"{days[0]} 的檔案沒有 TX 成交（上游無資料，非 interface 變更）")
         assert all(0 <= t.time <= 235959 for t in ticks), "成交時間不再是 HHMMSS"  # contract-ok: intraday 依 HHMMSS 解析成交時間

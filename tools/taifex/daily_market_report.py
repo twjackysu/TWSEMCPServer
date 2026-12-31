@@ -11,7 +11,7 @@ best-bid/ask and historical high/low for ~2,000 option rows that openapi left as
 from typing import TypeVar
 from collections.abc import Callable, Iterable
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, cap_rows, plain
+from utils import TWSEAPIClient, format_capped_rows, plain
 from toolkit import Limit, TradingDate, handle_api_errors
 from utils.taifex import CallPut, fetch_period, is_side, is_stock_code
 from sources.taifex.openapi import stock_futures
@@ -117,9 +117,8 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         if not quotes:
             return f"查無契約 {contract} 在 {label} 的行情資料，請確認契約代碼（留空 contract 可列出可用代碼）"
 
-        shown, cap_note = cap_rows(quotes, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date")
-        lines = [f"【期貨每日交易行情】{title} | {label}（共 {len(quotes)} 筆{cap_note}）\n"]
-        return "\n".join(lines + [format_futures(q, name_contract=len(contracts) > 1) for q in shown])
+        return format_capped_rows(f"【期貨每日交易行情】{title} | {label}", quotes, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date",
+                                  lambda shown: (format_futures(q, name_contract=len(contracts) > 1) for q in shown))
 
     @mcp.tool
     @handle_api_errors()
@@ -150,17 +149,17 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         months = "、".join(sorted({q.month for q in quotes}))
         quotes = [q for q in quotes if is_side(q.call_put, call_put)]
 
+        contract_month = contract_month.strip().upper()
         if contract_month:
             quotes = [q for q in quotes if q.month == contract_month]
             if not quotes:
                 return f"查無 {contract} 到期月份 {contract_month} 在 {label} 的資料。可用到期月份：{months}"
-            shown, cap_note = cap_rows(quotes, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date，或加上 call_put")
-            header = f"【選擇權每日交易行情】{contract} {contract_month} | {label}（共 {len(quotes)} 筆{cap_note}）\n"
-        else:
-            traded = [q for q in quotes if q.volume]
-            shown = most_traded(traded, limit)
-            header = (
-                f"【選擇權每日交易行情】{contract} | {label}（有成交共 {len(traded)} 筆，每日依成交量取前 {limit} 筆）\n"
-                f"可用到期月份：{months}（指定 contract_month 可查完整履約價序列）\n"
-            )
-        return "\n".join([header, *(format_option(q) for q in shown)])
+            return format_capped_rows(f"【選擇權每日交易行情】{contract} {contract_month} | {label}", quotes, MAX_OUTPUT_ROWS,
+                                      "請縮小 start_date～end_date，或加上 call_put", lambda shown: map(format_option, shown))
+
+        traded = [q for q in quotes if q.volume]
+        return "\n".join([
+            f"【選擇權每日交易行情】{contract} | {label}（有成交共 {len(traded)} 筆，每日依成交量取前 {limit} 筆）\n"
+            f"可用到期月份：{months}（指定 contract_month 可查完整履約價序列）\n",
+            *map(format_option, most_traded(traded, limit)),
+        ])

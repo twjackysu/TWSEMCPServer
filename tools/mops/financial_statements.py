@@ -61,7 +61,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         return format_statement(statement, code, statement_name)
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_company_income_statement(code: StockCode, year: Year = "", season: Season = 0) -> str:
         """查詢公司綜合損益表（公開資訊觀測站）：預設最新一季，也可指定任意歷史季度。
         上市、上櫃、興櫃、公開發行公司皆可，自動採用該公司產業（一般業、金融、保險…）的報表格式。
@@ -78,7 +78,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         return _query("income", code, year, season)
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_company_balance_sheet(code: StockCode, year: Year = "", season: Season = 0) -> str:
         """查詢公司資產負債表（公開資訊觀測站）：預設最新一季，也可指定任意歷史季度。
         上市、上櫃、興櫃、公開發行公司皆可，自動採用該公司產業的報表格式。
@@ -94,7 +94,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         return _query("balance", code, year, season)
 
     @mcp.tool
-    @handle_api_errors(use_code_param=True)
+    @handle_api_errors()
     def get_company_cash_flow_statement(code: StockCode, year: Year = "", season: Season = 0) -> str:
         """查詢公司現金流量表（公開資訊觀測站）：預設最新一季，也可指定任意歷史季度。
         金額為年初至該季末的累計數，並附去年同期累計比較。

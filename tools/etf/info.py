@@ -21,7 +21,10 @@ from sources.sitca.etf_zone import EtfInfo, etf_infos
 from sources.tpex.etf import ETF_TYPES, EtfType, tpex_etf_detail, tpex_etfs
 from utils import TWSEAPIClient, format_list_response, DEFAULT_DISPLAY_LIMIT
 from toolkit import Limit, Offset, StockCode, handle_api_errors
+from utils.deadline import time_budget
 
+# Time for one call's requests (utils/deadline.py): two SITCA pages, t187ap47_L and up to four TPEx ones for one code.
+INFO_BUDGET = 90
 FUND_BASIC_ENDPOINT = "/opendata/t187ap47_L"
 
 
@@ -127,6 +130,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
 
     @mcp.tool
     @handle_api_errors()
+    @time_budget(INFO_BUDGET, "已查到的頁面會快取，稍後再試會較快")
     def get_etf_info(code: StockCode = "", issuer: str = "", category: str = "", keyword: str = "",
                      limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢 ETF 基本資料，涵蓋所有投信、上市與上櫃（含債券 ETF、主動式 ETF）。

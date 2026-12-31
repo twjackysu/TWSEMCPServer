@@ -48,7 +48,7 @@ def sort_companies(rows: list[TWSEDataItem], field: str, descending: bool) -> li
     return [r for _, r in known] + [r for v, r in values if v is None]
 
 
-# Simple tools: fetch_company_data(endpoint, code) → format as properties.
+# Simple tools: every field of every row fetch_company_data(endpoint, code) finds.
 SIMPLE_FINANCIAL_TOOLS: list[CompanyToolSpec] = [
     CompanyToolSpec("/opendata/t187ap15_L", "get_company_quarterly_earnings_forecast_achievement",
                     "根據股票代號查詢上市公司截至各季綜合損益財測達成情形(簡式)。"),

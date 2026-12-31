@@ -21,6 +21,7 @@ from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
 from ..columns import column_index
+from ..replies import same_width
 from .levels import LevelHolding
 
 URL = "https://opendata.tdcc.com.tw/getOD.ashx?id=1-5"
@@ -45,14 +46,10 @@ def latest_distribution(client: TWSEAPIClient, code: str) -> Distribution | None
     if not header:
         raise UpstreamFormatError(f"{SOURCE} 是空檔案")
     col = column_index(header, FIELDS, SOURCE)
-    width, security = len(header), col["證券代號"]
+    security = col["證券代號"]
     day: date | None = None
     levels: list[LevelHolding] = []
-    for r in rows:
-        if not r:
-            continue
-        if len(r) != width:
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，表頭有 {width} 欄：{r}")
+    for r in same_width(filter(None, rows), header, SOURCE):  # a blank line reads as []
         if r[security].strip() != code:
             continue
         level, people, shares = (int_or_none(r[col[f]]) for f in ("持股分級", "人數", "股數"))

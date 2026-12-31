@@ -3,8 +3,8 @@
 from fastmcp import FastMCP
 from utils import (
     TWSEAPIClient,
+    format_code_records,
     format_list_response,
-    format_record_or_no_data,
     format_records_or_no_data,
     DEFAULT_DISPLAY_LIMIT,
 )
@@ -37,8 +37,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             offset: 未指定 code 時跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         if code:
-            return format_record_or_no_data(_client.fetch_company_data("/opendata/t187ap37_L", code), code,
-                                            "上市權證基本資料")
+            return format_code_records(_client.fetch_company_data("/opendata/t187ap37_L", code), code, "上市權證基本資料")
 
         # 近 4 萬檔權證，全數展開約 40 MB，必須分頁。清單模式另外省略「備註」——
         # 該欄位是逐筆的增額/註銷流水帳，單筆可逾千字，佔了輸出的絕大部分。
@@ -59,8 +58,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             offset: 未指定 code 時跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         if code:
-            return format_record_or_no_data(_client.fetch_company_data("/opendata/t187ap42_L", code), code,
-                                            "上市權證每日成交資料")
+            return format_code_records(_client.fetch_company_data("/opendata/t187ap42_L", code), code, "上市權證每日成交資料")
 
         data = _client.fetch_data("/opendata/t187ap42_L")
         return format_list_response(data, "上市權證每日成交資料", limit=limit, offset=offset)

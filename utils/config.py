@@ -42,7 +42,7 @@ class APIConfig:
         'true'
     ).lower() in ('true', '1', 'yes')
 
-    # TTL (seconds) for the in-memory OpenAPI list-response cache in TWSEAPIClient.fetch_data.
+    # How long (seconds) TWSEAPIClient.fetch_data keeps an OpenAPI list in the response cache.
     # A single prompt often triggers several tools that hit the same endpoint (e.g. multiple
     # company-lookup tools reading the same full company list) within seconds of each other;
     # this avoids re-downloading the whole list for each one. Set to 0 to disable caching.
@@ -51,14 +51,14 @@ class APIConfig:
         '60'
     ))
 
-    # Upper bound on entries in the per-call response cache used by fetch_json / fetch_bytes
-    # when a tool passes ``cache_ttl``. Keys include query parameters, so without a bound a
+    # Upper bound on entries in the response cache: the OpenAPI lists (CACHE_TTL) and what fetch_json /
+    # fetch_bytes read when a tool passes ``cache_ttl``. Keys include query parameters, so without a bound a
     # long-running server would keep one entry per distinct query forever.
     RESPONSE_CACHE_MAX_ENTRIES: Final[int] = int(os.getenv(
         'TWSE_RESPONSE_CACHE_MAX_ENTRIES',
         '256'
     ))
-    # Bodies run from 1 KB to 5 MB, so the entry count alone does not bound memory. When a new
+    # Bodies run from 1 KB to 48 MB (every warrant), so the entry count alone does not bound memory. When a new
     # reply would exceed this many bytes, the oldest ones are dropped first.
     RESPONSE_CACHE_MAX_BYTES: Final[int] = int(os.getenv(
         'TWSE_RESPONSE_CACHE_MAX_BYTES',
@@ -83,7 +83,17 @@ class APIConfig:
 
 
 class ServerConfig:
-    """Which tools the server shows."""
+    """How the server runs (server.py) and which tools it shows."""
+
+    # Transport: HTTP on PORT, or stdio (what desktop clients start) when MCP_STDIO is 1 / true.
+    PORT: Final[int] = int(os.getenv(
+        'PORT',
+        '8000'
+    ))
+    STDIO: Final[bool] = os.getenv(
+        'MCP_STDIO',
+        'false'
+    ).lower() in ('true', '1')
 
     # Data sources to serve: comma-separated source tags (tools.SOURCES: twse, tpex, taifex, mops,
     # tdcc, sitca, ndc, cbc). INCLUDE empty = every source; EXCLUDE is taken off what INCLUDE leaves.

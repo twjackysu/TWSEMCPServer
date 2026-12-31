@@ -22,9 +22,10 @@ import zlib
 from contextlib import contextmanager
 from sys import intern
 from typing import NamedTuple
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 
 from utils.api_client import TWSEAPIClient, is_zip
+from utils.date_helper import taipei_today
 from utils.errors import UpstreamFormatError
 from utils.taifex import TAIFEX_DOWNLOAD_BASE, TAIFEX_HEADERS
 
@@ -33,9 +34,10 @@ from ..columns import column_index
 PAGE_URL = f"{TAIFEX_DOWNLOAD_BASE}/dlFutPrevious30DaysSalesData"
 ZIP_BASE = "https://www.taifex.com.tw/file/taifex/Dailydownload/DailydownloadCSV"
 _ZIP_RE = re.compile(r"DailydownloadCSV/Daily_(\d{4})_(\d{2})_(\d{2})\.zip")
-# The page lists a new day once per evening; a trading day's file never changes.
-PAGE_CACHE_TTL = 600
-ZIP_CACHE_TTL = 6 * 3600
+# The page lists a new day once per evening, and that day's file grows until its day session has closed.
+LATEST_CACHE_TTL = 600
+# A past trading day's file never changes.
+PAST_DAY_CACHE_TTL = 6 * 3600
 SOURCE = "期交所每筆成交 CSV"
 FIELDS = ("成交日期", "商品代號", "到期月份(週別)", "成交時間", "成交價格", "成交數量(B+S)")
 
@@ -49,10 +51,15 @@ class Trade(NamedTuple):
     volume: int   # 成交數量(B+S): both sides, so contracts = volume / 2
 
 
+def ticks_cache_ttl(day: str) -> int:
+    """How long ``day``'s trades may be reused."""
+    return PAST_DAY_CACHE_TTL if day < f"{taipei_today():%Y%m%d}" else LATEST_CACHE_TTL
+
+
 def trading_days(client: TWSEAPIClient) -> list[str]:
     """The YYYYMMDD days the download page offers, newest first. Raises ``UpstreamFormatError`` when it links
     none (a redesigned page)."""
-    page = client.fetch_bytes(PAGE_URL, headers=TAIFEX_HEADERS, timeout=60, cache_ttl=PAGE_CACHE_TTL,
+    page = client.fetch_bytes(PAGE_URL, headers=TAIFEX_HEADERS, timeout=60, cache_ttl=LATEST_CACHE_TTL,
                               cache_if=lambda body: b"DailydownloadCSV" in body)
     days = sorted({"".join(m) for m in _ZIP_RE.findall(page.decode("utf-8", errors="replace"))}, reverse=True)
     if not days:
@@ -65,7 +72,7 @@ def _csv(client: TWSEAPIClient, day: str) -> Iterator[tuple[dict[str, int], Iter
     """(column positions, data lines) of ``day``'s CSV (the zip's only file), decompressed as it is read: the
     whole file as one list of lines takes ten times the memory of the trades picked from it."""
     url = f"{ZIP_BASE}/Daily_{day[:4]}_{day[4:6]}_{day[6:]}.zip"
-    body = client.fetch_bytes(url, headers=TAIFEX_HEADERS, timeout=120, cache_ttl=ZIP_CACHE_TTL, cache_if=is_zip)
+    body = client.fetch_bytes(url, headers=TAIFEX_HEADERS, timeout=120, cache_ttl=ticks_cache_ttl(day), cache_if=is_zip)
     try:
         with zipfile.ZipFile(io.BytesIO(body)) as zf, zf.open(zf.namelist()[0]) as raw:
             lines = io.TextIOWrapper(raw, encoding="cp950", errors="replace")
@@ -77,25 +84,34 @@ def _csv(client: TWSEAPIClient, day: str) -> Iterator[tuple[dict[str, int], Iter
         raise UpstreamFormatError(f"期交所每筆成交 {day} 的下載內容不是 zip 或是空的") from None
 
 
-def trades(client: TWSEAPIClient, day: str, contract: str) -> list[Trade]:
-    """``contract``'s single-month trades on trading day ``day`` (one of ``trading_days``), in file order (night
-    session, then day session); calendar spreads are left out. Raises ``UpstreamFormatError`` if the header changed
-    or one of its rows does not read as numbers."""
-    out: list[Trade] = []
+def trades(client: TWSEAPIClient, day: str, contracts: Collection[str]) -> dict[str, list[Trade]]:
+    """Each of ``contracts``' single-month trades on trading day ``day`` (one of ``trading_days``), in file order
+    (night session, then day session); calendar spreads are left out. One pass over the file (~45 MB), so ask for
+    every contract needed at once. Raises ``UpstreamFormatError`` if the header changed or one of the rows does not
+    read as numbers."""
+    out: dict[str, list[Trade]] = {contract: [] for contract in contracts}
     with _csv(client, day) as (col, lines):
         date, code, month, hhmmss, price, volume = (col[f] for f in FIELDS)
         width = max(col.values()) + 1
+        wanted: dict[str, list[Trade] | None] = {}  # the code as printed, space-padded → its list, None to skip
         for line in lines:
-            if contract not in line:  # most lines; splitting each one costs as much as everything else here
+            head = line.split(",", code + 1)  # only up to the code: most lines are other contracts'
+            if len(head) <= code:
+                continue
+            padded = head[code]
+            if padded not in wanted:
+                wanted[padded] = out.get(padded.strip())
+            found = wanted[padded]
+            if found is None:
                 continue
             cells = line.split(",")
             if len(cells) < width:
                 raise UpstreamFormatError(f"{SOURCE} {day} 資料列欄數不足：{line[:120]}")
-            if cells[code].strip() != contract or "/" in cells[month]:
+            if "/" in cells[month]:
                 continue
             try:
                 # A day has a handful of dates and months: one shared string each, not one per trade.
-                out.append(Trade(intern(cells[date].strip()), intern(cells[month].strip()), int(cells[hhmmss]),
+                found.append(Trade(intern(cells[date].strip()), intern(cells[month].strip()), int(cells[hhmmss]),
                                  float(cells[price]), int(cells[volume])))
             except ValueError:
                 raise UpstreamFormatError(f"{SOURCE} {day} 成交時間／價格／數量格式已變更：{line[:120]}") from None

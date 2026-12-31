@@ -52,22 +52,23 @@ class TradingStockRow:
 @dataclass(frozen=True)
 class TradingStockMonth:
     code: str
-    name: str                       # "" if TPEx gives none
-    rows: list[TradingStockRow]
+    name: str
+    rows: list[TradingStockRow]     # empty for a month without trades
 
 
 def trading_stock_month(client: TWSEAPIClient, code: str, year: int, month: int) -> TradingStockMonth | None:
-    """``code``'s trading days in ``year``-``month``, or None when TPEx has none (not an OTC code,
-    or no trades that month). Raises ``UpstreamFormatError`` if the reply's shape or columns changed."""
+    """``code``'s trading days in ``year``-``month``, or None when it is not an OTC code: TPEx answers every code with
+    an empty table, and only one it knows with its ``name`` (checked 2026-12-31 with stocks, ETFs and a future
+    month). Raises ``UpstreamFormatError`` if the reply's shape or columns changed."""
     resp = client.fetch_json(
         TRADING_STOCK_URL,
         params={"code": code, "date": slash_date(f"{year}{month:02d}01"), "response": "json"},
         cache_ttl=month_cache_ttl(year, month),
     )
     table = first_table(resp, SOURCE)
-    data = table.get("data") or []
+    data, name = table.get("data") or [], str(resp.get("name") or "").strip()
     if not data:
-        return None
+        return TradingStockMonth(code=code, name=name, rows=[]) if name else None
     fields = ["".join(str(f).split()) for f in table.get("fields") or []]
     volume = next((name for name in VOLUME_FIELDS if name in fields), VOLUME_FIELDS[0])
     col = column_index(fields, FIELDS + (volume,), SOURCE)
@@ -87,4 +88,4 @@ def trading_stock_month(client: TWSEAPIClient, code: str, year: int, month: int)
             change=str(r[col["漲跌"]]),
             transactions=int_or_none(r[col["筆數"]]),
         ))
-    return TradingStockMonth(code=code, name=str(resp.get("name") or ""), rows=rows)
+    return TradingStockMonth(code=code, name=name, rows=rows)

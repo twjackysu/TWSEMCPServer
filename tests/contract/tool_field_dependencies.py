@@ -10,7 +10,6 @@ Extra fields added by TWSE are fine; missing required fields mean a tool is brok
 """
 
 
-
 TOOL_REQUIRED_FIELDS: dict[str, list[str]] = {
     # --- market.py ---
     "/Announcement/BFZFZU_T": ["Code", "Date", "Name", "Number"],

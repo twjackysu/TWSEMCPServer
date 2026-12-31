@@ -15,13 +15,14 @@ from datetime import date as Date
 from decimal import Decimal
 
 from utils.api_client import TWSEAPIClient
-from utils.date_helper import parse_roc_date, taipei_today
+from utils.date_helper import parse_roc_date
 from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none
 
-from ..caching import month_cache_ttl
+from ..caching import day_month_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 MI_5MINS_HIST_URL = "https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST"
 SOURCE = "MI_5MINS_HIST"
@@ -47,12 +48,8 @@ class IndexMonth:
 def taiex_history(client: TWSEAPIClient, date: str = "") -> IndexMonth | None:
     """TAIEX OHLC for every trading day of the month of ``date`` (YYYYMMDD; "" = this month), or None when TWSE
     answers with anything but OK. Raises ``UpstreamFormatError`` if the reply changed."""
-    params = {"response": "json"}
-    if date:
-        params["date"] = date
-    month = (int(date[:4]), int(date[4:6])) if date else (taipei_today().year, taipei_today().month)
-    resp = json_object(client.fetch_json(MI_5MINS_HIST_URL, params=params, cache_ttl=month_cache_ttl(*month)), SOURCE)
-    if resp.get("stat") != "OK":
+    resp = found_report(client, MI_5MINS_HIST_URL, SOURCE, day_month_cache_ttl(date), date=date)
+    if resp is None:
         return None
     served, title = str(resp.get("date") or date), str(resp.get("title") or "")
     data = resp.get("data") or []

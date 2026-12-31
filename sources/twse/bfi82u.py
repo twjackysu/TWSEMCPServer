@@ -22,10 +22,11 @@ from datetime import datetime, timedelta
 from utils.api_client import TWSEAPIClient
 from utils.parse import int_or_none
 
-from ..caching import day_cache_ttl, month_cache_ttl
+from ..caching import day_cache_ttl, day_month_cache_ttl
 from ..columns import column_index, field_names
 from ..institutional import InstitutionalAmount
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 BFI82U_URL = "https://www.twse.com.tw/rwd/zh/fund/BFI82U"
 SOURCE = "BFI82U"
@@ -44,7 +45,7 @@ def _cache_ttl(period: str, date: str) -> int:
     if not date:
         return day_cache_ttl("")
     if period == "month":
-        return month_cache_ttl(int(date[:4]), int(date[4:6]))
+        return day_month_cache_ttl(date)
     if period == "week":  # still growing until its Sunday has passed
         return day_cache_ttl(f"{datetime.strptime(date, '%Y%m%d') + timedelta(days=6):%Y%m%d}")
     return day_cache_ttl(date)
@@ -54,17 +55,14 @@ def institutional_amounts(client: TWSEAPIClient, period: str = "day", date: str 
     """The listed market's 三大法人 amounts for ``period`` (day, week or month) at ``date`` (YYYYMMDD; "" = the latest
     day — always pass one for month), or None when TWSE has none for it (not a trading day, not the week's first
     trading day). Raises ``UpstreamFormatError`` if the fields changed."""
-    params = {"response": "json", "type": period}
-    if date:
-        params[DATE_PARAMS[period]] = date
-    resp = json_object(client.fetch_json(BFI82U_URL, params=params, cache_ttl=_cache_ttl(period, date)), SOURCE)
-    data = resp.get("data") or []
-    if resp.get("stat") != "OK" or not data:
+    resp = found_report(client, BFI82U_URL, SOURCE, _cache_ttl(period, date),
+                        **{"type": period, DATE_PARAMS[period]: date})
+    if resp is None or not resp.get("data"):
         return None
     fields = field_names(resp)
     col = column_index(fields, FIELDS, SOURCE)
     amounts = []
-    for r in same_width(data, fields, SOURCE):
+    for r in same_width(resp["data"], fields, SOURCE):
         amounts.append(InstitutionalAmount(
             name=str(r[col["單位名稱"]]).strip(),
             buy=int_or_none(r[col["買進金額"]]),

@@ -21,7 +21,8 @@ from utils.parse import int_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, qualified_fields
-from ..replies import json_object, same_width
+from ..replies import same_width
+from .report import found_report
 
 TWTASU_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/TWTASU"
 SOURCE = "TWTASU"
@@ -48,8 +49,8 @@ class ShortLendingSaleDay:
 def short_lending_sales(client: TWSEAPIClient, date: str) -> ShortLendingSaleDay | None:
     """Every listed security's 融券賣出 and 借券賣出 on ``date`` (YYYYMMDD), or None when TWSE has none (not a
     trading day, before 2008-09-26). Raises ``UpstreamFormatError`` if the reply's columns changed."""
-    resp = json_object(client.fetch_json(TWTASU_URL, params={"response": "json", "date": date}, cache_ttl=day_cache_ttl(date)), SOURCE)
-    if resp.get("stat") != "OK":
+    resp = found_report(client, TWTASU_URL, SOURCE, day_cache_ttl(date), date=date)
+    if resp is None:
         return None
     served, title = str(resp.get("date") or date), str(resp.get("title") or "")
     data = resp.get("data") or []

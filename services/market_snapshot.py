@@ -8,7 +8,7 @@ Sources (latest trading day, each one request, cached):
 - OTC valuation:     TPEx afterTrading/peQryDate (gateway: sources/tpex/pe_qry_date.py)
 - OTC prices:       TPEx afterTrading/otc type=EW (gateway: sources/tpex/daily_quotes.py)
 - industry of a stock: TWSE OpenAPI t187ap03_L 產業別 / TPEx OpenAPI mopsfin_t187ap03_O
-  SecuritiesIndustryCode — both use the same two-digit codes (e.g. 24 = 半導體)
+  SecuritiesIndustryCode (gateway: sources/tpex/openapi.py) — both use the same two-digit codes (e.g. 24 = 半導體)
 - industry members:  MI_INDEX type=<code> (its quote table's title names the industry) /
   afterTrading/otc type=<code> (its table's category names it)
 
@@ -24,14 +24,12 @@ from utils.api_client import TWSEAPIClient
 from utils.constants import LISTED, OTC
 from utils.parse import float_or_none
 from sources.tpex.daily_quotes import STOCKS_AND_ETFS, otc_daily_quotes
+from sources.tpex.openapi import otc_industry_codes
 from sources.tpex.pe_qry_date import otc_valuation_ratios
 from sources.twse.bwibbu_d import valuation_ratios
 from sources.twse.mi_index import stock_quotes
 
-TPEX_PROFILE_URL = "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"
 LISTED_PROFILE_ENDPOINT = "/opendata/t187ap03_L"
-
-SNAPSHOT_CACHE_TTL = 600
 
 
 @dataclass
@@ -107,14 +105,10 @@ def data_date_label(days: dict[str, str]) -> str:
 
 def industry_of(client: TWSEAPIClient, code: str) -> str | None:
     """Two-digit industry code of a listed or OTC company, or None."""
-    listed = client.fetch_company_data(LISTED_PROFILE_ENDPOINT, code)
-    if listed and listed.get("產業別"):
-        return str(listed["產業別"]).strip()
-    otc = client.fetch_json(TPEX_PROFILE_URL, cache_ttl=SNAPSHOT_CACHE_TTL)
-    for r in otc if isinstance(otc, list) else []:
-        if str(r.get("SecuritiesCompanyCode", "")).strip() == code:
-            return str(r.get("SecuritiesIndustryCode", "")).strip() or None
-    return None
+    for profile in client.fetch_company_data(LISTED_PROFILE_ENDPOINT, code):
+        if profile.get("產業別"):
+            return str(profile["產業別"]).strip()
+    return otc_industry_codes(client).get(code) or None
 
 
 def industry_members(client: TWSEAPIClient, industry: str) -> tuple[str, list[str]]:

@@ -22,10 +22,10 @@ from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import roc_year_of
-from utils.errors import UpstreamFormatError
 from utils.mops import leaf_titles, mops_post
 
 from ..columns import column_index
+from ..replies import same_width
 
 LIST_FIELDS = ("公司代號", "公司名稱", "發言日期", "發言時間", "主旨", "詳細資料")
 DETAIL_FIELDS = ("發言日期", "發言時間", "發言人", "發言人職稱", "主旨", "符合條款", "事實發生日", "說明")
@@ -73,12 +73,7 @@ class AnnouncementDetail:
 
 def _columns(result: dict[str, Any], fields: Sequence[str], source: str):
     names = leaf_titles(result.get("titles") or [])
-    col = column_index(names, fields, source)
-    rows = result.get("data") or []
-    for r in rows:
-        if not isinstance(r, list) or len(r) != len(names):
-            raise UpstreamFormatError(f"{source} 資料列與 titles 對不上（{len(names)} 欄）：{str(r)[:200]}")
-    return col, rows
+    return column_index(names, fields, source), list(same_width(result.get("data") or [], names, source))
 
 
 def _link(cell) -> NewsLink | None:

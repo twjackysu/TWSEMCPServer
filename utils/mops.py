@@ -16,7 +16,7 @@ number of leaf headers.
 """
 
 from html.parser import HTMLParser
-from typing import Any
+from typing import Any, Literal
 
 from .api_client import TWSEAPIClient
 from .errors import InvalidArgument
@@ -33,6 +33,11 @@ MOPS_CACHE_TTL = 600
 # Every legacy ajax_* page is submitted with these hidden form fields (the SPA's
 # ``hideTheKey``); without them the old site answers with an empty shell page.
 MOPS_LEGACY_HIDDEN_FIELDS = {"encodeURIComponent": "1", "step": "1", "firstin": "1", "off": "1"}
+
+
+# The markets a page is queried by (TYPEK / marketKind).
+Market = Literal["sii", "otc", "rotc", "pub"]
+MARKETS: dict[str, str] = {"sii": "上市", "otc": "上櫃", "rotc": "興櫃", "pub": "公開發行"}
 
 
 class MopsQueryError(Exception):
@@ -72,6 +77,15 @@ def month_number(month: str) -> int:
     if not 1 <= value <= 12:
         raise InvalidArgument(f"month 必須是 1～12（收到 {month!r}）")
     return value
+
+
+def report_form(code: str, roc_year: int | None, **period: int | str | None) -> dict[str, str]:
+    """The body asking for one company's report: that of ``roc_year`` and one ``period`` (``month=`` or ``season=``),
+    or the latest one when either is None."""
+    (unit, value), = period.items()
+    latest = roc_year is None or value is None
+    return {"companyId": code, "dataType": "1" if latest else "2", "year": "" if latest else str(roc_year),
+            unit: "" if latest else str(value), "subsidiaryCompanyId": ""}
 
 
 def mops_post(client: TWSEAPIClient, api_name: str, body: dict[str, Any]) -> dict[str, Any] | None:
