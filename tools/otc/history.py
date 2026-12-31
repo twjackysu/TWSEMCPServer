@@ -7,16 +7,18 @@ coverage TWSE stocks get from tools/history/. Each is read through its gateway i
 """
 
 import re
+
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from utils import TWSEAPIClient, format_list_response, printed, DEFAULT_DISPLAY_LIMIT
-from toolkit import Limit, Offset, RequiredTradingDate, StockCode, TradingDate, handle_api_errors, select_stocks
-from utils.date_helper import roc_date
-from utils.institutional import SIDES, SORT_LABELS, Investor, Side, rank
+
 from sources.institutional import InstitutionalFlow, Trades
 from sources.tpex.insti_daily import tpex_flows
 from sources.tpex.margin_balance import OtcMarginBalance, OtcMarginDay, otc_margin_balances
 from sources.tpex.trading_stock import trading_stock_month
+from toolkit import Limit, Offset, RequiredTradingDate, StockCode, TradingDate, handle_api_errors, select_stocks
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, format_list_response, printed
+from utils.date_helper import roc_date
+from utils.institutional import SIDES, SORT_LABELS, Investor, Side, rank
 
 # insti/dailyTrade sect: EW 不含權證、牛熊證；EE 上櫃 ETF；AL 所有證券；或兩碼產業代碼
 OTC_SECTS = {"": "EW", "stock": "EW", "etf": "EE", "all": "AL"}  # stock = EW minus 00-prefixed ETFs

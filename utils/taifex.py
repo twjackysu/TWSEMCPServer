@@ -9,9 +9,9 @@ have no download-page counterpart.
 
 import csv
 import io
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Literal, TypeVar
-from collections.abc import Callable
 
 from .date_helper import LATEST_LOOKBACK_DAYS, taipei_today
 from .deadline import time_budget

@@ -19,10 +19,10 @@ import io
 import re
 import zipfile
 import zlib
+from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from sys import intern
 from typing import NamedTuple
-from collections.abc import Collection, Iterator
 
 from utils.api_client import TWSEAPIClient, is_zip
 from utils.date_helper import taipei_today

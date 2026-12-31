@@ -1,9 +1,10 @@
 """TAIFEX margin requirements for index futures/options and stock futures."""
 
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, plain
-from toolkit import StockCode, handle_api_errors
+
 from sources.taifex.openapi import index_margins, stock_futures_margins
+from toolkit import StockCode, handle_api_errors
+from utils import TWSEAPIClient, plain
 
 
 def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:

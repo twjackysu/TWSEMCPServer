@@ -10,10 +10,11 @@ exactly; the website endpoint adds past dates, weekly / monthly totals and prod=
 from typing import Literal
 
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, printed
-from toolkit import TradingDate, handle_api_errors
-from utils.institutional import PERIODS, Period, yi
+
 from sources.tpex.insti_summary import ALL_SECURITIES, STOCKS, otc_institutional_amounts
+from toolkit import TradingDate, handle_api_errors
+from utils import TWSEAPIClient, printed
+from utils.institutional import PERIODS, Period, yi
 
 TPEX_PERIODS = {"day": "Daily", "week": "Weekly", "month": "Monthly"}
 SCOPES = {"stocks": (STOCKS, "上櫃股票"), "all": (ALL_SECURITIES, "上櫃有價證券（含 ETF 等）")}

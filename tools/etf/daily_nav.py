@@ -4,10 +4,11 @@
 from typing import Annotated, Literal
 
 from fastmcp import FastMCP
-from sources.twse.mis_etf import EtfNav, etf_navs
-from utils import TWSEAPIClient, fixed
 from pydantic import Field
+
+from sources.twse.mis_etf import EtfNav, etf_navs
 from toolkit import StockCode, handle_api_errors
+from utils import TWSEAPIClient, fixed
 
 MAX_LIST = 100
 

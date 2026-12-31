@@ -11,11 +11,12 @@ To add a new endpoint: edit tests/contract/tool_field_dependencies.py.
 from importlib import import_module
 
 import pytest
+
+from tests.contract.tool_field_dependencies import TOOL_REQUIRED_FIELDS
 from toolkit import CompanyToolSpec
 from tools import discover_tool_modules
 from utils import TWSEAPIClient
 from utils.errors import UpstreamFormatError
-from tests.contract.tool_field_dependencies import TOOL_REQUIRED_FIELDS
 
 
 @pytest.mark.parametrize("endpoint", sorted(TOOL_REQUIRED_FIELDS.keys()))

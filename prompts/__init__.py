@@ -11,10 +11,10 @@ import inspect
 import logging
 import pkgutil
 import re
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING
-from collections.abc import Callable, Mapping
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP

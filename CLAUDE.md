@@ -27,7 +27,7 @@ TWStockMCPServer is a Model Context Protocol (MCP) server for Taiwan stock marke
 | Install with test deps | `uv sync --extra dev` |
 | Run server (dev) | `uv run fastmcp dev inspector server.py` |
 | Run server (prod) | `uv run fastmcp run server.py` |
-| Lint (CI gate) | `uv run ruff check .` — rules and pinned version in `pyproject.toml`: F, E4/E7/E9, B (bugs, not style) |
+| Lint (CI gate) | `uv run ruff check .` — rules and pinned version in `pyproject.toml`: F, E4/E7/E9, B (bugs, not style) and I (import order; `uv run ruff check --fix .` sorts) |
 | Type check (CI gate) | `uv run pyright` — basic mode over the server's packages (not `tests/`); settings and pinned version in `pyproject.toml` |
 | Run all tests | `uv run pytest` |
 | Run specific test file | `uv run pytest tests/contract/test_history_api.py -v` |

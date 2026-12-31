@@ -9,10 +9,11 @@ from typing import Annotated, Literal
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from sources.sitca.etf_zone import EtfMonth, etf_month, monthly_report, report_months
-from utils import TWSEAPIClient
 from pydantic import Field
+
+from sources.sitca.etf_zone import EtfMonth, etf_month, monthly_report, report_months
 from toolkit import StockCode, YearMonth, handle_api_errors
+from utils import TWSEAPIClient
 from utils.deadline import time_budget
 
 MAX_MONTHS = 24

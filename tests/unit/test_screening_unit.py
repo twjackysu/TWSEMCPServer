@@ -3,10 +3,10 @@
 import pytest
 from fastmcp.exceptions import ToolError
 
+from services.market_snapshot import StockSnapshot, data_date_label, market_snapshot
 from tests.helpers import register_module_tools
 from tests.offline import OfflineClient
 from tools.analytics import screening
-from services.market_snapshot import StockSnapshot, data_date_label, market_snapshot
 
 pytestmark = pytest.mark.offline
 

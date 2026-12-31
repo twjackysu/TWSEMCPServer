@@ -6,9 +6,10 @@ last bid/ask and P/E, and accepts past dates.
 """
 
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, printed
-from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
+
 from sources.twse.mi_index import StockQuote, stock_quotes
+from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, printed
 
 
 def format_quote(q: StockQuote) -> str:

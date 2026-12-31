@@ -1,7 +1,7 @@
 """Find columns by the names an endpoint publishes (its ``fields``), not by position."""
 
-from typing import Any
 from collections.abc import Mapping, Sequence
+from typing import Any
 
 from utils.errors import UpstreamFormatError
 

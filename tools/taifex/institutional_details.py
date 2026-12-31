@@ -8,15 +8,17 @@ and the futures page additionally carried 臺灣中型100期貨, which openapi o
 """
 
 from collections import OrderedDict
+
 from fastmcp import FastMCP
+
 from sources.taifex.institutional import (
     ContractPositions,
     calls_puts_positions,
     futures_contract_positions,
     option_contract_positions,
 )
-from utils import TWSEAPIClient, format_capped_rows, plain
 from toolkit import TradingDate, handle_api_errors
+from utils import TWSEAPIClient, format_capped_rows, plain
 from utils.taifex import CallPut, fetch_period, is_contract_code, is_side
 
 # No server-enforced span cap observed (3-month pulls work); retention runs out ~3 years back.

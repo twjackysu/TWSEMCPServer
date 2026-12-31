@@ -17,10 +17,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from fastmcp import FastMCP
+
 from sources.sitca.etf_zone import EtfInfo, etf_infos
 from sources.tpex.etf import ETF_TYPES, EtfType, tpex_etf_detail, tpex_etfs
-from utils import TWSEAPIClient, format_list_response, DEFAULT_DISPLAY_LIMIT
 from toolkit import Limit, Offset, StockCode, handle_api_errors
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, format_list_response
 from utils.deadline import time_budget
 
 # Time for one call's requests (utils/deadline.py): two SITCA pages, t187ap47_L and up to four TPEx ones for one code.

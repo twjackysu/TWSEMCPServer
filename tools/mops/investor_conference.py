@@ -5,9 +5,10 @@ which returns an HTML table rather than JSON; ``sources.mops.investor_conference
 """
 
 from fastmcp import FastMCP
+
 from sources.mops.investor_conference import Conference, investor_conferences
-from utils import TWSEAPIClient, format_titled_list, truncate
 from toolkit import Limit, Month, Offset, RequiredYear, StockCode, handle_api_errors
+from utils import TWSEAPIClient, format_titled_list, truncate
 from utils.mops import MARKETS, Market, month_number, to_roc_year
 
 

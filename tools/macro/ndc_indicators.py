@@ -5,11 +5,13 @@ The files come from data.gov.tw (index.ndc.gov.tw blocks bots) and are read thro
 """
 
 from typing import Annotated
+
 from fastmcp import FastMCP
-from utils import TWSEAPIClient
 from pydantic import Field
+
 from sources.ndc.indicators import CYCLE_TABLES, MonthlyTable, Table, business_cycle, pmi
 from toolkit import handle_api_errors
+from utils import TWSEAPIClient
 
 MAX_MONTHS = 60
 

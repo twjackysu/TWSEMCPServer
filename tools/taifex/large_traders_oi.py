@@ -10,9 +10,10 @@ commodities (~340 futures, ~36 options) and filtering is local.
 """
 
 from fastmcp import FastMCP
+
 from sources.taifex.large_traders import LargeTraderPosition, futures_large_traders, option_large_traders
-from utils import TWSEAPIClient, format_capped_rows, plain
 from toolkit import TradingDate, handle_api_errors
+from utils import TWSEAPIClient, format_capped_rows, plain
 from utils.taifex import CallPut, fetch_period, is_side
 
 # The payload doesn't shrink with a contract filter (~1,100 futures rows per day), and a full

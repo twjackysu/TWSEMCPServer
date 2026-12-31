@@ -16,9 +16,9 @@ Dates are ROC as published ("115/09/10"); 主旨 keeps its line breaks. Columns 
 2010–2026.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
-from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import roc_year_of

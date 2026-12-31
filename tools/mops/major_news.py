@@ -11,13 +11,15 @@ read through ``sources.mops.major_news``.
 
 from datetime import timedelta
 from typing import Literal
+
 from fastmcp import FastMCP
+
 from sources.mops.major_news import NewsLink, company_news, market_news, news_detail
-from utils import TWSEAPIClient, format_titled_list, truncate
 from toolkit import Limit, Offset, StockCode, TradingDate, Year, handle_api_errors
+from utils import TWSEAPIClient, format_titled_list, truncate
+from utils.date_helper import LATEST_LOOKBACK_DAYS, roc_date, roc_year_of, taipei_today
 from utils.deadline import time_budget
 from utils.mops import MARKETS, Market, to_roc_year
-from utils.date_helper import LATEST_LOOKBACK_DAYS, roc_date, roc_year_of, taipei_today
 
 AnyMarket = Literal["", Market]  # "" for every market
 # Each full text costs one MOPS request, so a company page shows at most this many.

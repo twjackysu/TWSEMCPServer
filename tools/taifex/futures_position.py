@@ -7,9 +7,10 @@ openapi endpoint value for value.
 """
 
 from fastmcp import FastMCP
+
 from sources.taifex.institutional import Positions, SplitPositions, institutional_split
-from utils import TWSEAPIClient, format_capped_rows, plain
 from toolkit import TradingDate, handle_api_errors
+from utils import TWSEAPIClient, format_capped_rows, plain
 from utils.taifex import fetch_period
 
 # No server-enforced span cap observed (a 3-month pull works); retention runs out ~3 years back.

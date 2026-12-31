@@ -1,8 +1,8 @@
 """Main MCP server for Taiwan Stock Exchange data analysis."""
 
-from fastmcp import FastMCP
 import logging
 
+from fastmcp import FastMCP
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 

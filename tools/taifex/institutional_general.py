@@ -7,9 +7,10 @@ endpoint (served as CSV that day) value for value.
 """
 
 from fastmcp import FastMCP
+
 from sources.taifex.institutional import IdentityPositions, institutional_totals
-from utils import TWSEAPIClient, format_capped_rows, plain
 from toolkit import TradingDate, handle_api_errors
+from utils import TWSEAPIClient, format_capped_rows, plain
 from utils.taifex import fetch_period
 
 # No server-enforced span cap observed (3-month pulls work); retention runs out ~3 years back.

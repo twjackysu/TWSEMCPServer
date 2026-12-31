@@ -9,11 +9,13 @@ one call). The listed-market counterpart is get_exright_results_history (TWSE TW
 
 from datetime import datetime
 from decimal import Decimal
+
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, format_list_response, DEFAULT_DISPLAY_LIMIT
-from toolkit import Limit, Offset, StockCode, TradingDate, handle_api_errors, select_stocks
-from utils.date_helper import roc_date
+
 from sources.tpex.ex_daily_q import OtcExRightResult, otc_exright_results
+from toolkit import Limit, Offset, StockCode, TradingDate, handle_api_errors, select_stocks
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, format_list_response
+from utils.date_helper import roc_date
 
 
 def _text(value: Decimal | None) -> str:

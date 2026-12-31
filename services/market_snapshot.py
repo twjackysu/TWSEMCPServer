@@ -20,14 +20,14 @@ close with the previous day's P/E.
 
 from dataclasses import dataclass
 
-from utils.api_client import TWSEAPIClient
-from utils.constants import LISTED, OTC
-from utils.parse import float_or_none
 from sources.tpex.daily_quotes import STOCKS_AND_ETFS, otc_daily_quotes
 from sources.tpex.openapi import otc_industry_codes
 from sources.tpex.pe_qry_date import otc_valuation_ratios
 from sources.twse.bwibbu_d import valuation_ratios
 from sources.twse.mi_index import stock_quotes
+from utils.api_client import TWSEAPIClient
+from utils.constants import LISTED, OTC
+from utils.parse import float_or_none
 
 LISTED_PROFILE_ENDPOINT = "/opendata/t187ap03_L"
 

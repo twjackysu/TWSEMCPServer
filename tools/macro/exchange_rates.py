@@ -6,9 +6,10 @@ weeks may be missing.
 """
 
 from fastmcp import FastMCP
+
 from sources.cbc.exchange_rates import exchange_rates
-from utils import TWSEAPIClient, plain
 from toolkit import TradingDate, handle_api_errors
+from utils import TWSEAPIClient, plain
 
 DEFAULT_DAYS = 10
 MAX_DAYS = 120

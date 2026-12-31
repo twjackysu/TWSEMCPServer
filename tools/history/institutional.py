@@ -8,13 +8,15 @@ Rows come from the gateway (sources/twse/t86.py) as InstitutionalFlow, the recor
 """
 
 import re
+
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, format_titled_list
-from toolkit import Limit, Offset, StockCode, TradingDate, handle_api_errors
-from utils.institutional import SIDES, SORT_LABELS, Investor, Side, rank
+
 from sources.institutional import InstitutionalFlow, Trades
 from sources.twse.t86 import t86_flows
+from toolkit import Limit, Offset, StockCode, TradingDate, handle_api_errors
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, format_titled_list
+from utils.institutional import SIDES, SORT_LABELS, Investor, Side, rank
 
 # "stock" is ALLBUT0999 minus ETFs: on both markets every ETF code starts with 00 and every
 # 00 code is an ETF (checked 2026-10-16 against T86 0099P and TPEx sect EE).

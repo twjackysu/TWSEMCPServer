@@ -16,9 +16,9 @@ from sources.mops.financial_statements import financial_statement
 from sources.mops.insiders import board_holdings, insider_changes
 from sources.mops.investor_conference import investor_conferences
 from sources.mops.major_news import company_news, market_news, news_detail
+from sources.mops.monthly_revenue import CURRENT_MONTH_LABEL, monthly_revenue
 from sources.mops.t35sc09 import treasury_buybacks
 from tests.helpers import fetch_bytes_or_skip, gateway_or_skip
-from sources.mops.monthly_revenue import CURRENT_MONTH_LABEL, monthly_revenue
 from utils.mops import (
     MOPS_LEGACY_BASE,
     MOPS_LEGACY_HIDDEN_FIELDS,

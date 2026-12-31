@@ -26,8 +26,8 @@ import logging
 import math
 import threading
 import time
-from dataclasses import dataclass
 from collections.abc import Callable
+from dataclasses import dataclass
 
 import requests
 import urllib3

@@ -8,10 +8,12 @@ Read through the MI_QFIIS gateway (``sources.twse.mi_qfiis``).
 
 from decimal import Decimal
 from typing import Literal
+
 from fastmcp import FastMCP
+
 from sources.twse.mi_qfiis import ForeignHolding, foreign_holdings
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, printed
 from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, printed
 
 SortBy = Literal["code", "ratio"]
 NO_RATIO = Decimal(-1)  # a missing 持股比率 sorts last

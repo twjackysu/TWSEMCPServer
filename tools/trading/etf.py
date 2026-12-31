@@ -1,8 +1,9 @@
 """ETF related tools for Taiwan Stock Exchange MCP server."""
 
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, format_records_or_no_data
+
 from toolkit import handle_api_errors
+from utils import TWSEAPIClient, format_records_or_no_data
 
 
 def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:

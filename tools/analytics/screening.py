@@ -14,10 +14,10 @@ from fastmcp.exceptions import ToolError
 from fastmcp.tools import ToolResult
 from pydantic import Field
 
+from services.market_snapshot import StockSnapshot, data_date_label, industry_members, industry_of, market_snapshot
+from toolkit import Offset, StockCode, handle_api_errors, output_schema, structured_reply
 from utils import Page, TWSEAPIClient, fixed, format_list_response
 from utils.constants import LISTED, OTC
-from toolkit import Offset, StockCode, handle_api_errors, output_schema, structured_reply
-from services.market_snapshot import StockSnapshot, data_date_label, industry_members, industry_of, market_snapshot
 
 Market = Literal["all", "listed", "otc"]  # MARKETS
 MARKETS = {"all": (LISTED, OTC), "listed": (LISTED,), "otc": (OTC,)}

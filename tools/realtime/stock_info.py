@@ -2,9 +2,10 @@
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+
 from sources.twse.mis_quotes import Quote, realtime_quotes
-from utils import TWSEAPIClient, plain
 from toolkit import StockCode, handle_api_errors
+from utils import TWSEAPIClient, plain
 
 MARKETS = {"tse": "上市", "otc": "上櫃"}
 

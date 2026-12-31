@@ -6,9 +6,9 @@ Taiwanese charting software shows by default: KD(9,3,3) seeded at 50, RSI with W
 smoothing, MACD(12,26,9) with DIF/MACD(signal)/OSC, Bollinger(20, 2σ population).
 """
 
+from collections.abc import Sequence
 from math import sqrt
 from typing import cast
-from collections.abc import Sequence
 
 Series = list[float | None]
 

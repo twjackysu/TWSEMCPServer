@@ -1,21 +1,22 @@
 """TWSE API client utilities."""
 
 import json
-import requests
 import logging
 import threading
 import time
-from typing import Any, Optional, TypeVar
 from collections.abc import Callable
+from typing import Any, Optional, TypeVar
 from urllib.parse import urlsplit
 
-from .types import TWSEDataItem
-from .config import APIConfig
+import requests
+
 from .circuit_breaker import CircuitBreaker, failure_of_exception, failure_of_response, is_timeout
+from .config import APIConfig
 from .deadline import budget_exceeded, held, request_timeout
 from .errors import UpstreamFormatError
 from .http_transport import AttemptTimeout, new_site_session
 from .response_cache import ExpiringCache
+from .types import TWSEDataItem
 
 logger = logging.getLogger(__name__)
 

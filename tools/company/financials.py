@@ -3,11 +3,13 @@ analysis, etc.). The statements themselves (損益表/資產負債表/現金流�
 tools/mops/financial_statements.py."""
 
 from typing import Annotated, Literal
+
 from fastmcp import FastMCP
 from pydantic import Field
+
+from toolkit import CompanyToolSpec, Offset, create_company_tool, handle_api_errors
 from utils import TWSEAPIClient, TWSEDataItem, format_titled_list
 from utils.parse import float_or_none
-from toolkit import CompanyToolSpec, Offset, create_company_tool, handle_api_errors
 
 # One summary row is two lines; more than this per reply is past what a model can use.
 MAX_PROFITABILITY_ROWS = 100

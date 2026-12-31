@@ -8,9 +8,9 @@ the extra behaviour the analytics rely on.
 
 from datetime import date
 
-from tests.helpers import fetch_or_skip, gateway_or_skip
 from sources.tpex.ex_daily_q import otc_exright_results
 from sources.twse.stock_day import STOCK_DAY_URL
+from tests.helpers import fetch_or_skip, gateway_or_skip
 
 FIXED_MONTH = "20250101"
 

@@ -8,11 +8,13 @@ larger) and has 均價 and 次日參考價, while the website's afterTrading/otc
 """
 
 from decimal import Decimal
+
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, plain, printed
-from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
+
 from sources.tpex.daily_quotes import ALL_SECURITIES, STOCKS_AND_ETFS, OtcQuote, otc_daily_quotes
 from sources.tpex.openapi import OtcClose, otc_daily_closes
+from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, plain, printed
 
 # A past date reads the website's afterTrading/otc (sources/tpex/daily_quotes.py): stocks and ETFs
 # (~1,000 rows) first; every security (~10,700 more warrants, ~1.5 MB, which TPEx cut off

@@ -14,7 +14,8 @@ from sources.twse.fmtqik import market_turnover
 from sources.twse.mi_5mins_hist import taiex_history
 from tests.helpers import register_module_tools
 from tests.offline import OfflineClient
-from tools.history import market_turnover as market_turnover_tool, taiex_index_history
+from tools.history import market_turnover as market_turnover_tool
+from tools.history import taiex_index_history
 from utils.errors import UpstreamFormatError
 
 pytestmark = pytest.mark.offline

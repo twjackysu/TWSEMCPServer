@@ -1,9 +1,10 @@
 """TAIFEX options analytics: delta values and open interest change."""
 
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, plain
-from toolkit import handle_api_errors
+
 from sources.taifex.openapi import index_options_oi_change, option_deltas
+from toolkit import handle_api_errors
+from utils import TWSEAPIClient, plain
 from utils.taifex import CallPut, is_side
 
 

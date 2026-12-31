@@ -7,9 +7,10 @@ call to a handful of seconds under the client's rate limit. Read through ``sourc
 """
 
 from fastmcp import FastMCP
+
 from sources.mops.monthly_revenue import MonthlyRevenue, monthly_revenue
-from utils import TWSEAPIClient
 from toolkit import StockCode, YearMonth, handle_api_errors
+from utils import TWSEAPIClient
 from utils.date_helper import month_span
 from utils.deadline import time_budget
 

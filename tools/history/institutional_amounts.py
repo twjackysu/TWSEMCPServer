@@ -12,9 +12,10 @@ Read through the BFI82U gateway (``sources.twse.bfi82u``).
 from datetime import datetime, timedelta
 
 from fastmcp import FastMCP
+
 from sources.twse.bfi82u import institutional_amounts
-from utils import TWSEAPIClient, printed
 from toolkit import TradingDate, handle_api_errors
+from utils import TWSEAPIClient, printed
 from utils.deadline import time_budget
 from utils.institutional import PERIODS, Period, week_start, yi
 

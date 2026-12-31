@@ -3,8 +3,8 @@
 Each raises ``UpstreamFormatError`` naming the source and showing the start of what came back.
 """
 
-from typing import Any
 from collections.abc import Iterable, Iterator, Sequence
+from typing import Any
 
 from utils.errors import UpstreamFormatError
 

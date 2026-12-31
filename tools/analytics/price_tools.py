@@ -14,12 +14,12 @@ from fastmcp.exceptions import ToolError
 from fastmcp.tools import ToolResult
 from pydantic import Field
 
-from utils import TWSEAPIClient, fixed
+from services.price_series import adjust_bars, fetch_daily_bars, fetch_exright_events, months_back
 from toolkit import StockCode, YearMonth, handle_api_errors, output_schema, structured_reply
+from utils import TWSEAPIClient, fixed
 from utils.date_helper import month_span, taipei_today
 from utils.deadline import time_budget
 from utils.indicators import bollinger, kd, macd, rsi, sma
-from services.price_series import adjust_bars, fetch_daily_bars, fetch_exright_events, months_back
 
 MAX_MONTHS = 12
 DEFAULT_MONTHS = 3

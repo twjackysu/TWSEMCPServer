@@ -10,9 +10,10 @@ different disclosure.
 """
 
 from fastmcp import FastMCP
+
 from sources.mops.insiders import BoardHoldings, InsiderChanges, board_holdings, insider_changes
-from utils import TWSEAPIClient, cap_rows, printed
 from toolkit import Month, StockCode, Year, handle_api_errors
+from utils import TWSEAPIClient, cap_rows, printed
 from utils.mops import report_month
 
 # stapap1 result.parentCompany.total → label

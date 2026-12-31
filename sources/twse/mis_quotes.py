@@ -13,10 +13,10 @@ best asks and their volumes, b / g the bids; "-" where there is none. A code tha
 prefix names (tse_ listed, otc_ OTC) is answered with a placeholder whose ``c`` is empty, which is left out here.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal
-from collections.abc import Sequence
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError

@@ -8,6 +8,7 @@ from contextlib import contextmanager
 
 import pytest
 import requests
+
 from utils.api_client import TWSEAPIClient
 
 TAIFEX_OPENAPI_HOST = "openapi.taifex.com.tw"

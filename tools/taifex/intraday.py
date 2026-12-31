@@ -9,15 +9,16 @@ against the daily market report: the night session matches within 0.3%; the day 
 ~12% lower because legs filled from calendar-spread orders are not in the tick file.
 """
 
-from typing import Literal
 from collections.abc import Collection
+from typing import Literal
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+
 from sources.taifex.openapi import stock_futures
 from sources.taifex.ticks import Trade, products, ticks_cache_ttl, trades, trading_days
-from utils import TWSEAPIClient
 from toolkit import TradingDate, handle_api_errors
+from utils import TWSEAPIClient
 from utils.deadline import time_budget
 from utils.response_cache import ExpiringCache
 from utils.taifex import is_stock_code

@@ -33,13 +33,14 @@ dev = [
 
 [tool.ruff]
 target-version = "py313"
+line-length = 120  # where import sorting wraps; line length itself is not checked
 
 [tool.ruff.lint]
 # Rules that catch bugs, not style: pyflakes (F: unused or undefined names), pycodestyle's error
 # classes (E4 imports, E7 statements, E9 syntax), and bugbear (B: e.g. zip() without strict=,
-# loop variables captured late, raise without from). Ruff's own default selection is wider and
-# mostly typing-syntax and import-order rewrites; those are not part of this gate.
-select = ["E4", "E7", "E9", "F", "B"]
+# loop variables captured late, raise without from). Plus one of style, because a tool settles it:
+# import order (I; `uv run ruff check --fix .` sorts). Ruff's own default selection is wider.
+select = ["E4", "E7", "E9", "F", "B", "I"]
 
 [tool.coverage.run]
 # What `pytest --cov` measures (run_tests.py cov, the contract-test workflow).

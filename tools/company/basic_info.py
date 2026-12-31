@@ -1,17 +1,9 @@
 """Company basic information tools."""
 
 from collections.abc import Sequence
+
 from fastmcp import FastMCP
-from utils import (
-    TWSEAPIClient,
-    TWSEDataItem,
-    format_meaningful_fields_only,
-    is_empty_or_na,
-    MSG_NO_DATA,
-    DEFAULT_DISPLAY_LIMIT,
-    format_list_response,
-    truncate,
-)
+
 from toolkit import (
     CompanyToolSpec,
     Limit,
@@ -22,6 +14,16 @@ from toolkit import (
     create_list_tool,
     handle_api_errors,
     with_values,
+)
+from utils import (
+    DEFAULT_DISPLAY_LIMIT,
+    MSG_NO_DATA,
+    TWSEAPIClient,
+    TWSEDataItem,
+    format_list_response,
+    format_meaningful_fields_only,
+    is_empty_or_na,
+    truncate,
 )
 
 

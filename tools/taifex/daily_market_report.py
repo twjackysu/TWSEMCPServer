@@ -8,13 +8,11 @@ best-bid/ask and historical high/low for ~2,000 option rows that openapi left as
 ``commodity_id="all"`` returns every contract, which is how available contract codes are listed.
 """
 
-from typing import TypeVar
 from collections.abc import Callable, Iterable
+from typing import TypeVar
+
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, format_capped_rows, plain
-from toolkit import Limit, TradingDate, handle_api_errors
-from utils.taifex import CallPut, fetch_period, is_side, is_stock_code
-from sources.taifex.openapi import stock_futures
+
 from sources.taifex.daily_report import (
     ALL_CONTRACTS,
     FuturesQuote,
@@ -23,6 +21,10 @@ from sources.taifex.daily_report import (
     has_regular_session,
     option_quotes,
 )
+from sources.taifex.openapi import stock_futures
+from toolkit import Limit, TradingDate, handle_api_errors
+from utils import TWSEAPIClient, format_capped_rows, plain
+from utils.taifex import CallPut, fetch_period, is_side, is_stock_code
 
 # Server-enforced ~1 month per request.
 MAX_SPAN_DAYS = 31

@@ -7,12 +7,14 @@ Read through the MI_MARGN gateway (``sources.twse.mi_margn``).
 """
 
 from datetime import datetime, timedelta
+
 from fastmcp import FastMCP
+
 from sources.twse.mi_margn import DETAIL_FIELDS, MarginBalance, MarginDay, margin_balances
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, printed
+from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, printed
 from utils.date_helper import LATEST_LOOKBACK_DAYS
 from utils.deadline import time_budget
-from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
 
 LOOKUP_BUDGET = 60  # seconds for the walk back to a trading day; normally one to four requests
 

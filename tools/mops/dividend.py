@@ -6,9 +6,10 @@ listed companies; this covers OTC/emerging/public companies and quarterly divide
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+
 from sources.mops.dividends import Dividend, YearType, dividend_history
-from utils import TWSEAPIClient
 from toolkit import StockCode, Year, handle_api_errors
+from utils import TWSEAPIClient
 from utils.date_helper import taipei_today
 from utils.mops import to_roc_year
 

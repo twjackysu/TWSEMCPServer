@@ -13,7 +13,8 @@ from sources.tpex.margin_balance import otc_margin_balances
 from sources.tpex.qfii import otc_foreign_holdings
 from tests.helpers import register_module_tools
 from tests.offline import OfflineClient
-from tools.otc import history as otc_history, valuation_holdings
+from tools.otc import history as otc_history
+from tools.otc import valuation_holdings
 from utils.errors import UpstreamFormatError
 
 pytestmark = pytest.mark.offline

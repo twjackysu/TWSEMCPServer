@@ -4,6 +4,7 @@
 """
 
 import pytest
+
 from sources.twse.bfi82u import institutional_amounts
 from sources.twse.fmtqik import market_turnover
 from sources.twse.mi_5mins_hist import taiex_history

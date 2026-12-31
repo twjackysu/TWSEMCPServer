@@ -20,7 +20,6 @@ table with a single 查無此資料 cell.
 import re
 from dataclasses import dataclass
 
-
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
 from utils.http_transport import BROWSER_USER_AGENT

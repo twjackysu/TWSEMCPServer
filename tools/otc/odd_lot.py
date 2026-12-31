@@ -1,9 +1,10 @@
 """OTC odd-lot (零股) trading data from TPEx openapi."""
 
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, format_titled_list, plain
-from toolkit import Limit, Offset, StockCode, handle_api_errors
+
 from sources.tpex.openapi import otc_odd_lots
+from toolkit import Limit, Offset, StockCode, handle_api_errors
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, format_titled_list, plain
 
 
 def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:

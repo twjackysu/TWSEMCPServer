@@ -16,6 +16,7 @@ from typing import Annotated
 
 from fastmcp import FastMCP
 from pydantic import Field
+
 from sources.tdcc.levels import LevelHolding
 from sources.tdcc.opendata import latest_distribution
 from sources.tdcc.qry_stock import StockQuery, WeekDistribution

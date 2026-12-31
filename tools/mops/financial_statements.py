@@ -7,12 +7,14 @@ every industry, for the latest quarter or any past one; ``sources.mops.financial
 """
 
 from typing import Annotated
+
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import Field
+
 from sources.mops.financial_statements import FinancialStatement, Kind, financial_statement
-from utils import TWSEAPIClient, plain, printed
 from toolkit import StockCode, Year, handle_api_errors
+from utils import TWSEAPIClient, plain, printed
 from utils.mops import to_roc_year
 
 Season = Annotated[int, Field(ge=0, le=4)]  # 0: the latest quarter

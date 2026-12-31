@@ -1,9 +1,10 @@
 """OTC trading warning and disposal stocks from TPEx openapi."""
 
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, plain
-from toolkit import StockCode, handle_api_errors
+
 from sources.tpex.openapi import otc_disposals, otc_warnings
+from toolkit import StockCode, handle_api_errors
+from utils import TWSEAPIClient, plain
 
 
 def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:

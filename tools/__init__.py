@@ -2,17 +2,18 @@
 
 import importlib
 import inspect
-import pkgutil
 import logging
+import pkgutil
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
-from collections.abc import Callable
 
 from mcp.types import ToolAnnotations
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
+
     from utils.api_client import TWSEAPIClient
 
 logger = logging.getLogger(__name__)

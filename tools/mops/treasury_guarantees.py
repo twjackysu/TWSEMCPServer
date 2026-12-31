@@ -7,11 +7,13 @@ Neither has an OpenAPI counterpart among our tools. Buybacks come from the t35sc
 """
 
 from datetime import timedelta
+
 from fastmcp import FastMCP
+
 from sources.mops.legacy import UNEXPECTED_PAGE
 from sources.mops.t35sc09 import Buyback, treasury_buybacks
-from utils import TWSEAPIClient, format_list_response, printed, DEFAULT_DISPLAY_LIMIT
 from toolkit import Limit, Month, Offset, StockCode, TradingDate, Year, handle_api_errors, select_stocks
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, format_list_response, printed
 from utils.date_helper import taipei_today
 from utils.errors import UpstreamFormatError
 from utils.mops import MARKETS, Market, mops_legacy_post, parse_html_tables, report_month

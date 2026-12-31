@@ -10,9 +10,9 @@ are already ``ToolError`` (toolkit/decorators.py).
 """
 
 import re
+from collections.abc import Mapping
 from datetime import date
 from typing import Any
-from collections.abc import Mapping
 
 import pydantic
 from fastmcp.exceptions import ToolError, ValidationError

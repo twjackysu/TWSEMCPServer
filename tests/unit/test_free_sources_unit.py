@@ -16,7 +16,9 @@ from tests.offline import OfflineClient
 from tests.unit.test_twtb4u_gateway_unit import reply as twtb4u_reply
 from tools.history import exright_day_trading_indices as twse_extra
 from tools.macro import exchange_rates, ndc_indicators
+from tools.otc import daily_close as otc_daily_close
 from tools.otc import history as otc_history
+from tools.otc import valuation_holdings as otc_valuation_holdings
 from tools.tdcc import shareholding_distribution as tdcc
 
 pytestmark = pytest.mark.offline
@@ -360,10 +362,6 @@ def test_exchange_rates_long_range_keeps_the_last_days_and_says_so(monkeypatch):
 
 
 # ---------- TPEx quotes by date / valuation / foreign holdings ----------
-
-from tools.otc import daily_close as otc_daily_close  # noqa: E402
-from tools.otc import valuation_holdings as otc_valuation_holdings  # noqa: E402
-
 
 OTC_QUOTE_FIELDS = ["代號", "名稱", "收盤 ", "漲跌", "開盤 ", "最高 ", "最低", "成交股數  ", " 成交金額(元)", " 成交筆數 ",
                     "最後買價", "最後買量<br>(張數)", "最後賣價", "最後賣量<br>(張數)", "發行股數 ", "次日漲停價 ", "次日跌停價"]

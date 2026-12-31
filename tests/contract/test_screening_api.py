@@ -1,13 +1,13 @@
 """Contract tests for services/market_snapshot.py (get_stock_screener / get_industry_peers)."""
 
-from tests.helpers import gateway_or_skip, records_or_skip
-from utils.api_client import TWSEAPIClient
+from services.market_snapshot import LISTED_PROFILE_ENDPOINT
 from sources.tpex.daily_quotes import otc_daily_quotes
 from sources.tpex.openapi import otc_industry_codes
 from sources.tpex.pe_qry_date import otc_valuation_ratios
 from sources.twse.bwibbu_d import valuation_ratios
 from sources.twse.mi_index import stock_quotes
-from services.market_snapshot import LISTED_PROFILE_ENDPOINT
+from tests.helpers import gateway_or_skip, records_or_skip
+from utils.api_client import TWSEAPIClient
 
 FIXED_DATE = "20250103"
 

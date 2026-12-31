@@ -11,12 +11,21 @@ from fastmcp.exceptions import ToolError
 
 from tests.helpers import register_module_tools
 from tests.offline import OfflineClient
-from tests.unit.test_mops_investor_conference_gateway_unit import header as conference_header
 from tests.unit.test_mops_dividends_gateway_unit import common_row, preferred_row
 from tests.unit.test_mops_dividends_gateway_unit import reply as dividend_reply
-from tools.mops import dividend, financial_statements, investor_conference, monthly_revenue
+from tests.unit.test_mops_investor_conference_gateway_unit import header as conference_header
+from tools.mops import dividend, financial_statements, investor_conference, monthly_revenue, treasury_guarantees
 from utils.errors import InvalidArgument
-from utils.mops import MopsQueryError, flatten_titles, leaf_titles, mops_post, parse_html_table, report_month, to_roc_year
+from utils.mops import (
+    MopsQueryError,
+    flatten_titles,
+    leaf_titles,
+    mops_post,
+    parse_html_table,
+    parse_html_tables,
+    report_month,
+    to_roc_year,
+)
 
 pytestmark = pytest.mark.offline
 
@@ -244,10 +253,6 @@ def test_conference_unexpected_page_is_an_error_not_no_data():
 
 
 # ---------- parse_html_tables ----------
-
-from utils.mops import parse_html_tables  # noqa: E402
-from tools.mops import treasury_guarantees  # noqa: E402
-
 
 def test_parse_html_tables_splits_unclosed_tables():
     """t35sc09 每數百列就開新 <table> 卻沒關上一張；不能把第二張當成巢狀而吞掉整張資料表."""

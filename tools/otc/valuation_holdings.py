@@ -10,11 +10,13 @@ openapi counterpart among our tools; it mirrors get_foreign_holdings for listed 
 """
 
 from decimal import Decimal
+
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, format_list_response, plain, printed, DEFAULT_DISPLAY_LIMIT
-from toolkit import Limit, Offset, StockCode, TradingDate, handle_api_errors, select_stocks
+
 from sources.tpex.pe_qry_date import OtcValuation, otc_valuation_ratios
 from sources.tpex.qfii import OtcForeignHolding, otc_foreign_holdings
+from toolkit import Limit, Offset, StockCode, TradingDate, handle_api_errors, select_stocks
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, format_list_response, plain, printed
 
 
 def _number(value: Decimal | None) -> str:
