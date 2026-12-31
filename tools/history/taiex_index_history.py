@@ -13,10 +13,8 @@ from utils import TWSEAPIClient, printed
 from utils.date_helper import roc_day
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register TAIEX daily OHLC history tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_taiex_index_history(date: TradingDate = "") -> str:
@@ -28,7 +26,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         Args:
             date: 欲查詢的月份，格式 西元 YYYYMMDD（日期隨意，例如 "20260601" 查 2026 年 6 月整月；留空＝本月）
         """
-        month = taiex_history(_client, date)
+        month = taiex_history(client, date)
         date = date or (month.date if month else "") or "本月"
 
         if month is None:

@@ -7,10 +7,8 @@ from toolkit import Limit, Offset, StockCode, handle_api_errors
 from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, format_titled_list, plain
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register OTC odd-lot trading tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_otc_odd_lot(stock_no: StockCode = "", limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
@@ -24,7 +22,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             limit: 回傳筆數上限（預設 50）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        lots = otc_odd_lots(_client)
+        lots = otc_odd_lots(client)
         if not lots:
             return "查無上櫃零股交易資料"
         day = lots[0].date

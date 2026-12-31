@@ -17,10 +17,8 @@ CUMULATIVE_FIELDS = {
 }
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register market statistics tools with the MCP instance."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_real_time_trading_stats(limit: Limit = 20) -> str:
@@ -31,7 +29,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         Args:
             limit: 顯示最新幾筆（預設 20，從最新時間往回計算）
         """
-        data = _client.fetch_data("/exchangeReport/MI_5MINS")
+        data = client.fetch_data("/exchangeReport/MI_5MINS")
         if not data:
             return MSG_NO_DATA.format(data_type="每5秒委託成交統計")
 

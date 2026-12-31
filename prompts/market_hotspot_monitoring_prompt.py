@@ -24,7 +24,7 @@ def market_hotspot_monitoring(monitoring_scope: str = "comprehensive", date_filt
   - `get_market_index_info(category="major")`：快速掌握大盤概況
   - `get_market_index_info(category="sector")`：找出熱門類股
   - `get_market_index_info(category="thematic")`：熱門主題（AI、5G、ESG 等）
-- `get_daily_day_trading_targets()`：全市場當沖占比與當沖量大的個股
+- `get_daily_day_trading_targets()`：全市場當沖占比（投機指標）與個股當沖量
 - `get_stock_daily_trading(stock_no=code)`：個股日成交量與價格變動
 - `get_etf_regular_investment_ranking()`：熱門定期定額投資趨勢
 - `get_etf_daily_nav(sort_by="creation")`：今日淨申購最多的 ETF（資金流向）；`sort_by="premium"` 檢查是否溢價過熱
@@ -38,7 +38,6 @@ def market_hotspot_monitoring(monitoring_scope: str = "comprehensive", date_filt
 
 **公司行動：**
 - `get_dividend_rights_schedule(code)`：即將除權息日期
-- `get_warrant_daily_trading(code)`：權證交易活躍度（投機指標）
 
 ### 監控範圍：
 
@@ -53,7 +52,7 @@ def market_hotspot_monitoring(monitoring_scope: str = "comprehensive", date_filt
 呼叫交易相關工具，依實際回傳資料找出：
 - 成交量或價格異常波動的個股
 - 定期定額熱門度上升的 ETF
-- 反映市場投機氣氛的權證活動
+- 反映市場投機氣氛的當沖占比
 - 外資投資流向變化
 
 **3. 全面市場掃描（monitoring_scope="comprehensive"）：**
@@ -73,7 +72,7 @@ def market_hotspot_monitoring(monitoring_scope: str = "comprehensive", date_filt
 **步驟二：交易型態分析**
 - 依實際回傳資料比對成交量與歷史水位
 - 找出外資流向的變化
-- 觀察 ETF 與權證活躍度反映的情緒
+- 觀察 ETF 申購與當沖占比反映的情緒
 
 **步驟三：前瞻指標**
 - 影響未來股價的即將除權息日期

@@ -74,10 +74,8 @@ def format_profitability(row: TWSEDataItem) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register company financials tools with the MCP instance."""
-
-    _client = client or TWSEAPIClient.get_instance()
 
     for spec in SIMPLE_FINANCIAL_TOOLS:
         create_company_tool(mcp, spec, client)
@@ -101,7 +99,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         sort_field = profitability_sort_field(order_by)
-        data = _client.fetch_data("/opendata/t187ap17_L")
+        data = client.fetch_data("/opendata/t187ap17_L")
         if not data:
             return "目前沒有營益分析查詢彙總表資料。"
 

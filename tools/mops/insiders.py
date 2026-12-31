@@ -69,9 +69,7 @@ def format_changes(code: str, report: InsiderChanges, only_changed: bool) -> str
     return "\n".join(lines)
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
-    _client = client or TWSEAPIClient.get_instance()
-
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     @mcp.tool
     @handle_api_errors()
     def get_company_board_shareholdings(code: StockCode, year: Year = "", month: Month = "") -> str:
@@ -86,7 +84,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             year: 年度，西元或民國（選填；與 month 同時留空＝最新月份）
             month: 月份 1～12（選填）
         """
-        report = board_holdings(_client, code, *(report_month(year, month) or (None, None)))
+        report = board_holdings(client, code, *(report_month(year, month) or (None, None)))
         if report is None:
             return f"查無 {code} 的董監事持股資料（代號可能有誤，或該月份尚未申報）"
 
@@ -108,7 +106,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             month: 月份 1～12（選填）
             only_changed: 只列本月有增減的申報人（預設 True）；False 則列出全部申報人
         """
-        report = insider_changes(_client, code, *(report_month(year, month) or (None, None)))
+        report = insider_changes(client, code, *(report_month(year, month) or (None, None)))
         if report is None:
             return f"查無 {code} 的內部人持股異動資料（代號可能有誤，或該月份尚未申報）"
 

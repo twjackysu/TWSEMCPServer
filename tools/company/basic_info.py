@@ -6,9 +6,7 @@ from fastmcp import FastMCP
 
 from toolkit import (
     CompanyToolSpec,
-    Limit,
     ListToolSpec,
-    Offset,
     StockCode,
     create_company_tool,
     create_list_tool,
@@ -16,11 +14,9 @@ from toolkit import (
     with_values,
 )
 from utils import (
-    DEFAULT_DISPLAY_LIMIT,
     MSG_NO_DATA,
     TWSEAPIClient,
     TWSEDataItem,
-    format_list_response,
     format_meaningful_fields_only,
     is_empty_or_na,
     truncate,
@@ -215,10 +211,8 @@ SIMPLE_BASIC_INFO_TOOLS: list[CompanyToolSpec] = [
 ]
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register company basic info tools with the MCP instance."""
-
-    _client = client or TWSEAPIClient.get_instance()
 
     for spec in SIMPLE_BASIC_INFO_TOOLS:
         create_company_tool(mcp, spec, client)
@@ -230,40 +224,9 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
 
     @mcp.tool
     @handle_api_errors()
-    def get_companies_with_csr_reports_103(limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
-        """查詢民國103年應編製及申報企業社會責任報告書之公司。
-
-        Args:
-            limit: 回傳筆數上限（預設 50）
-            offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
-        """
-        # TWSE 已下架這份 2015 年的靜態資料集：端點回 302 導向自家 /404.html。
-        # 這裡是唯一保留在地捕捉的地方——來源確定不存在，而非暫時故障，
-        # 回一句「查詢失敗」對使用者沒有幫助，不如直接指路。其餘端點一律讓
-        # 例外往上傳，避免故障被偽裝成查無資料。
-        unavailable = (
-            "查無 103 年度 CSR 報告名單：來源端點已由 TWSE 下架（轉址至 404）。\n"
-            "建議改查近年永續報告（ESG）相關端點，或至公司官網/公告查詢。"
-        )
-        try:
-            data = _client.fetch_data("/static/20151104/CSR103")
-        except ValueError:
-            return unavailable
-        if not data:
-            return unavailable
-
-        valid = with_values("公司代號", "公司名稱")(data)
-        if not valid:
-            return "查無有效的公司名單（欄位皆為空或 N/A）。\n請稍後再試或改查其他相關來源。"
-        return format_list_response(valid, "103年度需編製CSR報告書公司",
-                                    lambda i: f"- {i.get('公司名稱', 'N/A')} ({i.get('公司代號', 'N/A')})\n",
-                                    limit=limit, offset=offset)
-
-    @mcp.tool
-    @handle_api_errors()
     def get_company_board_insufficient_shares_consecutive() -> str:
         """查詢上市公司董事、監察人持股不足法定成數連續達3個月以上彙總表。"""
-        rows = _client.fetch_data("/opendata/t187ap10_L")
+        rows = client.fetch_data("/opendata/t187ap10_L")
         listed = [f"{months}: {row[months]}" for row in rows for months in _INSUFFICIENT_MONTHS if (row.get(months) or "").strip()]
         if not listed:
             return MSG_NO_DATA.format(data_type="董監事持股不足法定成數連續達 3 個月以上的公司")
@@ -273,7 +236,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     @handle_api_errors()
     def get_company_shareholder_meeting_announcements_by_code(code: StockCode) -> str:
         """根據股票代號查詢上市公司股東會公告-召集股東常(臨時)會公告資料彙總表。"""
-        meetings = _client.fetch_company_data("/opendata/t187ap38_L", code)
+        meetings = client.fetch_company_data("/opendata/t187ap38_L", code)
         if not meetings:
             return f"查無股票代碼 {code} 的股東會公告資料。"
 
@@ -287,7 +250,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
     def get_company_board_pledged_shares() -> str:
         """查詢上市公司董事、監察人質權設定占董事及監察人實際持有股數彙總表。"""
         ranges = [f"質權比例 {row.get('百分比', 'N/A')}%：\n{row['公司名稱']}"
-                  for row in _client.fetch_data("/opendata/t187ap09_L") if row.get("公司名稱")]
+                  for row in client.fetch_data("/opendata/t187ap09_L") if row.get("公司名稱")]
         if not ranges:
             return MSG_NO_DATA.format(data_type="董監事質權設定占實際持有股數")
         return "董監事質權設定占實際持有股數資料：\n\n" + "\n\n".join(ranges)

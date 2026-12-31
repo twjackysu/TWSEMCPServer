@@ -13,30 +13,26 @@ from decimal import Decimal
 from fastmcp import FastMCP
 
 from sources.tpex.ex_daily_q import OtcExRightResult, otc_exright_results
-from toolkit import Limit, Offset, StockCode, TradingDate, handle_api_errors, select_stocks
-from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, format_list_response
-from utils.date_helper import roc_date
-
-
-def _text(value: Decimal | None) -> str:
-    """A number as TPEx prints it here: no thousands separators, its published decimals ("0.00000000")."""
-    return "--" if value is None else f"{value:f}"
+from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
+from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, plain
+from utils.date_helper import check_order, roc_slash
 
 
 def format_result(r: OtcExRightResult) -> str:
+    def _text(value: Decimal | None) -> str:
+        return plain(value, blank="--")
+
     capital = f" | 現增:{r.cash_capital_shares}股@{_text(r.cash_capital_price)}" if r.cash_capital_shares else ""
     return (
-        f"{roc_date(f'{r.day:%Y%m%d}')} | {r.code} {r.name} | {r.kind} | 前收:{_text(r.close_before)} "
+        f"{roc_slash(r.day)} | {r.code} {r.name} | {r.kind} | 前收:{_text(r.close_before)} "
         f"參考價:{_text(r.reference)}（權值 {_text(r.rights)} 息值 {_text(r.dividend)}）| "
         f"現金股利:{_text(r.cash_dividend)} 每仟股配股:{_text(r.stock_dividend)} | 漲停:{_text(r.limit_up)} "
-        f"跌停:{_text(r.limit_down)} 開始交易基準價:{_text(r.opening_reference)}{capital}\n"
+        f"跌停:{_text(r.limit_down)} 開始交易基準價:{_text(r.opening_reference)}{capital}"
     )
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register OTC ex-rights/dividends tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_otc_exright(start_date: TradingDate = "", end_date: TradingDate = "", stock_no: StockCode = "",
@@ -48,7 +44,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         開始交易基準價、現金股利、每仟股無償配股、現金增資股數與認購價
 
         Args:
-            start_date: 起始日期 西元 YYYYMMDD（選填，留空＝今天起）
+            start_date: 起始日期 西元 YYYYMMDD（選填，預設同 end_date；都留空＝今天起）
             end_date: 結束日期 西元 YYYYMMDD（選填，預設同 start_date）
             stock_no: 股票代號（選填）
             limit: 回傳筆數上限（預設 50）
@@ -56,11 +52,10 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         """
         start = end = None
         if start_date or end_date:
-            start = datetime.strptime(start_date or end_date, "%Y%m%d").date()
-            end = datetime.strptime(end_date or start_date, "%Y%m%d").date()
-        report = otc_exright_results(_client, start, end)
-        served = report.period.replace("~", "～")
-        if not report.results:
-            return f"查無 {served or '指定期間'} 的上櫃除權息資料"
-        rows = select_stocks(report.results, stock_no)
-        return format_list_response(rows, f" {served} 上櫃除權除息計算結果", format_result, limit, offset)
+            start_date, end_date = start_date or end_date, end_date or start_date
+            check_order(start_date, end_date)
+            start, end = (datetime.strptime(d, "%Y%m%d").date() for d in (start_date, end_date))
+        report = otc_exright_results(client, start, end)
+        served = report.period.replace("~", "～") or "指定期間"
+        return format_stock_list(report.results, f"{served} 上櫃除權除息計算結果", format_result, limit, offset,
+                                 stock_no=stock_no, name="", data_type=f"{served} 的上櫃除權息資料")

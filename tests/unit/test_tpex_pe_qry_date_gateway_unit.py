@@ -79,7 +79,7 @@ def _tool(reply):
 
 def test_tool_prints_the_same_lines_as_before_the_gateway():
     text = _tool(REPLY)("20250103")
-    assert " 20250103 上櫃股票本益比、殖利率及股價淨值比" in text
+    assert text.startswith("【20250103 上櫃股票本益比、殖利率及股價淨值比】（共 3 筆）\n\n")
     assert "1240 茂生農經 | 本益比: 11.78 | 殖利率: 5.15%（每股股利 3.40000000，股利年度 113）| 股價淨值比: 1.17（財報 113Q3）\n" in text
     assert "3105 穩懋 | 本益比: N/A | 殖利率: 0.00%（每股股利 0.00000000，股利年度 113）| 股價淨值比: 2.10（財報 113Q3）\n" in text
     assert "8299 群聯 | 本益比: 11125.00 |" in text and "股價淨值比: N/A（財報 113Q3）" in text
@@ -87,4 +87,4 @@ def test_tool_prints_the_same_lines_as_before_the_gateway():
 
 def test_tool_answers_dates_before_2025():
     text = _tool(OLD_REPLY)("20180102", stock_no="1258")
-    assert "1258 其祥-KY | 本益比: 16.51 | 殖利率: 4.28%（每股股利 0.50000000，股利年度 106）| 股價淨值比: 1.31\n" in text
+    assert "1258 其祥-KY | 本益比: 16.51 | 殖利率: 4.28%（每股股利 0.50000000，股利年度 106）| 股價淨值比: 1.31" in text

@@ -11,11 +11,10 @@ from fastmcp import FastMCP
 from sources.taifex.institutional import Positions, SplitPositions, institutional_split
 from toolkit import TradingDate, handle_api_errors
 from utils import TWSEAPIClient, format_capped_rows, plain
-from utils.taifex import fetch_period
+from utils.taifex import MAX_OUTPUT_ROWS, fetch_period
 
 # No server-enforced span cap observed (a 3-month pull works); retention runs out ~3 years back.
 MAX_SPAN_DAYS = 92
-MAX_OUTPUT_ROWS = 300
 
 
 def _summary(p: Positions) -> str:
@@ -31,10 +30,8 @@ def format_split(r: SplitPositions) -> str:
             f"  選擇權: {_summary(r.options)}")
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register TAIFEX institutional futures/options split tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_futures_institutional(start_date: TradingDate = "", end_date: TradingDate = "") -> str:
@@ -48,7 +45,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             start_date: 起始日期 西元 YYYYMMDD（選填，留空＝最新交易日）
             end_date: 結束日期 西元 YYYYMMDD（選填，預設同 start_date）。區間不可超過 92 天
         """
-        rows, label = fetch_period(lambda s, e: institutional_split(_client, s, e),
+        rows, label = fetch_period(lambda s, e: institutional_split(client, s, e),
                                    start_date, end_date, MAX_SPAN_DAYS)
         if rows is None:
             return f"查無 {label} 的三大法人期貨/選擇權分計資料，日期區間可能超出資料保存範圍（約近 3 年內）"

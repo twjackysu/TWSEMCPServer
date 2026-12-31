@@ -8,7 +8,8 @@ best-bid/ask and historical high/low for ~2,000 option rows that openapi left as
 ``commodity_id="all"`` returns every contract, which is how available contract codes are listed.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
+from datetime import datetime
 from typing import TypeVar
 
 from fastmcp import FastMCP
@@ -24,28 +25,27 @@ from sources.taifex.daily_report import (
 from sources.taifex.openapi import stock_futures
 from toolkit import Limit, TradingDate, handle_api_errors
 from utils import TWSEAPIClient, format_capped_rows, plain
-from utils.taifex import CallPut, fetch_period, is_side, is_stock_code
+from utils.taifex import MAX_OUTPUT_ROWS, CallPut, fetch_period, is_side, is_stock_code
 
 # Server-enforced ~1 month per request.
 MAX_SPAN_DAYS = 31
-# Ceiling on rows written to a response: a month of TX alone is ~500 rows, and a single
-# option contract month is ~23,000 rows over a month.
-MAX_OUTPUT_ROWS = 300
-
 
 Quote = TypeVar("Quote", FuturesQuote, OptionQuote)
 
 
-def fetch_quotes(client: TWSEAPIClient, gateway: Callable[..., list[Quote] | None], contract: str,
+def fetch_quotes(client: TWSEAPIClient, gateway: Callable[..., list[Quote] | None], contracts: Sequence[str],
                  start_date: str, end_date: str) -> tuple[list[Quote] | None, str]:
-    """``contract``'s quotes of the period, or of the latest day whose regular session is in, and the period's label."""
-    return fetch_period(lambda start_dt, end_dt: gateway(client, contract, start_dt, end_dt), start_date, end_date,
-                        MAX_SPAN_DAYS, is_complete=has_regular_session)
+    """The quotes of ``contracts`` in the period, or on the latest day whose regular session is in (one day for all of
+    them), and the period's label."""
+    def fetch(start: datetime, end: datetime) -> list[Quote] | None:
+        return [q for contract in contracts for q in gateway(client, contract, start, end) or []] or None
+
+    return fetch_period(fetch, start_date, end_date, MAX_SPAN_DAYS, is_complete=has_regular_session)
 
 
 def list_contracts(client: TWSEAPIClient, gateway: Callable[..., list[Quote] | None], kind: str,
                    start_date: str, end_date: str) -> str:
-    quotes, label = fetch_quotes(client, gateway, ALL_CONTRACTS, start_date, end_date)
+    quotes, label = fetch_quotes(client, gateway, [ALL_CONTRACTS], start_date, end_date)
     if quotes is None:
         return f"查無 {label} 的{kind}行情資料"
     contracts = sorted({q.contract for q in quotes})
@@ -80,9 +80,7 @@ def most_traded(quotes: Iterable[OptionQuote], per_day: int) -> list[OptionQuote
     return shown
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
-    _client = client or TWSEAPIClient.get_instance()
-
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     @mcp.tool
     @handle_api_errors()
     def get_daily_futures_market_report(contract: str = "TX", start_date: TradingDate = "", end_date: TradingDate = "") -> str:
@@ -101,21 +99,19 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         """
         contract = contract.strip().upper()
         if not contract:
-            return list_contracts(_client, futures_quotes, "期貨", start_date, end_date)
+            return list_contracts(client, futures_quotes, "期貨", start_date, end_date)
 
         title, contracts = contract, [contract]
         if is_stock_code(contract):
-            matches = stock_futures(_client, contract)
+            matches = stock_futures(client, contract)
             if not matches:
                 return f"{contract} 沒有股票期貨（股票期貨標的清單中查無此代號）"
             contracts = [m.contract for m in matches]
             title = f"{contract} {matches[0].stock_name} 股票期貨（{'、'.join(contracts)}）"
 
-        quotes, label = [], ""
-        for code in contracts:
-            found, label = fetch_quotes(_client, futures_quotes, code, start_date, end_date)
-            # 價差組合（到期月份含 "/"）多半整天無成交，只保留有成交的
-            quotes += [q for q in found or [] if "/" not in q.month or q.volume]
+        found, label = fetch_quotes(client, futures_quotes, contracts, start_date, end_date)
+        # 價差組合（到期月份含 "/"）多半整天無成交，只保留有成交的
+        quotes = [q for q in found or [] if "/" not in q.month or q.volume]
         if not quotes:
             return f"查無契約 {contract} 在 {label} 的行情資料，請確認契約代碼（留空 contract 可列出可用代碼）"
 
@@ -143,9 +139,9 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         """
         contract = contract.strip().upper()
         if not contract:
-            return list_contracts(_client, option_quotes, "選擇權", start_date, end_date)
+            return list_contracts(client, option_quotes, "選擇權", start_date, end_date)
 
-        quotes, label = fetch_quotes(_client, option_quotes, contract, start_date, end_date)
+        quotes, label = fetch_quotes(client, option_quotes, [contract], start_date, end_date)
         if quotes is None:
             return f"查無契約 {contract} 在 {label} 的選擇權行情資料，請確認契約代碼（留空 contract 可列出可用代碼）"
         months = "、".join(sorted({q.month for q in quotes}))

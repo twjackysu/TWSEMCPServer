@@ -7,6 +7,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 from sources.tpex.ex_daily_q import otc_exright_results
 from tests.helpers import register_module_tools
@@ -108,20 +109,22 @@ def _tool(reply=REPLY):
 
 def test_tool_prints_the_same_lines_as_before_the_gateway():
     text = _tool()()
-    assert " 20261022～20261023 上櫃除權除息計算結果" in text
+    assert text.startswith("【20261022～20261023 上櫃除權除息計算結果】（共 2 筆）\n\n")
     assert ("115/10/22 | 8936 國統 | 除息 | 前收:51.20 參考價:48.20（權值 0.000000 息值 3.000000）| "
             "現金股利:3.00000000 每仟股配股:0.00000000 | 漲停:53.00 跌停:43.40 開始交易基準價:48.20\n") in text
-    assert "加捷生醫 | 除權 |" in text and "開始交易基準價:22.30 | 現增:20000000股@18.00\n" in text
+    assert "加捷生醫 | 除權 |" in text and "開始交易基準價:22.30 | 現增:20000000股@18.00" in text
 
 
 def test_tool_reads_cash_capital_by_name_in_ranges_before_2016():
     text = _tool(OLD_REPLY)("20151201", "20160131")
     assert "開始交易基準價:39.55\n" in text, "8934 沒有現金增資：不該把員工紅利轉增資 2369.00 當成現增股數"
-    assert "| 現增:20000000股@27.50\n" in text
+    assert "| 現增:20000000股@27.50" in text
 
 
 def test_tool_filters_by_code_and_reports_an_empty_range():
     text = _tool()(stock_no="4109")
     assert "4109" in text and "8936" not in text
     assert _tool(_reply(data=[]))("20261017", "20261018") == "查無 20261022～20261023 的上櫃除權息資料"
-    assert _tool({"stat": "參數錯誤"})("20261018", "20261001") == "查無 指定期間 的上櫃除權息資料"
+    assert _tool({"stat": "參數錯誤"})("20261017", "20261018") == "查無 指定期間 的上櫃除權息資料"
+    with pytest.raises(ToolError, match="起始日期 20261018 不可晚於結束日期 20261001"):
+        _tool()("20261018", "20261001")

@@ -40,10 +40,8 @@ def format_sale(s: ShortLendingSale) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register TWSE short-sale/securities-lending history tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_short_sale_lending_balance_history(date: RequiredTradingDate, stock_no: StockCode = "", name: str = "",
@@ -62,7 +60,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             limit: 回傳筆數上限（預設 50）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        day = short_sale_lending_balances(_client, date)
+        day = short_sale_lending_balances(client, date)
         if day is None:
             return f"查無 {date} 的信用額度總量管制餘額資料，請確認該日期為交易日（非假日或週末）"
 
@@ -85,7 +83,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             limit: 回傳筆數上限（預設 50）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        day = short_lending_sales(_client, date)
+        day = short_lending_sales(client, date)
         if day is None:
             return f"查無 {date} 的融券借券賣出成交量值資料，請確認該日期為交易日（非假日或週末）"
 

@@ -229,4 +229,14 @@ def test_adjusted_history_without_bars_is_an_error(monkeypatch):
 
 
 def test_months_back_crosses_year():
-    assert price_series.months_back(3, date(2026, 2, 1)) == [(2025, 12), (2026, 1), (2026, 2)]
+    assert price_series.months_back(3, "202602") == [(2025, 12), (2026, 1), (2026, 2)]
+
+
+def test_end_month_alone_is_the_three_months_up_to_it(monkeypatch):
+    asked = []
+    monkeypatch.setattr(price_tools, "fetch_daily_bars", lambda _client, _code, months: asked.append(months) or ("", "", []))
+    fn = register_module_tools(price_tools, OfflineClient({}))["get_adjusted_price_history"]
+    for start, end in (("", "202401"), ("202401", ""), ("202312", "202401")):
+        with pytest.raises(ToolError, match="查無 2330 在"):
+            fn("2330", start, end)
+    assert asked == [[(2023, 11), (2023, 12), (2024, 1)], [(2024, 1)], [(2023, 12), (2024, 1)]]

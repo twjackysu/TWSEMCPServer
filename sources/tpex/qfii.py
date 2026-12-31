@@ -61,8 +61,8 @@ def otc_foreign_holdings(client: TWSEAPIClient, date: str = "") -> OtcForeignHol
     if date:
         params["date"] = slash_date(date)
     resp = client.fetch_json(QFII_URL, params=params, cache_ttl=day_cache_ttl(date))
-    served = str(resp.get("date") or "")
     table = first_table(resp, SOURCE)
+    served = str(resp.get("date") or "")
     data = table.get("data") or []
     if not data:
         return OtcForeignHoldingDay(date=served, holdings=[])

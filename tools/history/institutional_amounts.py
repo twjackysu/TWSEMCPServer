@@ -24,10 +24,8 @@ from utils.institutional import PERIODS, Period, week_start, yi
 AMOUNTS_BUDGET = 60
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register TWSE market-level institutional amount tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     @time_budget(AMOUNTS_BUDGET, "可改查單日（period=day）")
@@ -48,20 +46,20 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         anchor = datetime.strptime(date, "%Y%m%d") if date else None
 
         if period == "day":
-            report = institutional_amounts(_client, "day", date)
+            report = institutional_amounts(client, "day", date)
         else:
             if anchor is None:
-                latest = institutional_amounts(_client, "day")
+                latest = institutional_amounts(client, "day")
                 if latest is None:
                     return "查無最新交易日的三大法人買賣金額統計"
                 anchor = datetime.strptime(latest.date, "%Y%m%d")
             if period == "month":
-                report = institutional_amounts(_client, "month", f"{anchor:%Y%m%d}")
+                report = institutional_amounts(client, "month", f"{anchor:%Y%m%d}")
             else:
                 report = None
                 # 週資料要用該週第一個交易日查詢：週一休市時改用週二，以此類推
                 for offset in range(5):
-                    report = institutional_amounts(_client, "week", f"{week_start(anchor) + timedelta(days=offset):%Y%m%d}")
+                    report = institutional_amounts(client, "week", f"{week_start(anchor) + timedelta(days=offset):%Y%m%d}")
                     if report is not None:
                         break
 

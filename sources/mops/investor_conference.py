@@ -54,7 +54,7 @@ def investor_conferences(client: TWSEAPIClient, market: str, roc_year: int, mont
     access, or a redesign) or a changed header."""
     html = mops_legacy_post(client, "ajax_t100sb02_1", {
         "TYPEK": market, "year": str(roc_year), "month": f"{month:02d}" if month else "", "co_id": code,
-    })
+    }, known_by=(NO_DATA_TEXT, "公司代號"))
     rows = parse_html_table(html, "myTable")
     if len(rows) < 2:
         if NO_DATA_TEXT in html:

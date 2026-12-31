@@ -10,7 +10,7 @@ from fastmcp.exceptions import ToolError
 from sources.mops.dividends import Dividend, YearType, dividend_history
 from toolkit import StockCode, Year, handle_api_errors
 from utils import TWSEAPIClient
-from utils.date_helper import taipei_today
+from utils.date_helper import current_roc_year
 from utils.mops import to_roc_year
 
 MAX_YEARS = 10
@@ -26,10 +26,8 @@ def format_dividends(dividends: list[Dividend], label: str) -> list[str]:
         for d in dividends]
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register MOPS dividend history tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_company_dividend(code: StockCode, start_year: Year = "", end_year: Year = "",
@@ -42,24 +40,24 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
 
         Args:
             code: 股票代號，例如 "2330"
-            start_year: 起始年度，西元（"2021"）或民國（"110"）皆可；留空＝去年起
+            start_year: 起始年度，西元（"2021"）或民國（"110"）皆可（選填，預設 end_year 的前一年）
             end_year: 結束年度（選填，預設今年；有指定 start_year 時預設同 start_year）。區間最多 10 年
             year_type: "dividend"＝依股利所屬年度（預設，例如 2024 年盈餘所配的股利）；
                 "board"＝依董事會決議年度
         """
-        this_year = taipei_today().year - 1911
         if start_year:
             first = to_roc_year(start_year)
             last = to_roc_year(end_year) if end_year else first
         else:
-            # 預設涵蓋最近一次決議：今年與去年（股利所屬年度常落後決議一年）
-            first, last = this_year - 1, (to_roc_year(end_year) if end_year else this_year)
+            # 兩年才涵蓋得到最近一次決議：股利所屬年度常落後決議一年
+            last = to_roc_year(end_year) if end_year else current_roc_year()
+            first = last - 1
         if first > last:
             raise ToolError("起始年度不可晚於結束年度")
         if last - first + 1 > MAX_YEARS:
             raise ToolError(f"查詢區間最多 {MAX_YEARS} 年，請縮小範圍")
 
-        history = dividend_history(_client, code, first, last, year_type)
+        history = dividend_history(client, code, first, last, year_type)
         lines = [] if history is None else (format_dividends(history.common, "普通股")
                                             + format_dividends(history.preferred, "特別股"))
         if history is None or not lines:

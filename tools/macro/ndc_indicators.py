@@ -26,10 +26,8 @@ def format_monthly_table(table: MonthlyTable, months: int, title: str) -> str:
     return "\n".join(lines)
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register NDC business-cycle and PMI tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_business_cycle_indicators(months: Annotated[int, Field(ge=1, le=MAX_MONTHS)] = 12, table: Table = "signal") -> str:
@@ -45,7 +43,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
                 signal_components＝燈號九項構成項目（M1B、股價指數、工業生產、出口…）；
                 leading／coincident／lagging＝領先／同時／落後指標構成項目
         """
-        data = business_cycle(_client, table)
+        data = business_cycle(client, table)
         if data is None:
             return "目前沒有國發會景氣指標資料。"
         return format_monthly_table(data, months, f"國發會 {CYCLE_TABLES[table].removesuffix('.csv')}")
@@ -61,7 +59,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         Args:
             months: 回傳最近幾個月（預設 12，最多 60）
         """
-        data = pmi(_client)
+        data = pmi(client)
         if data is None:
             return "目前沒有臺灣採購經理人指數資料。"
         return format_monthly_table(data, months, "臺灣採購經理人指數（PMI 製造業／NMI 非製造業）")

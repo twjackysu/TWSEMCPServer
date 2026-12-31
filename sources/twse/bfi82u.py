@@ -17,12 +17,11 @@ Rows are labelled as TWSE published them then: 自營商 on 2014-01-02, 自營�
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
 
 from utils.api_client import TWSEAPIClient
 from utils.parse import int_or_none
 
-from ..caching import day_cache_ttl, day_month_cache_ttl
+from ..caching import period_cache_ttl
 from ..columns import column_index, field_names
 from ..institutional import InstitutionalAmount
 from ..replies import same_width
@@ -41,21 +40,11 @@ class AmountReport:
     amounts: list[InstitutionalAmount]
 
 
-def _cache_ttl(period: str, date: str) -> int:
-    if not date:
-        return day_cache_ttl("")
-    if period == "month":
-        return day_month_cache_ttl(date)
-    if period == "week":  # still growing until its Sunday has passed
-        return day_cache_ttl(f"{datetime.strptime(date, '%Y%m%d') + timedelta(days=6):%Y%m%d}")
-    return day_cache_ttl(date)
-
-
 def institutional_amounts(client: TWSEAPIClient, period: str = "day", date: str = "") -> AmountReport | None:
     """The listed market's 三大法人 amounts for ``period`` (day, week or month) at ``date`` (YYYYMMDD; "" = the latest
     day — always pass one for month), or None when TWSE has none for it (not a trading day, not the week's first
     trading day). Raises ``UpstreamFormatError`` if the fields changed."""
-    resp = found_report(client, BFI82U_URL, SOURCE, _cache_ttl(period, date),
+    resp = found_report(client, BFI82U_URL, SOURCE, period_cache_ttl(period, date),
                         **{"type": period, DATE_PARAMS[period]: date})
     if resp is None or not resp.get("data"):
         return None

@@ -74,7 +74,8 @@ def treasury_buybacks(client: TWSEAPIClient, market: str, start: str, end: str) 
     MOPS's order, or None when MOPS has none. Raises ``UpstreamFormatError`` on a page without the table (MOPS
     restricting access, or a redesign) or a changed header."""
     html = mops_legacy_post(client, "ajax_t35sc09", {"TYPEK": market, "d1": roc_date(start, sep=""),
-                                                     "d2": roc_date(end, sep=""), "RD": "1"})
+                                                     "d2": roc_date(end, sep=""), "RD": "1"},
+                            known_by=(NO_DATA_TEXT, "買回價格區間"))
     if NO_DATA_TEXT in html:
         return None
     rows = [r for table in parse_html_tables(html) for r in table]

@@ -6,8 +6,7 @@ from sources.tpex.openapi import otc_industry_codes
 from sources.tpex.pe_qry_date import otc_valuation_ratios
 from sources.twse.bwibbu_d import valuation_ratios
 from sources.twse.mi_index import stock_quotes
-from tests.helpers import gateway_or_skip, records_or_skip
-from utils.api_client import TWSEAPIClient
+from tests.helpers import gateway_or_skip, live_client, records_or_skip
 
 FIXED_DATE = "20250103"
 
@@ -15,7 +14,7 @@ FIXED_DATE = "20250103"
 def test_industry_codes_share_one_system_across_markets():
     """上市 t187ap03_L 的「產業別」與上櫃 mopsfin_t187ap03_O 的 SecuritiesIndustryCode 必須是同一套兩位數代碼
     （台積電與環球晶都是 24），同業比較才能跨市場合併."""
-    listed = records_or_skip(TWSEAPIClient.get_instance().fetch_data(LISTED_PROFILE_ENDPOINT), LISTED_PROFILE_ENDPOINT)
+    listed = records_or_skip(live_client().fetch_data(LISTED_PROFILE_ENDPOINT), LISTED_PROFILE_ENDPOINT)
     tsmc = next(r for r in listed if r.get("公司代號") == "2330")
     otc = gateway_or_skip(otc_industry_codes)
     records_or_skip(list(otc), "mopsfin_t187ap03_O")

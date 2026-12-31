@@ -20,6 +20,7 @@ from utils.mops import (
     MopsQueryError,
     flatten_titles,
     leaf_titles,
+    mops_legacy_post,
     mops_post,
     parse_html_table,
     parse_html_tables,
@@ -198,6 +199,8 @@ def test_dividend_tool_validates_arguments_and_maps_year_type():
     fn("2330")
     this_year = date.today().year - 1911
     assert (seen["firstYear"], seen["lastYear"]) == (str(this_year - 1), str(this_year))
+    fn("2330", end_year="2015")
+    assert (seen["firstYear"], seen["lastYear"]) == ("103", "104")
     with pytest.raises(ToolError, match="不可晚於"):
         fn("2330", "2025", "2023")
     with pytest.raises(ToolError, match="最多 10 年"):
@@ -271,10 +274,44 @@ def test_parse_html_tables_splits_unclosed_tables():
 def test_lending_page_without_tables_is_an_error_unless_it_says_no_data():
     blocked = b"<html>FOR SECURITY REASONS</html>"
     empty = "<html><table><tr><td>查無資料</td></tr></table></html>".encode("utf-8")
-    fn = register_module_tools(treasury_guarantees, OfflineClient({"/ajax_t05st11": lambda _p, b: blocked if b["co_id"] == "1" else empty}))[
+    unknown = "<html><center><font color='red'>9999 之公司不存在！</font></center></html>".encode("utf-8")
+    pages = {"1": blocked, "2": empty, "9999": unknown}
+    fn = register_module_tools(treasury_guarantees, OfflineClient({"/ajax_t05st11": lambda _p, b: pages[b["co_id"]]}))[
         "get_company_lending_and_guarantees"]
     with pytest.raises(ToolError, match="^查詢失敗"):
         fn("1")
-    assert "查無 2" in fn("2")
+    assert "查無 2" in fn("2") and "查無 9999" in fn("9999")
     with pytest.raises(ToolError, match="同時指定"):
         fn("2", year="2026")
+
+
+# ---------- caching: only answers ----------
+
+def _caching_client(suffix, replies):
+    """An OfflineClient with the cache on, answering with ``replies`` in turn; the list of requests it got."""
+    asked = []
+
+    def route(_params, body):
+        asked.append(body)
+        return replies[min(len(asked), len(replies)) - 1]
+
+    client = OfflineClient({suffix: route})
+    client.cache_ttl = 60
+    return client, asked
+
+
+@pytest.mark.parametrize("answer, value", [(_ok({"rows": 1}), {"rows": 1}), ({"code": 406, "message": "查無資料"}, None)])
+def test_mops_failure_is_asked_again_and_an_answer_is_kept(answer, value):
+    client, asked = _caching_client("/mops/api/x", [{"code": 500, "message": "系統忙碌"}, answer])
+    with pytest.raises(MopsQueryError):
+        mops_post(client, "x", {"companyId": "2330"})
+    assert [mops_post(client, "x", {"companyId": "2330"}) for _ in range(3)] == [value] * 3
+    assert len(asked) == 2, "失敗的回應不可留在快取，成功的只取一次"
+
+
+def test_legacy_page_is_kept_only_when_it_is_the_page():
+    maintenance = "<html>系統維護中</html>".encode("utf-8")
+    page = "<table><tr><th>買回價格區間</th></tr></table>".encode("utf-8")
+    client, asked = _caching_client("/ajax_x", [maintenance, page])
+    pages = [mops_legacy_post(client, "ajax_x", {"co_id": "1"}, known_by=("查無資料", "買回價格區間")) for _ in range(3)]
+    assert "維護中" in pages[0] and "買回價格區間" in pages[1] == pages[2] and len(asked) == 2

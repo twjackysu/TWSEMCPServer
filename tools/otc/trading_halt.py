@@ -7,10 +7,8 @@ from toolkit import StockCode, handle_api_errors
 from utils import TWSEAPIClient, plain
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register OTC trading warning and disposal tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_otc_warning_stocks(stock_no: StockCode = "") -> str:
@@ -22,7 +20,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         Args:
             stock_no: 股票代號（選填），若指定則只回傳該股票資料
         """
-        stocks = otc_warnings(_client)
+        stocks = otc_warnings(client)
         if not stocks:
             return "目前無上櫃注意股票資料"
         if stock_no:
@@ -43,7 +41,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         Args:
             stock_no: 股票代號（選填），若指定則只回傳該股票資料
         """
-        stocks = otc_disposals(_client)
+        stocks = otc_disposals(client)
         if not stocks:
             return "目前無上櫃處置股票資料"
         if stock_no:

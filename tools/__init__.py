@@ -7,7 +7,7 @@ import pkgutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 from mcp.types import ToolAnnotations
 
@@ -189,7 +189,7 @@ def discover_tool_modules() -> list[str]:
     return sorted(modules, key=lambda m: (_is_openapi_module(m), m))
 
 
-def register_all_tools(mcp: "FastMCP", client: Optional["TWSEAPIClient"] = None) -> RegisteredTools:
+def register_all_tools(mcp: "FastMCP", client: "TWSEAPIClient") -> RegisteredTools:
     """
     Automatically discover and register all MCP tools from submodules.
 
@@ -204,7 +204,7 @@ def register_all_tools(mcp: "FastMCP", client: Optional["TWSEAPIClient"] = None)
 
     Args:
         mcp: FastMCP instance to register tools with
-        client: TWSEAPIClient instance for dependency injection
+        client: the TWSEAPIClient every tool fetches through
     """
     modules = discover_tool_modules()
     logger.info(f"Total modules to register: {len(modules)}")

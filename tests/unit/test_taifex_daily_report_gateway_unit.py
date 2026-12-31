@@ -120,3 +120,25 @@ def test_options_tool_prints_the_same_line_as_before_the_gateway():
             "最佳買/賣:2450/2480") in chain
     top = fn("TXO", "20250103")
     assert "履約:23000.0000 | 盤後 | 開:120 高:150 低:0.1 收:135 | 量:8765" in top and "20500" not in top
+
+
+def test_every_contract_of_a_stock_comes_from_the_same_day():
+    """2330 有 CDF、QFF 兩個契約。以前各自往回找：QFF 最新一日還沒有一般時段時退回前一天，標題卻寫 CDF 的那天."""
+    asked = []
+
+    def route(_params, form):
+        asked.append((form["queryStartDate"], form["commodity_id"]))
+        day, contract = form["queryStartDate"], form["commodity_id"]
+        rows = {("2026/12/31", "CDF"): ["盤後"], ("2026/12/31", "QFF"): ["盤後"],
+                ("2026/12/30", "CDF"): ["一般", "盤後"], ("2026/12/30", "QFF"): ["一般"]}.get((day, contract), [])
+        return _csv(FUT_HEADER, [[day, contract, *FUT_ROWS[0][2:17], session, *FUT_ROWS[0][18:]] for session in rows]) \
+            if rows else b"<html>no data</html>"
+
+    ssf = [{"Contract": c, "StockCode": "2330", "StockName": "台積電", "ContractName": n}
+           for c, n in (("CDF", "台積電期貨"), ("QFF", "小型台積電期貨"))]
+    client = OfflineClient({"/futDataDown": route, "/SSFLists": ssf})
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("utils.taifex.taipei_today", lambda: datetime(2026, 12, 31, 16))
+        text = register_module_tools(daily_market_report, client)["get_daily_futures_market_report"]("2330")
+    assert "CDF" in text and "QFF" in text and "2026/12/31" not in text
+    assert asked == [("2026/12/31", "CDF"), ("2026/12/31", "QFF"), ("2026/12/30", "CDF"), ("2026/12/30", "QFF")]

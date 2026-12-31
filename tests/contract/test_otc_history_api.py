@@ -159,7 +159,7 @@ class TestOTCInstitutionalSummaryGateway:
     def _summary(period: str, prod: str = "1"):
         return gateway_or_skip(otc_institutional_amounts, period, prod, FIXED_DATE.replace("/", ""))
 
-    @pytest.mark.parametrize("period", ["Daily", "Weekly", "Monthly"])
+    @pytest.mark.parametrize("period", ["day", "week", "month"])
     def test_each_period_parses(self, period):
         summary = self._summary(period)
         assert summary.amounts, f"{period} 固定歷史日期應有資料"
@@ -167,4 +167,4 @@ class TestOTCInstitutionalSummaryGateway:
         assert None not in (a.buy, a.sell, a.net), f"數字格式已變更：{a}"
 
     def test_prod_switches_scope(self):
-        assert self._summary("Daily", "0").amounts != self._summary("Daily", "1").amounts, "prod 參數不再生效"
+        assert self._summary("day", "0").amounts != self._summary("day", "1").amounts, "prod 參數不再生效"

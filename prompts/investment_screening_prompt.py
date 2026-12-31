@@ -34,7 +34,7 @@ def investment_screening(screening_criteria: str = "comprehensive", risk_level: 
 - `get_foreign_holdings(sort_by="ratio", limit=20)`：外資偏好（品質訊號）
 - `get_etf_regular_investment_ranking()`：散戶熱門投資選擇
 - `get_etf_holdings(code)`：熱門 ETF 的前十大持股（看哪些個股被 ETF 大量持有）
-- `get_margin_balance()`：法人 vs 散戶關注度
+- `get_margin_balance(stock_no=code)`：融資融券餘額（散戶槓桿水位）
 - `get_foreign_investment_by_industry()`：產業配置趨勢
 - `get_shareholding_distribution(code)`：千張大戶與散戶持股比例（籌碼集中度）
 - `get_business_cycle_indicators()`：景氣對策信號（判斷景氣位置與類股輪動背景）
@@ -42,7 +42,7 @@ def investment_screening(screening_criteria: str = "comprehensive", risk_level: 
 **風險評估：**
 - `get_company_major_news(code)`：近期公司動態
 - `get_dividend_rights_schedule(code)`：即將發生的公司行動
-- `get_warrant_daily_trading(code)`：投機活動水位
+- `get_daily_day_trading_targets(stock_no=code)`：當沖股數與金額（投機活動水位）
 - `get_company_board_shareholdings(code)`：董監持股與設質比例（設質過高為風險訊號）
 - `get_company_lending_and_guarantees(code)`：背書保證與資金貸與曝險
 
@@ -97,7 +97,7 @@ def investment_screening(screening_criteria: str = "comprehensive", risk_level: 
 - 中小型成長股機會
 - 較高成長率且估值可接受
 - 新興趨勢與市場主題
-- 可承受部分權證投機活動
+- 可承受較高的當沖投機活動
 
 ### 篩選流程：
 
@@ -119,7 +119,7 @@ def investment_screening(screening_criteria: str = "comprehensive", risk_level: 
 **步驟四：風險評估**
 - 檢視融資水位以評估投機風險
 - 檢視董監設質比例與背書保證／資金貸與曝險
-- 檢視權證活躍度作為情緒指標
+- 檢視當沖熱度作為情緒指標
 - 評估產業與市場集中度風險
 
 ### 輸出格式骨架（僅示意結構，不含真實數字）：

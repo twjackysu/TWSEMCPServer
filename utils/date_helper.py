@@ -23,6 +23,11 @@ def taipei_today() -> datetime:
     return datetime(now.year, now.month, now.day)
 
 
+def current_roc_year() -> int:
+    """The ROC year it is in Taiwan now: 115 in 2026."""
+    return taipei_today().year - 1911
+
+
 # Tools take every date as a Gregorian (西元) YYYYMMDD string (toolkit.TradingDate validates it);
 # these turn such a string into what an upstream wants. Keep each upstream's exact form here, so a
 # request never changes because a tool started converting dates another way.
@@ -41,10 +46,22 @@ def roc_date(ymd: str, sep: str = "/") -> str:
     return f"{roc_year_of(ymd)}{sep}{ymd[4:6]}{sep}{ymd[6:]}"
 
 
+# A day in the forms the sources print one, for a reply that shows it as published.
+
+def roc_slash(day: date) -> str:
+    """date(2005, 1, 3) → '94/01/03'."""
+    return f"{day.year - 1911}/{day:%m/%d}"
+
+
 def roc_day(day: date) -> str:
     """date(2005, 1, 3) → ' 94/01/03': a day the way TWSE's monthly reports (FMTQIK, MI_5MINS_HIST) print it,
     the ROC year right-aligned to three places ('114/01/02' from 2011)."""
-    return f"{roc_date(f'{day:%Y%m%d}'):>9}"
+    return f"{roc_slash(day):>9}"
+
+
+def roc_long(day: date) -> str:
+    """date(2005, 1, 3) → '94年01月03日' (TWT49U)."""
+    return f"{day.year - 1911}年{day:%m}月{day:%d}日"
 
 
 def slash_date(ymd: str) -> str:
@@ -58,15 +75,23 @@ def month_bounds(ymd: str) -> tuple[str, str]:
     return f"{ymd[:6]}01", f"{ymd[:6]}{last:02d}"
 
 
+def check_order(start: str, end: str) -> None:
+    """``InvalidArgument`` when ``start`` is after ``end`` (both YYYYMMDD): sources answer such a range with nothing,
+    which would read as 查無."""
+    if start > end:
+        raise InvalidArgument(f"起始日期 {start} 不可晚於結束日期 {end}")
+
+
 def month_span(start: str, end: str, max_months: int) -> list[tuple[int, int]]:
-    """Every (year, month) from ``start`` to ``end`` (YYYYMM; ``end`` "" means ``start``), oldest first.
+    """Every (year, month) from ``start`` to ``end`` (YYYYMM; one given alone is that month), oldest first.
 
     ``InvalidArgument`` for a value that is not a month, a start after the end, or a span over ``max_months``.
     """
+    start, end = start or end, end or start
     try:
         # strptime alone would read "20261" + "01" as 2026-10-01
-        first, last = (datetime.strptime(f"{ym[:4]}-{ym[4:]}-01", "%Y-%m-%d") for ym in (start, end or start))
-        if len(start) != 6 or len(end or start) != 6:
+        first, last = (datetime.strptime(f"{ym[:4]}-{ym[4:]}-01", "%Y-%m-%d") for ym in (start, end))
+        if len(start) != 6 or len(end) != 6:
             raise ValueError
     except ValueError:
         raise InvalidArgument("月份格式錯誤，請使用 YYYYMM（西元），例如 \"202601\"") from None

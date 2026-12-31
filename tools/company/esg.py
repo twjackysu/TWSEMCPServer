@@ -90,7 +90,7 @@ ESG_LIST_TOOLS: list[ListToolSpec] = [
 ]
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register company ESG tools with the MCP instance."""
     for spec in SIMPLE_ESG_TOOLS:
         create_company_tool(mcp, spec, client)

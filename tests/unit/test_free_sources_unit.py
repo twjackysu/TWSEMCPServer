@@ -43,7 +43,7 @@ def test_otc_institutional_maps_column_groups():
     ]}]}})
     fn = register_module_tools(otc_history, client)["get_otc_institutional"]
     text = fn("20260803", stock_no="6488")
-    assert "共有 1 筆" in text and "3105" not in text
+    assert "（共 1 筆，單位：股）" in text and "3105" not in text
     assert "外資:120（不含自營商 100，外資自營商 20）" in text
     assert "投信:-30" in text and "自營商:-2（自行 5，避險 -7）" in text and "三大法人合計:88" in text
 
@@ -150,7 +150,7 @@ def test_exright_filters_by_stock():
     reply = {"stat": "OK", "fields": fields, "data": [row, other]}
     fn = register_module_tools(twse_extra, OfflineClient({"/exRight/TWT49U": reply}))["get_exright_results_history"]
     text = fn("20260701", "20260731", stock_no="1101")
-    assert "共有 1 筆" in text and "115年07月01日 | 1101 台泥 | 息 | 前收:24.05 參考價:23.25" in text
+    assert "（共 1 筆）" in text and "115年07月01日 | 1101 台泥 | 息 | 前收:24.05 參考價:23.25" in text
 
 
 # ---------- TDCC ----------

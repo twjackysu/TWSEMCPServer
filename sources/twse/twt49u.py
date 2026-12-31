@@ -26,6 +26,9 @@ from .report import OK, fetch_report
 
 TWT49U_URL = "https://www.twse.com.tw/rwd/zh/exRight/TWT49U"
 SOURCE = "TWT49U"
+# A range nobody has asked for lately takes TWSE 34–35 s to put together (3 and 8 years alike, measured 2026-12-31);
+# asked again it answers in 0.4 s.
+TIMEOUT = 60
 FIELDS = ("資料日期", "股票代號", "股票名稱", "除權息前收盤價", "除權息參考價", "權值+息值", "權/息", "漲停價格",
           "跌停價格", "開盤競價基準", "減除股利參考價", "最近一次申報每股 (單位)淨值", "最近一次申報每股 (單位)盈餘")
 
@@ -59,7 +62,7 @@ class ExRightReport:
 
 def exright_results(client: TWSEAPIClient, start: date, end: date) -> ExRightReport:
     """Every listed ex-rights / ex-dividend result between ``start`` and ``end`` (inclusive)."""
-    resp = fetch_report(client, TWT49U_URL, SOURCE, day_cache_ttl(f"{end:%Y%m%d}"),
+    resp = fetch_report(client, TWT49U_URL, SOURCE, day_cache_ttl(f"{end:%Y%m%d}"), timeout=TIMEOUT,
                         startDate=f"{start:%Y%m%d}", endDate=f"{end:%Y%m%d}")
     stat = str(resp["stat"])
     if stat != OK or not resp.get("data"):

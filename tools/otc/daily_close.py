@@ -43,10 +43,8 @@ def format_past(q: OtcQuote) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register OTC daily close tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_otc_daily(date: TradingDate = "", stock_no: StockCode = "", name: str = "",
@@ -67,18 +65,18 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         if not date:
-            closes = otc_daily_closes(_client)
+            closes = otc_daily_closes(client)
             if not closes:
                 return "查無上櫃市場收盤行情資料"
             return format_stock_list(closes, f"上櫃市場收盤行情 {closes[0].date}", format_latest, limit, offset,
                                      stock_no=stock_no, name=name, data_type="上櫃市場最新收盤行情")
 
-        day = otc_daily_quotes(_client, date, STOCKS_AND_ETFS)
+        day = otc_daily_quotes(client, date, STOCKS_AND_ETFS)
         if day is None:
             return f"查無 {date} 的上櫃收盤行情，請確認該日期為交易日（非假日或週末）"
         quotes, scope = day.quotes, "股票及 ETF"
         if stock_no and not any(q.code == stock_no for q in quotes):
-            every = otc_daily_quotes(_client, date, ALL_SECURITIES)
+            every = otc_daily_quotes(client, date, ALL_SECURITIES)
             quotes, scope = every.quotes if every else [], "含權證等全部證券"
         served = day.date or date
         return format_stock_list(quotes, f"{served} 上櫃{scope}收盤行情", format_past, limit, offset,

@@ -9,9 +9,7 @@ from utils import TWSEAPIClient, plain
 MARKETS = {"futures": "期貨", "options": "選擇權"}  # Market
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
-    _client = client or TWSEAPIClient.get_instance()
-
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     @mcp.tool
     @handle_api_errors()
     def get_annual_trading_volume(contract: str = "") -> str:
@@ -24,7 +22,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         Args:
             contract: 期貨契約代碼，例如 TX、MTX。留空則顯示全部。
         """
-        volumes = annual_volumes(_client)
+        volumes = annual_volumes(client)
         if not volumes:
             return "查無年成交量統計資料"
         contract = contract.strip().upper()
@@ -50,7 +48,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         Args:
             market: futures（期貨，預設）或 options（選擇權）
         """
-        statistics = monthly_statistics(_client, market)
+        statistics = monthly_statistics(client, market)
         if not statistics:
             return f"查無{MARKETS[market]}月統計資料"
         lines = [f"【{MARKETS[market]}市場月統計】（共 {len(statistics)} 筆）\n"]

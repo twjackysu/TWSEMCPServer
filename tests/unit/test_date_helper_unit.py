@@ -8,7 +8,18 @@ from datetime import date
 
 import pytest
 
-from utils.date_helper import month_bounds, month_span, parse_roc_date, roc_date, roc_day, roc_year_of, slash_date
+from utils.date_helper import (
+    check_order,
+    month_bounds,
+    month_span,
+    parse_roc_date,
+    roc_date,
+    roc_day,
+    roc_long,
+    roc_slash,
+    roc_year_of,
+    slash_date,
+)
 from utils.errors import InvalidArgument
 
 pytestmark = pytest.mark.offline
@@ -44,7 +55,7 @@ def test_month_bounds(ymd, bounds):
 
 def test_month_span_crosses_the_year_and_defaults_to_one_month():
     assert month_span("202511", "202602", 12) == [(2025, 11), (2025, 12), (2026, 1), (2026, 2)]
-    assert month_span("202512", "", 12) == [(2025, 12)]
+    assert month_span("202512", "", 12) == month_span("", "202512", 12) == [(2025, 12)]
     assert len(month_span("202501", "202512", 12)) == 12
 
 
@@ -73,3 +84,17 @@ def test_roc_years_before_100(text, day):
 @pytest.mark.parametrize("text", ["", "--", "115/02/30", "115/09", "115/09/01/02", "20260901", "2026/09/01", "901", "合計"])
 def test_anything_else_is_not_a_date(text):
     assert parse_roc_date(text) is None
+
+
+@pytest.mark.parametrize("day, slashed, long", [
+    (date(2005, 1, 3), "94/01/03", "94年01月03日"), (date(2026, 9, 1), "115/09/01", "115年09月01日"),
+])
+def test_days_as_the_sources_print_them(day, slashed, long):
+    assert (roc_slash(day), roc_long(day)) == (slashed, long)
+    assert parse_roc_date(slashed) == parse_roc_date(long) == day
+
+
+def test_a_range_must_not_end_before_it_starts():
+    check_order("20260901", "20260901")
+    with pytest.raises(InvalidArgument, match="起始日期 20260902 不可晚於結束日期 20260901"):
+        check_order("20260902", "20260901")

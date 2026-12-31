@@ -77,13 +77,11 @@ def with_values(*fields: str) -> Callable[[Sequence[TWSEDataItem]], list[TWSEDat
 def create_company_tool(
     mcp: FastMCP,
     spec: CompanyToolSpec,
-    client: TWSEAPIClient | None = None,
+    client: TWSEAPIClient,
 ) -> Callable[[str], str]:
     """Register ``spec`` as a company lookup tool and return the registered function."""
-    _client = client or TWSEAPIClient.get_instance()
-
     def tool_fn(code: StockCode) -> str:
-        return format_code_records(_client.fetch_company_data(spec.endpoint, code), code, spec.data_type, "公司代號")
+        return format_code_records(client.fetch_company_data(spec.endpoint, code), code, spec.data_type, "公司代號")
 
     tool_fn.__name__ = spec.name
     decorated = handle_api_errors()(tool_fn)
@@ -94,11 +92,9 @@ def create_company_tool(
 def create_list_tool(
     mcp: FastMCP,
     spec: ListToolSpec,
-    client: TWSEAPIClient | None = None,
+    client: TWSEAPIClient,
 ) -> Callable[..., str]:
     """Register ``spec`` as a list tool and return the registered function."""
-    _client = client or TWSEAPIClient.get_instance()
-
     def _render(data, filter_value: str, limit: int, offset: int) -> str:
         if spec.prepare:
             data = spec.prepare(data)
@@ -109,10 +105,10 @@ def create_list_tool(
         return format_list_response(data, spec.label, spec.formatter, limit=limit, offset=offset)
 
     def with_name_filter(name: str = "", limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
-        return _render(_client.fetch_data(spec.endpoint), name, limit, offset)
+        return _render(client.fetch_data(spec.endpoint), name, limit, offset)
 
     def without_name_filter(limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
-        return _render(_client.fetch_data(spec.endpoint), "", limit, offset)
+        return _render(client.fetch_data(spec.endpoint), "", limit, offset)
 
     # The signature is the tool's schema: a `name` parameter only where the spec filters on a field.
     tool_fn: Callable[..., str] = with_name_filter if spec.filter_field else without_name_filter

@@ -15,6 +15,7 @@ columns nested under ``sub``) plus ``data`` / ``reportList`` rows whose width eq
 number of leaf headers.
 """
 
+from collections.abc import Sequence
 from html.parser import HTMLParser
 from typing import Any, Literal
 
@@ -88,14 +89,20 @@ def report_form(code: str, roc_year: int | None, **period: int | str | None) -> 
             unit: "" if latest else str(value), "subsidiaryCompanyId": ""}
 
 
+def _is_answer(reply: Any) -> bool:
+    """``cache_if``: MOPS answered the query, with data (200) or that it has none (406)."""
+    return isinstance(reply, dict) and str(reply.get("code")) in ("200", "406")
+
+
 def mops_post(client: TWSEAPIClient, api_name: str, body: dict[str, Any]) -> dict[str, Any] | None:
     """POST ``body`` to ``/mops/api/<api_name>`` and return ``result``.
 
     Returns None when MOPS says there is simply no data (code 406). Any other non-200
     code raises ``MopsQueryError`` so the tool reports the upstream message instead of a
-    misleading "no data".
+    misleading "no data", and is not cached: MOPS reports its own failures with HTTP 200 and code 500.
     """
-    resp = client.fetch_json(f"{MOPS_API_BASE}/{api_name}", json_body=body, cache_ttl=MOPS_CACHE_TTL)
+    resp = client.fetch_json(f"{MOPS_API_BASE}/{api_name}", json_body=body, cache_ttl=MOPS_CACHE_TTL,
+                             cache_if=_is_answer)
     if not isinstance(resp, dict):
         raise ValueError(f"MOPS {api_name} 回應格式非預期: {type(resp).__name__}")
     code = str(resp.get("code"))
@@ -106,13 +113,20 @@ def mops_post(client: TWSEAPIClient, api_name: str, body: dict[str, Any]) -> dic
     raise MopsQueryError(resp.get("code"), str(resp.get("message", "")))
 
 
-def mops_legacy_post(client: TWSEAPIClient, api_name: str, form: dict[str, Any]) -> str:
-    """POST a form to the legacy ``mopsov`` site and return the decoded HTML."""
+def mops_legacy_post(client: TWSEAPIClient, api_name: str, form: dict[str, Any], known_by: Sequence[str]) -> str:
+    """POST a form to the legacy ``mopsov`` site and return the decoded HTML.
+
+    ``known_by``: texts of which every real reply of this page holds at least one (a column's name, its "no data"
+    sentence). A page with none of them (maintenance, access restricted; served with HTTP 200) is returned for the
+    gateway to report but not cached, so the next call asks again.
+    """
+    marks = [text.encode() for text in known_by]
     body = client.fetch_bytes(
         f"{MOPS_LEGACY_BASE}/{api_name}",
         method="POST",
         data={**MOPS_LEGACY_HIDDEN_FIELDS, **form},
         cache_ttl=MOPS_CACHE_TTL,
+        cache_if=lambda page: any(mark in page for mark in marks),
     )
     return body.decode("utf-8", errors="replace")
 

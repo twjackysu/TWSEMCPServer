@@ -8,10 +8,8 @@ from utils import TWSEAPIClient, printed
 from utils.date_helper import roc_day
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register TWSE market turnover history tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_market_turnover_history(date: TradingDate = "") -> str:
@@ -23,7 +21,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         Args:
             date: 欲查詢的月份，格式 西元 YYYYMMDD（日期隨意，例如 "20260601" 查 2026 年 6 月整月；留空＝本月）
         """
-        month = market_turnover(_client, date)
+        month = market_turnover(client, date)
         date = date or (month.date if month else "") or "本月"
 
         if month is None:

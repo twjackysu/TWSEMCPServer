@@ -22,6 +22,7 @@ from sources.sitca.etf_zone import EtfInfo, etf_infos
 from sources.tpex.etf import ETF_TYPES, EtfType, tpex_etf_detail, tpex_etfs
 from toolkit import Limit, Offset, StockCode, handle_api_errors
 from utils import DEFAULT_DISPLAY_LIMIT, TWSEAPIClient, format_list_response
+from utils.date_helper import parse_roc_date
 from utils.deadline import time_budget
 
 # Time for one call's requests (utils/deadline.py): two SITCA pages, t187ap47_L and up to four TPEx ones for one code.
@@ -51,9 +52,8 @@ def _fmt_ymd(text: str) -> str:
     """20030625 (SITCA) or 0920630 (ROC, t187ap47_L) → 2003-06-25; anything else unchanged."""
     if re.fullmatch(r"\d{8}", text):
         return f"{text[:4]}-{text[4:6]}-{text[6:]}"
-    if re.fullmatch(r"\d{7}", text):
-        return f"{int(text[:3]) + 1911}-{text[3:5]}-{text[5:]}"
-    return text
+    roc_day = parse_roc_date(text) if re.fullmatch(r"\d{7}", text) else None
+    return roc_day.isoformat() if roc_day else text
 
 
 def from_sitca(etf: EtfInfo) -> ListedEtf:
@@ -125,10 +125,8 @@ def listed_etfs(client: TWSEAPIClient) -> list[ListedEtf]:
     return [etfs[code] for code in sorted(etfs)]
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register ETF basic-info tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     @time_budget(INFO_BUDGET, "已查到的頁面會快取，稍後再試會較快")
@@ -150,6 +148,6 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         if code:
-            return describe_etf(_client, code)
-        etfs = [etf for etf in listed_etfs(_client) if etf.matches(issuer, category, keyword)]
+            return describe_etf(client, code)
+        etfs = [etf for etf in listed_etfs(client) if etf.matches(issuer, category, keyword)]
         return format_list_response(etfs, "ETF", format_listed, limit, offset)

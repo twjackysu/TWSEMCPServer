@@ -38,10 +38,8 @@ def format_holdings(holdings: list[Holding]) -> list[str]:
             f"占淨值 {h.weight_text}% | 金額 {_amount(h.amount)}" for i, h in enumerate(holdings, 1)]
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register the ETF holdings tool."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     @time_budget(HOLDINGS_BUDGET, "已查到的頁面會快取，稍後再試會較快")
@@ -61,7 +59,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         """
         if not code:
             raise ToolError("請提供 ETF 代號，例如 0050")
-        periods = holding_periods(_client, quarterly)
+        periods = holding_periods(client, quarterly)
         if period and period not in periods:
             kind = "季末月" if quarterly else "月份"
             raise ToolError(f"period 必須是{kind} YYYYMM，可查 {periods[-1]}～{periods[0]}")
@@ -69,8 +67,8 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         month = f"{ym[:4]}-{ym[4:]}"
 
         # The ETF zone gives the fund name and SITCA class the holdings pages are keyed by.
-        zone_months = report_months(_client)
-        etf = etf_month(_client, zone_months[0], code)
+        zone_months = report_months(client)
+        etf = etf_month(client, zone_months[0], code)
         if etf is None:
             return (f"查無 ETF 代號 {code} 的投信投顧公會資料"
                     "（期貨 ETF、外幣級別代號或尚未公布月報的新 ETF 不在此資料中）")
@@ -78,9 +76,9 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
         # Funds get renamed (兆豐國際臺灣藍籌30 → 兆豐臺灣藍籌30), so for a past period use the
         # name and class the ETF zone shows for that month, found by 基金統編.
         if ym != zone_months[0] and ym in zone_months:
-            etf = next(iter(monthly_report(_client, ym, fund_id=etf.fund_id)), etf)
+            etf = next(iter(monthly_report(client, ym, fund_id=etf.fund_id)), etf)
 
-        funds = holdings_by_class(_client, ym, etf.fund_class, quarterly)
+        funds = holdings_by_class(client, ym, etf.fund_class, quarterly)
         if funds is None:
             return f"查無 {month} 類別 {etf.fund_class} 的基金投資明細"
         target = fund_name_key(etf.fund_name)

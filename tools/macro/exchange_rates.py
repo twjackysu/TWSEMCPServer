@@ -15,10 +15,8 @@ DEFAULT_DAYS = 10
 MAX_DAYS = 120
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register CBC exchange-rate tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_exchange_rates(start_date: TradingDate = "", end_date: TradingDate = "", currency: str = "") -> str:
@@ -33,7 +31,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             end_date: 結束日期 西元 YYYYMMDD（選填，預設到最新）。區間最多回傳 120 個交易日
             currency: 幣別關鍵字（選填），例如 "新台幣"、"NTD"、"JPY"、"人民幣"；可用逗號分隔多個
         """
-        table = exchange_rates(_client, start_date, end_date, last=MAX_DAYS if start_date else DEFAULT_DAYS)
+        table = exchange_rates(client, start_date, end_date, last=MAX_DAYS if start_date else DEFAULT_DAYS)
         if table is None:
             return "目前沒有央行匯率資料。"
 

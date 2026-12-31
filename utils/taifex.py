@@ -13,7 +13,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Literal, TypeVar
 
-from .date_helper import LATEST_LOOKBACK_DAYS, taipei_today
+from .date_helper import LATEST_LOOKBACK_DAYS, check_order, taipei_today
 from .deadline import time_budget
 from .errors import InvalidArgument
 from .http_transport import BROWSER_USER_AGENT
@@ -37,6 +37,10 @@ TAIFEX_CACHE_TTL = 300
 # site could take ten minutes.
 LATEST_LOOKUP_BUDGET = 60
 
+# Rows a tool writes to one reply (utils.format_capped_rows): a month of TX alone is ~500 rows, 92 days of every
+# contract's 三大法人 ~6,000 and one option contract ~23,000 a month.
+MAX_OUTPUT_ROWS = 300
+
 ParsedCsv = tuple[list[str], list[list[str]]]
 T = TypeVar("T")
 
@@ -56,10 +60,8 @@ def parse_date_range(
     left are the rules across the two, the same for every tool: start not after end, and
     a span within the tool's cap. Raises ``InvalidArgument`` when one is broken.
     """
+    check_order(start_date, end_date)
     start_dt, end_dt = parse_yyyymmdd(start_date), parse_yyyymmdd(end_date)
-    if start_dt > end_dt:
-        raise InvalidArgument(f"起始日期 {start_date} 不可晚於結束日期 {end_date}")
-
     span_days = (end_dt - start_dt).days
     if span_days > max_span_days:
         raise InvalidArgument(

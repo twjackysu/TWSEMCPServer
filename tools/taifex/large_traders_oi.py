@@ -14,12 +14,11 @@ from fastmcp import FastMCP
 from sources.taifex.large_traders import LargeTraderPosition, futures_large_traders, option_large_traders
 from toolkit import TradingDate, handle_api_errors
 from utils import TWSEAPIClient, format_capped_rows, plain
-from utils.taifex import CallPut, fetch_period, is_side
+from utils.taifex import MAX_OUTPUT_ROWS, CallPut, fetch_period, is_side
 
 # The payload doesn't shrink with a contract filter (~1,100 futures rows per day), and a full
 # year is rejected by the options page, so keep spans short.
 MAX_SPAN_DAYS = 31
-MAX_OUTPUT_ROWS = 300
 
 _TYPE_LABELS = {"0": "所有交易人", "1": "特定法人"}
 _SETTLE_LABELS = {"666666": "所有月份合計", "999999": "所有月份總計"}
@@ -47,9 +46,7 @@ def of_contract(rows: list[LargeTraderPosition], contract: str, kind: str, label
         f"查無契約 {contract} 在 {label} 的大額交易人資料（留空 contract 可列出可用代碼）")
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
-    _client = client or TWSEAPIClient.get_instance()
-
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     @mcp.tool
     @handle_api_errors()
     def get_large_traders_futures_oi(contract: str = "TX", start_date: TradingDate = "", end_date: TradingDate = "") -> str:
@@ -64,7 +61,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             start_date: 起始日期 西元 YYYYMMDD（選填，留空＝最新交易日）
             end_date: 結束日期 西元 YYYYMMDD（選填，預設同 start_date）。區間不可超過一個月
         """
-        rows, label = fetch_period(lambda s, e: futures_large_traders(_client, s, e),
+        rows, label = fetch_period(lambda s, e: futures_large_traders(client, s, e),
                                    start_date, end_date, MAX_SPAN_DAYS)
         if rows is None:
             return f"查無 {label} 的期貨大額交易人未沖銷部位資料"
@@ -92,7 +89,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             start_date: 起始日期 西元 YYYYMMDD（選填，留空＝最新交易日）
             end_date: 結束日期 西元 YYYYMMDD（選填，預設同 start_date）。區間不可超過一個月
         """
-        rows, label = fetch_period(lambda s, e: option_large_traders(_client, s, e),
+        rows, label = fetch_period(lambda s, e: option_large_traders(client, s, e),
                                    start_date, end_date, MAX_SPAN_DAYS)
         if rows is None:
             return f"查無 {label} 的選擇權大額交易人未沖銷部位資料"

@@ -106,10 +106,11 @@ def test_margin_tool_prints_the_same_lines_as_before_the_gateway():
     assert ("00679B 元大美債20年 | 融資: 前日28,292 買63 賣445 現償14 餘額27,896 使用率1.04% 限額2,658,048 | "
             "融券: 前日2 賣0 買1 券償0 餘額1 使用率0.0% | 資券相抵2\n") in text
     assert "1333 恩得利 | 融資: 前日200 買0 賣3 現償0 餘額197 使用率0.93% 限額21,275 | " in text
-    assert "資券相抵0 | 備註:$OX\n" in text
-    assert text.endswith("全市場合計: 合計(張) 資餘額2,456,963 券餘額94,884 / 融資金(仟元) 資餘額115,827,071")
+    assert text.endswith("資券相抵0 | 備註:$OX")
+    assert text.startswith("【20250103 上櫃融資融券餘額】（共 2 筆，單位：張）\n\n全市場合計: 合計(張) 資餘額2,456,963 券餘額94,884 / "
+                           "融資金(仟元) 資餘額115,827,071\n\n00679B ")
     filtered = fn("20250103", stock_no="1333")
-    assert "全市場合計" not in filtered and "共有 1 筆" in filtered
+    assert "全市場合計" not in filtered and "共 1 筆" in filtered
 
 
 def test_qfii_tool_prints_the_same_lines_as_before_and_filters_on_the_code_not_the_rank():
@@ -118,5 +119,5 @@ def test_qfii_tool_prints_the_same_lines_as_before_and_filters_on_the_code_not_t
     assert ("#1 8455 大拓-KY | 外資持股比率:87.86% | 尚可投資比率:12.13% | 投資上限:100% | 持有股數:22,159,306 | "
             "發行股數:25,219,056\n") in text
     assert "#2 8406 F-金可 | 外資持股比率:100% | 尚可投資比率:0% | 投資上限:100% | 持有股數:90,451,000 | " \
-           "發行股數:90,451,000 | 備註:已達上限\n" in text
-    assert "8455" not in fn(stock_no="8406") and "查無符合條件" in fn(stock_no="1")
+           "發行股數:90,451,000 | 備註:已達上限" in text
+    assert "8455" not in fn(stock_no="8406") and fn(stock_no="1") == "查無股票代號 1 在 20250103 的上櫃外資持股資料"

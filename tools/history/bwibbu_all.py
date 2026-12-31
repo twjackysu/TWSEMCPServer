@@ -20,10 +20,8 @@ def format_valuation(v: Valuation) -> str:
     )
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register market valuation tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_stock_valuation_ratios(date: TradingDate = "", stock_no: StockCode = "", name: str = "",
@@ -40,7 +38,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             limit: 回傳筆數上限（預設 50）。全市場逾 1000 檔，未分頁的完整輸出逾 60KB
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        report = valuation_ratios(_client, date)
+        report = valuation_ratios(client, date)
         label = date or "最新交易日"
         if not report.found:
             reason = report.stat or "請確認該日期為交易日（非假日或週末）"

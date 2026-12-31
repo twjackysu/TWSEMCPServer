@@ -141,7 +141,7 @@ uv sync && uv run fastmcp dev inspector server.py
 
 | 來源 | 說明 | Tools |
 |------|------|-------|
-| [TWSE OpenAPI](https://openapi.twse.com.tw) | 台灣證交所官方 API — 公司治理、ESG、財務比率、公告名單、權證、券商等 | 105 個 |
+| [TWSE OpenAPI](https://openapi.twse.com.tw) | 台灣證交所官方 API — 公司治理、ESG、財務比率、公告名單、權證、券商等 | 104 個 |
 | [TWSE Web API](https://www.twse.com.tw) | 證交所網頁 API（皆預設最新交易日，可查任意過去日期）— 個股日K、月均價、估值、融資融券、上市三大法人買賣超（金額/股數）、全市場收盤行情、加權指數歷史、外資持股歷史、個股月/年成交彙總、鉅額交易明細、融券借券餘額/成交、除權除息計算結果、當日沖銷交易標的與統計、全部指數（含類股指數）收盤（皆可查最新或任意過去日期） | 19 個 |
 | [MIS 即時報價](https://mis.twse.com.tw) | 盤中即時多股報價（上市+上櫃）、ETF 已發行單位數與預估淨值／折溢價揭露 | 2 個 |
 | [TPEx OpenAPI](https://www.tpex.org.tw/openapi) | 櫃買中心 — 上櫃日收盤（最新一日；指定日期改用網站資料）、注意/處置股、零股、指數 | 5 個 |

@@ -27,10 +27,8 @@ def format_quote(q: Quote) -> list[str]:
     return lines
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register real-time quote tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_realtime_quote(stock_nos: list[StockCode]) -> str:
@@ -49,11 +47,11 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             raise ToolError("請提供至少一個股票代號")
 
         # MIS 要在代號前標明市場：先全部當上市查，沒有報價的再當上櫃查
-        quotes = realtime_quotes(_client, "tse", codes)
+        quotes = realtime_quotes(client, "tse", codes)
         found = {q.code for q in quotes if q.price is not None or q.previous_close is not None}
         rest = [code for code in codes if code not in found]
         if rest:
-            quotes += realtime_quotes(_client, "otc", rest)
+            quotes += realtime_quotes(client, "otc", rest)
         if not quotes:
             return f"查無 {', '.join(codes)} 的即時報價資料"
 

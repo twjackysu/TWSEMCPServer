@@ -109,7 +109,7 @@ class ParsedDays:
     """Parsed ticks of the (trading day, contract) pairs asked for lately, shared by concurrent calls."""
 
     def __init__(self, client: TWSEAPIClient):
-        self._client = client
+        self.client = client
         self._parsed: ExpiringCache[list[Trade]] = ExpiringCache(max_size=MAX_CACHED_TRADES, size_of=len)
 
     def ticks(self, day: str, contracts: Collection[str]) -> dict[str, list[Trade]]:
@@ -118,7 +118,7 @@ class ParsedDays:
         cached = {c: self._parsed.get(f"{day} {c}", ttl) for c in contracts}
         # Two calls missing the same key both parse; the zip itself is fetched once.
         missing = [c for c, ticks in cached.items() if ticks is None]
-        parsed = trades(self._client, day, missing) if missing else {}
+        parsed = trades(self.client, day, missing) if missing else {}
         for contract, ticks in parsed.items():
             self._parsed.put(f"{day} {contract}", ticks, ttl)
         return {c: parsed[c] if ticks is None else ticks for c, ticks in cached.items()}
@@ -143,10 +143,9 @@ def busiest_month(ticks: list[Trade]) -> str:
     return max(volume, key=lambda m: volume[m])
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register the futures intraday tool."""
-    _client = client or TWSEAPIClient.get_instance()
-    parsed = ParsedDays(_client)
+    parsed = ParsedDays(client)
 
     @mcp.tool
     @handle_api_errors()
@@ -167,19 +166,19 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             session: day（日盤，預設）、night（夜盤）、all（夜盤＋日盤）
             month: 到期月份，例如 "202611"、"202610W4"（選填，留空＝當日成交量最大的月份，通常是近月）
         """
-        days = trading_days(_client)
+        days = trading_days(client)
         day = date
         if day and day not in days:
             raise ToolError(f"只能查最近 30 個交易日：{days[-1]}～{days[0]}（{day} 不在範圍內或非交易日）")
 
         contract = contract.strip().upper()
-        matches = stock_futures(_client, contract) if is_stock_code(contract) else []
+        matches = stock_futures(client, contract) if is_stock_code(contract) else []
         if is_stock_code(contract) and not matches:
             return f"{contract} 沒有股票期貨"
         contracts = [m.contract for m in matches] or ([contract] if contract else [])
         day = day or parsed.latest_day(days, session, contracts)
         if not contract:
-            codes = products(_client, day)
+            codes = products(client, day)
             return f"{day} 有成交的期貨商品代號（共 {len(codes)} 種）：\n" + "、".join(codes)
 
         note, by_contract = "", parsed.ticks(day, contracts)

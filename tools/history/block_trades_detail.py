@@ -16,10 +16,8 @@ def format_trade(t: BlockTrade) -> str:
     return f"{t.code} {t.name} | {kind} | 價:{printed(t.price)} 量:{printed(t.volume)} 金額:{printed(t.value)}"
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register TWSE block trade detail tools."""
-    _client = client or TWSEAPIClient.get_instance()
-
     @mcp.tool
     @handle_api_errors()
     def get_block_trades_detail(date: RequiredTradingDate, stock_no: StockCode = "", name: str = "",
@@ -38,7 +36,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
             limit: 回傳筆數上限（預設 50）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        day = block_trades(_client, date)
+        day = block_trades(client, date)
         if day is None:
             return f"查無 {date} 的鉅額交易資料，請確認該日期為交易日（非假日或週末）"
 

@@ -94,7 +94,7 @@ LISTING_TOOLS: list[ListToolSpec] = [
 ]
 
 
-def register_tools(mcp: FastMCP, client: TWSEAPIClient | None = None) -> None:
+def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
     """Register company listing tools with the MCP instance."""
 
     for spec in LISTING_TOOLS:
