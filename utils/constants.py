@@ -2,7 +2,7 @@
 
 from .config import DisplayConfig
 
-# Display limits (imported from config for backward compatibility)
+# Rows a list tool shows unless asked for another number
 DEFAULT_DISPLAY_LIMIT = DisplayConfig.DEFAULT_DISPLAY_LIMIT
 
 # Error messages
@@ -24,6 +24,9 @@ MSG_RESPONSE_TRUNCATED = (
 
 # Success messages
 MSG_TOTAL_RECORDS = "共有 {count} 筆{data_type}："
+
+# The two markets, as the exchanges name them
+LISTED, OTC = "上市", "上櫃"
 
 # TWSE legacy endpoints append a market-wide summary row to the per-stock `data`
 # array (BFIAUU 的「總計」、TWT93U/TWTASU 的「合計」). It is not a security and must

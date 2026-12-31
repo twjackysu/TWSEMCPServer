@@ -21,7 +21,8 @@ from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import month_cache_ttl
-from ..columns import column_index
+from ..columns import column_index, field_names
+from ..replies import json_object, same_width
 
 FMTQIK_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK"
 SOURCE = "FMTQIK"
@@ -52,21 +53,17 @@ def market_turnover(client: TWSEAPIClient, date: str = "") -> Optional[MarketMon
     if date:
         params["date"] = date
     month = (int(date[:4]), int(date[4:6])) if date else (taipei_today().year, taipei_today().month)
-    resp = client.fetch_json(FMTQIK_URL, params=params, cache_ttl=month_cache_ttl(*month))
-    if not isinstance(resp, dict):
-        raise UpstreamFormatError(f"{SOURCE} 回應不是 JSON 物件：{str(resp)[:120]}")
+    resp = json_object(client.fetch_json(FMTQIK_URL, params=params, cache_ttl=month_cache_ttl(*month)), SOURCE)
     if resp.get("stat") != "OK":
         return None
     served, title = str(resp.get("date") or date), str(resp.get("title") or "")
     data = resp.get("data") or []
     if not data:
         return MarketMonth(date=served, title=title, days=[])
-    fields = [str(f).strip() for f in resp.get("fields") or []]
+    fields = field_names(resp)
     col = column_index(fields, FIELDS, SOURCE)
     days = []
-    for r in data:
-        if len(r) != len(fields):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，欄位有 {len(fields)} 個：{r}")
+    for r in same_width(data, fields, SOURCE):
         day = parse_roc_date(r[col["日期"]])
         if day is None:
             raise UpstreamFormatError(f"{SOURCE} 日期格式已變更：{r[col['日期']]!r}")

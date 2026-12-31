@@ -22,8 +22,7 @@ from sources.taifex.institutional import (
 from sources.taifex.large_traders import futures_large_traders, option_large_traders
 from sources.taifex.put_call_ratio import put_call_ratios
 from sources.taifex.ticks import trades, trading_days
-from tests.helpers import fetch_or_skip, gateway_or_skip, records_or_skip
-from utils.taifex import SSF_LISTS_URL, TAIFEX_HEADERS
+from tests.helpers import gateway_or_skip
 
 
 class TestFuturesDailyGateway:
@@ -140,12 +139,3 @@ class TestFuturesTickDownloadAPI:
         if not ticks:
             pytest.skip(f"{days[0]} 的檔案沒有 TX 成交（上游無資料，非 interface 變更）")
         assert all(0 <= t.time <= 235959 for t in ticks), "成交時間不再是 HHMMSS"  # contract-ok: intraday 依 HHMMSS 解析成交時間
-
-
-class TestStockFuturesListAPI:
-    """get_daily_futures_market_report／get_futures_intraday 用 openapi SSFLists 把股票代號換成股票期貨契約."""
-
-    def test_hardcoded_fields_exist(self):
-        rows = records_or_skip(fetch_or_skip(SSF_LISTS_URL, headers=TAIFEX_HEADERS, timeout=60), "SSFLists")
-        missing = [f for f in ("Contract", "StockCode", "StockName") if f not in rows[0]]
-        assert not missing, f"SSFLists 欄位已變更，缺少 {missing}"

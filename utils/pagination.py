@@ -3,13 +3,10 @@
     paged = Page(limit, offset).take(rows)
     if paged.past_end:
         return paged.out_of_range("…資料")
-    header = f"…（共 {paged.total} 筆{'，' + paged.span() if paged.span() else ''}）"
-    ...render paged.rows...
-    if paged.more():
-        lines.append("\\n" + paged.more())
+    ...render paged.rows, paged.span() and paged.more()...
 
-Tools still write their own headers; the slice, the 第 a–b 筆 range, the "… 還有 N 筆" hint and the
-past-the-end reply come from here.
+A tool normally gets all of this from ``utils.format_titled_list`` / ``format_list_response`` or
+``toolkit.format_stock_list``; use ``Page`` directly only for a reply those cannot lay out.
 """
 
 from dataclasses import dataclass

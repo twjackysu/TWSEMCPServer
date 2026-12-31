@@ -23,9 +23,11 @@ from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import month_cache_ttl
-from ..columns import column_index
+from ..columns import column_index, field_names
+from ..replies import json_object, same_width
 
 STOCK_DAY_URL = "https://www.twse.com.tw/exchangeReport/STOCK_DAY"
+SOURCE = "STOCK_DAY"
 FIELDS = ("日期", "成交股數", "成交金額", "開盤價", "最高價", "最低價", "收盤價", "漲跌價差", "成交筆數")
 
 
@@ -53,21 +55,20 @@ class StockDayMonth:
 def stock_day_month(client: TWSEAPIClient, code: str, year: int, month: int) -> Optional[StockDayMonth]:
     """``code``'s trading days in ``year``-``month``, or None when TWSE has none (not a listed
     code, or no trades that month). Raises ``UpstreamFormatError`` if the columns changed."""
-    resp = client.fetch_json(
+    resp = json_object(client.fetch_json(
         STOCK_DAY_URL,
         params={"response": "json", "stockNo": code, "date": f"{year}{month:02d}01"},
         cache_ttl=month_cache_ttl(year, month),
-    )
-    if not isinstance(resp, dict):
-        raise UpstreamFormatError(f"STOCK_DAY 回應不是 JSON 物件：{str(resp)[:120]}")
+    ), SOURCE)
     if resp.get("stat") != "OK" or not resp.get("data"):
         return None
-    col = column_index(resp.get("fields"), FIELDS, "STOCK_DAY")
+    fields = field_names(resp)
+    col = column_index(fields, FIELDS, SOURCE)
     rows = []
-    for r in resp["data"]:
+    for r in same_width(resp["data"], fields, SOURCE):
         day = parse_roc_date(r[col["日期"]])
         if day is None:
-            raise UpstreamFormatError(f"STOCK_DAY 日期格式已變更：{r[col['日期']]!r}")
+            raise UpstreamFormatError(f"{SOURCE} 日期格式已變更：{r[col['日期']]!r}")
         rows.append(StockDayRow(
             day=day,
             volume=int_or_none(r[col["成交股數"]]),

@@ -90,7 +90,7 @@ LISTING_TOOLS: List[ListToolSpec] = [
         label="申請上市之本國公司資料", empty_data_type="申請上市之本國公司",
         filter_field="Company", name_hint=_COMPANY_NAME_HINT,
         formatter=_application_formatter("ApprovedListingDate"),
-        normalize=normalize_local_application,
+        prepare=lambda rows: [normalize_local_application(row) for row in rows],
     ),
 ]
 

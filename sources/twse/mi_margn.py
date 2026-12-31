@@ -28,7 +28,8 @@ from utils.errors import UpstreamFormatError
 from utils.parse import int_or_none
 
 from ..caching import day_cache_ttl
-from ..columns import column_index, qualified_fields
+from ..columns import column_index, field_names, qualified_fields
+from ..replies import json_object, same_width
 
 MI_MARGN_URL = "https://www.twse.com.tw/exchangeReport/MI_MARGN"
 SOURCE = "MI_MARGN"
@@ -78,10 +79,6 @@ class MarginDay:
     balances: List[MarginBalance]  # empty when the day has no detail rows
 
 
-def _fields(table: Dict[str, Any]) -> List[str]:
-    return [str(f).strip() for f in table.get("fields") or []]
-
-
 def _side(r: List[Any], col: Dict[str, int], group: str, repaid: str) -> CreditSide:
     def n(name: str) -> Optional[int]:
         return int_or_none(r[col[f"{group}/{name}"]])
@@ -94,21 +91,17 @@ def margin_balances(client: TWSEAPIClient, date: str = "") -> Optional[MarginDay
     params = {"response": "json", "selectType": "ALL"}
     if date:
         params["date"] = date
-    resp = client.fetch_json(MI_MARGN_URL, params=params, cache_ttl=day_cache_ttl(date))
-    if not isinstance(resp, dict):
-        raise UpstreamFormatError(f"{SOURCE} 回應不是 JSON 物件：{str(resp)[:120]}")
+    resp = json_object(client.fetch_json(MI_MARGN_URL, params=params, cache_ttl=day_cache_ttl(date)), SOURCE)
     if resp.get("stat") != "OK":
         return None
     served = str(resp.get("date") or date)
     tables = [t for t in resp.get("tables") or [] if isinstance(t, dict)]
 
     totals = []
-    summary = next((t for t in tables if "項目" in _fields(t)), None)
+    summary = next((t for t in tables if "項目" in field_names(t)), None)
     if summary is not None:
-        col = column_index(_fields(summary), SUMMARY_FIELDS, SOURCE)
-        for r in summary.get("data") or []:
-            if len(r) != len(_fields(summary)):
-                raise UpstreamFormatError(f"{SOURCE} 信用交易統計列有 {len(r)} 欄：{r}")
+        col = column_index(field_names(summary), SUMMARY_FIELDS, SOURCE)
+        for r in same_width(summary.get("data") or [], field_names(summary), f"{SOURCE} 信用交易統計"):
             totals.append(CreditTotal(
                 item=str(r[col["項目"]]).strip(),
                 buy=int_or_none(r[col["買進"]]),
@@ -118,17 +111,15 @@ def margin_balances(client: TWSEAPIClient, date: str = "") -> Optional[MarginDay
                 today=int_or_none(r[col["今日餘額"]]),
             ))
 
-    detail = next((t for t in tables if "代號" in _fields(t)), None)
+    detail = next((t for t in tables if "代號" in field_names(t)), None)
     if detail is None:
         if any(t.get("data") for t in tables if t is not summary):
-            raise UpstreamFormatError(f"{SOURCE} 找不到個股明細表（有「代號」欄位的表）：{[_fields(t) for t in tables]}")
+            raise UpstreamFormatError(f"{SOURCE} 找不到個股明細表（有「代號」欄位的表）：{[field_names(t) for t in tables]}")
         return MarginDay(date=served, totals=totals, balances=[])
-    names = qualified_fields(_fields(detail), list(detail.get("groups") or []), SOURCE)
+    names = qualified_fields(field_names(detail), list(detail.get("groups") or []), SOURCE)
     col = column_index(names, DETAIL_FIELDS, SOURCE)
     balances = []
-    for r in detail.get("data") or []:
-        if len(r) != len(names):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，欄位有 {len(names)} 個：{r}")
+    for r in same_width(detail.get("data") or [], names, SOURCE):
         balances.append(MarginBalance(
             code=str(r[col["股票/代號"]]).strip(),
             name=str(r[col["股票/名稱"]]).strip(),

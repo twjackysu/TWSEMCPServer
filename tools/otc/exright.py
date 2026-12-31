@@ -12,14 +12,24 @@ from decimal import Decimal
 from typing import Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient, format_list_response, DEFAULT_DISPLAY_LIMIT
-from toolkit import Limit, Offset, TradingDate, handle_api_errors
+from toolkit import Limit, Offset, StockCode, TradingDate, handle_api_errors, select_stocks
 from utils.date_helper import roc_date
-from sources.tpex.ex_daily_q import otc_exright_results
+from sources.tpex.ex_daily_q import OtcExRightResult, otc_exright_results
 
 
 def _text(value: Optional[Decimal]) -> str:
     """A number as TPEx prints it here: no thousands separators, its published decimals ("0.00000000")."""
     return "--" if value is None else f"{value:f}"
+
+
+def format_result(r: OtcExRightResult) -> str:
+    capital = f" | 現增:{r.cash_capital_shares}股@{_text(r.cash_capital_price)}" if r.cash_capital_shares else ""
+    return (
+        f"{roc_date(f'{r.day:%Y%m%d}')} | {r.code} {r.name} | {r.kind} | 前收:{_text(r.close_before)} "
+        f"參考價:{_text(r.reference)}（權值 {_text(r.rights)} 息值 {_text(r.dividend)}）| "
+        f"現金股利:{_text(r.cash_dividend)} 每仟股配股:{_text(r.stock_dividend)} | 漲停:{_text(r.limit_up)} "
+        f"跌停:{_text(r.limit_down)} 開始交易基準價:{_text(r.opening_reference)}{capital}\n"
+    )
 
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
@@ -28,7 +38,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
     @mcp.tool
     @handle_api_errors()
-    def get_otc_exright(start_date: TradingDate = "", end_date: TradingDate = "", stock_no: str = "",
+    def get_otc_exright(start_date: TradingDate = "", end_date: TradingDate = "", stock_no: StockCode = "",
                         limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢上櫃股票除權除息計算結果：預設今天與下一個交易日，也可指定任意過去區間。
         可用於還原權息、計算填權息。上市股票請用 get_exright_results_history。
@@ -51,15 +61,5 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         served = report.period.replace("~", "～")
         if not report.results:
             return f"查無 {served or '指定期間'} 的上櫃除權息資料"
-        rows = [r for r in report.results if not stock_no or r.code == stock_no.strip()]
-
-        def fmt(r):
-            capital = f" | 現增:{r.cash_capital_shares}股@{_text(r.cash_capital_price)}" if r.cash_capital_shares else ""
-            return (
-                f"{roc_date(f'{r.day:%Y%m%d}')} | {r.code} {r.name} | {r.kind} | 前收:{_text(r.close_before)} "
-                f"參考價:{_text(r.reference)}（權值 {_text(r.rights)} 息值 {_text(r.dividend)}）| "
-                f"現金股利:{_text(r.cash_dividend)} 每仟股配股:{_text(r.stock_dividend)} | 漲停:{_text(r.limit_up)} "
-                f"跌停:{_text(r.limit_down)} 開始交易基準價:{_text(r.opening_reference)}{capital}\n"
-            )
-
-        return format_list_response(rows, f" {served} 上櫃除權除息計算結果", fmt, limit, offset)
+        rows = select_stocks(report.results, stock_no)
+        return format_list_response(rows, f" {served} 上櫃除權除息計算結果", format_result, limit, offset)

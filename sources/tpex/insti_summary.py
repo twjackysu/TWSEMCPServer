@@ -23,12 +23,12 @@ from typing import List
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import slash_date
-from utils.errors import UpstreamFormatError
 from utils.parse import int_or_none
 
 from ..caching import day_cache_ttl
-from ..columns import column_index
+from ..columns import column_index, field_names
 from ..institutional import InstitutionalAmount
+from ..replies import first_table, same_width
 
 INSTI_SUMMARY_URL = "https://www.tpex.org.tw/www/zh-tw/insti/summary"
 SOURCE = "insti/summary"
@@ -51,20 +51,15 @@ def otc_institutional_amounts(client: TWSEAPIClient, period: str = "Daily", prod
     if date:
         params["date"] = slash_date(date)
     resp = client.fetch_json(INSTI_SUMMARY_URL, params={**params, "response": "json"}, cache_ttl=day_cache_ttl(date))
-    tables = resp.get("tables") if isinstance(resp, dict) else None
-    if not isinstance(resp, dict) or not isinstance(tables, list):
-        raise UpstreamFormatError(f"{SOURCE} 回應不再有 tables：{str(resp)[:120]}")
-    table = tables[0] if tables and isinstance(tables[0], dict) else {}
+    table = first_table(resp, SOURCE)
     served, subtitle = str(resp.get("date") or ""), str(table.get("subtitle") or "")
     data = [r for r in table.get("data") or [] if r]  # some days carry an empty row
     if not data:
         return InstitutionalSummary(date=served, subtitle=subtitle, amounts=[])
-    fields = [str(f).strip() for f in table.get("fields") or []]
+    fields = field_names(table)
     col = column_index(fields, FIELDS, SOURCE)
     amounts = []
-    for r in data:
-        if len(r) != len(fields):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，欄位有 {len(fields)} 個：{r}")
+    for r in same_width(data, fields, SOURCE):
         amounts.append(InstitutionalAmount(
             name=str(r[col["單位名稱"]]).strip(),
             buy=int_or_none(r[col["買進金額(元)"]]),

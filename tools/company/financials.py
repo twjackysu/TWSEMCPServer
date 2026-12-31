@@ -4,8 +4,9 @@ tools/mops/financial_statements.py."""
 
 from typing import Annotated, List, Literal, Optional
 from fastmcp import FastMCP
-from utils import TWSEAPIClient, Page
 from pydantic import Field
+from utils import TWSEAPIClient, TWSEDataItem, format_titled_list
+from utils.parse import float_or_none
 from toolkit import CompanyToolSpec, Offset, create_company_tool, handle_api_errors
 
 # One summary row is two lines; more than this per reply is past what a model can use.
@@ -37,6 +38,16 @@ def profitability_sort_field(order_by: str) -> str:
     """The t187ap17_L column for ``order_by`` (a ``ProfitabilitySort`` value; the schema rejects others)."""
     return PROFITABILITY_SORT_FIELDS.get(order_by, order_by)
 
+
+def sort_companies(rows: List[TWSEDataItem], field: str, descending: bool) -> List[TWSEDataItem]:
+    """``rows`` by ``field``. A company without a figure there (about five publish no margin) goes last either way."""
+    if field in TEXT_SORT_FIELDS:
+        return sorted(rows, key=lambda r: str(r.get(field, "")), reverse=descending)
+    values = [(float_or_none(r.get(field)), r) for r in rows]
+    known = sorted(((v, r) for v, r in values if v is not None), key=lambda pair: pair[0], reverse=descending)
+    return [r for _, r in known] + [r for v, r in values if v is None]
+
+
 # Simple tools: fetch_company_data(endpoint, code) → format as properties.
 SIMPLE_FINANCIAL_TOOLS: List[CompanyToolSpec] = [
     CompanyToolSpec("/opendata/t187ap15_L", "get_company_quarterly_earnings_forecast_achievement",
@@ -48,6 +59,17 @@ SIMPLE_FINANCIAL_TOOLS: List[CompanyToolSpec] = [
     CompanyToolSpec("/opendata/t187ap31_L", "get_company_financial_reports_supervisor_acknowledgment",
                     "根據股票代號查詢上市公司財務報告經監察人承認情形。"),
 ]
+
+
+def format_profitability(row: TWSEDataItem) -> str:
+    def value(field: str) -> str:
+        return row.get(field, "N/A")
+
+    return (
+        f"- {value('公司代號')} {value('公司名稱')} ({value('年度')}年Q{value('季別')}):\n"
+        f"  營收: {value('營業收入(百萬元)')}百萬, 毛利率: {value('毛利率(%)(營業毛利)/(營業收入)')}%, "
+        f"營益率: {value('營業利益率(%)(營業利益)/(營業收入)')}%, 稅後淨利率: {value('稅後純益率(%)(稅後純益)/(營業收入)')}%"
+    )
 
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
@@ -77,40 +99,11 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         sort_field = profitability_sort_field(order_by)
-        page = Page(limit, offset, max_limit=MAX_PROFITABILITY_ROWS)
         data = _client.fetch_data("/opendata/t187ap17_L")
         if not data:
             return "目前沒有營益分析查詢彙總表資料。"
 
-        def get_sort_key(item):
-            value = item.get(sort_field, "")
-            if sort_field not in TEXT_SORT_FIELDS:
-                try:
-                    return float(value) if value and value != "N/A" else float('-inf')
-                except (ValueError, TypeError):
-                    return float('-inf')
-            return str(value)
-
-        paged = page.take(sorted(data, key=get_sort_key, reverse=(order_direction == "desc")))
-        if paged.past_end:
-            return paged.out_of_range("營益分析資料")
-
-        sort_indicator = "↑" if order_direction == "asc" else "↓"
-        span = f"{paged.span()}，" if paged.span() else ""
-        result = f"共有 {paged.total} 筆營益分析資料 ({span}依 {sort_field} {sort_indicator} 排序)：\n\n"
-
-        for item in paged.rows:
-            year = item.get("年度", "N/A")
-            quarter = item.get("季別", "N/A")
-            code = item.get("公司代號", "N/A")
-            name = item.get("公司名稱", "N/A")
-            revenue = item.get("營業收入(百萬元)", "N/A")
-            gross_margin = item.get("毛利率(%)(營業毛利)/(營業收入)", "N/A")
-            operating_margin = item.get("營業利益率(%)(營業利益)/(營業收入)", "N/A")
-            net_margin = item.get("稅後純益率(%)(稅後純益)/(營業收入)", "N/A")
-            result += f"- {code} {name} ({year}年Q{quarter}):\n"
-            result += f"  營收: {revenue}百萬, 毛利率: {gross_margin}%, 營益率: {operating_margin}%, 稅後淨利率: {net_margin}%\n"
-
-        if paged.more():
-            result += "\n" + paged.more()
-        return result
+        arrow = "↑" if order_direction == "asc" else "↓"
+        return format_titled_list(
+            sort_companies(data, sort_field, descending=order_direction == "desc"), "上市公司營益分析", format_profitability,
+            limit, offset, data_type="營益分析資料", note=f"依 {sort_field} {arrow} 排序")

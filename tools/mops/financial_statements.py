@@ -6,14 +6,16 @@ statement at all. MOPS's t164sb03/04/05 cover listed, OTC, emerging and public c
 every industry, for the latest quarter or any past one; ``sources.mops.financial_statements`` reads them.
 """
 
-from typing import Optional
+from typing import Annotated, Optional
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from pydantic import Field
 from sources.mops.financial_statements import FinancialStatement, Kind, financial_statement
 from utils import TWSEAPIClient, plain, printed
-from toolkit import handle_api_errors
+from toolkit import StockCode, Year, handle_api_errors
 from utils.mops import to_roc_year
 
+Season = Annotated[int, Field(ge=0, le=4)]  # 0: the latest quarter
 STATEMENTS = {"income": "綜合損益表", "balance": "資產負債表", "cashflow": "現金流量表"}
 
 
@@ -45,11 +47,10 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
     def _query(kind: Kind, code: str, year: str, season: int) -> str:
         statement_name = STATEMENTS[kind]
-        code = code.strip()
         if not year and not season:
             roc_year = None
             period = "最新一季"
-        elif not year or season not in (1, 2, 3, 4):
+        elif not year or not season:
             raise ToolError("請同時指定 year 與 season（1～4），或兩者都留空查詢最新一季")
         else:
             roc_year = to_roc_year(year)
@@ -61,7 +62,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
     @mcp.tool
     @handle_api_errors(use_code_param=True)
-    def get_company_income_statement(code: str, year: str = "", season: int = 0) -> str:
+    def get_company_income_statement(code: StockCode, year: Year = "", season: Season = 0) -> str:
         """查詢公司綜合損益表（公開資訊觀測站）：預設最新一季，也可指定任意歷史季度。
         上市、上櫃、興櫃、公開發行公司皆可，自動採用該公司產業（一般業、金融、保險…）的報表格式。
         附去年同季與年初至今累計的比較欄位。
@@ -78,7 +79,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
     @mcp.tool
     @handle_api_errors(use_code_param=True)
-    def get_company_balance_sheet(code: str, year: str = "", season: int = 0) -> str:
+    def get_company_balance_sheet(code: StockCode, year: Year = "", season: Season = 0) -> str:
         """查詢公司資產負債表（公開資訊觀測站）：預設最新一季，也可指定任意歷史季度。
         上市、上櫃、興櫃、公開發行公司皆可，自動採用該公司產業的報表格式。
         附前一年底與去年同期的比較欄位。
@@ -94,7 +95,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
     @mcp.tool
     @handle_api_errors(use_code_param=True)
-    def get_company_cash_flow_statement(code: str, year: str = "", season: int = 0) -> str:
+    def get_company_cash_flow_statement(code: StockCode, year: Year = "", season: Season = 0) -> str:
         """查詢公司現金流量表（公開資訊觀測站）：預設最新一季，也可指定任意歷史季度。
         金額為年初至該季末的累計數，並附去年同期累計比較。
 

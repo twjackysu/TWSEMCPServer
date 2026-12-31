@@ -1,13 +1,19 @@
 """TWSEAPIClient 的 fetch_json / fetch_bytes 回應快取（cache_ttl）單元測試（不打網路）。
 
 快取只在工具明確傳 cache_ttl 時啟用（TDCC、國發會、央行、MOPS 這類大檔或易被限流的來源）。
-這裡釘住：命中與過期、參數不同不共用、錯誤不快取、全域停用、容量上限、呼叫端改不到快取內容。
+這裡釘住：命中與過期、參數不同不共用、錯誤與壞回應不快取、全域停用、筆數與總位元組上限、過期即釋放、
+呼叫端改不到快取內容。
 """
+
+import json
 
 import pytest
 import requests
 
-from utils.api_client import TWSEAPIClient
+from tests.helpers import scripted_server
+from utils.api_client import TWSEAPIClient, is_not_html, is_zip
+from utils.circuit_breaker import CircuitBreaker
+from utils.response_cache import ExpiringCache
 
 pytestmark = pytest.mark.offline
 
@@ -38,7 +44,7 @@ class _CountingClient(TWSEAPIClient):
 @pytest.fixture
 def clock(monkeypatch):
     now = [1000.0]
-    monkeypatch.setattr("utils.api_client.time.time", lambda: now[0])
+    monkeypatch.setattr("utils.response_cache.time.monotonic", lambda: now[0])
     return now
 
 
@@ -90,7 +96,7 @@ def test_failures_are_not_cached(clock):
 
 def test_oldest_entry_is_evicted_at_capacity(clock):
     client = _CountingClient()
-    client.response_cache_max_entries = 2
+    client._response_cache.max_entries = 2
     for d in ("1", "2", "3"):
         client.fetch_json("https://x/a", params={"d": d}, cache_ttl=30)
     client.fetch_json("https://x/a", params={"d": "3"}, cache_ttl=30)  # 仍在快取
@@ -104,3 +110,62 @@ def test_callers_cannot_mutate_cached_data(clock):
     first = client.fetch_json("https://x/a", cache_ttl=30)
     first["rows"].append(99)
     assert client.fetch_json("https://x/a", cache_ttl=30) == {"rows": [1, 2]}
+
+
+# ---------- HTTP 200 但內容不能用：來源恢復後要馬上恢復，不能等 TTL ----------
+
+HTML = b"<html><body>maintenance</body></html>"
+
+
+@pytest.mark.parametrize("bad", [HTML, b"", b"a,b\r\n1,2\r\n"], ids=["html", "empty", "csv"])
+def test_a_reply_that_is_not_json_is_not_cached(bad):
+    with scripted_server((200, {}, bad)) as (url, seen):
+        client = TWSEAPIClient(request_interval=0, breaker=CircuitBreaker(threshold=0))
+        with pytest.raises(json.JSONDecodeError, match="回應不是合法 JSON"):
+            client.fetch_json(url, cache_ttl=600)
+        assert client.fetch_json(url, cache_ttl=600) == {"ok": True}
+        assert client.fetch_json(url, cache_ttl=600) == {"ok": True}
+    assert len(seen) == 2, "好的回應才進快取"
+
+
+@pytest.mark.parametrize("bad, cache_if", [
+    (b"<html>THE PAGE CANNOT BE ACCESSED! FOR SECURITY REASONS</html>", None),
+    (b"", None), (HTML, is_zip), (HTML, is_not_html), (b"\xef\xbb\xbf\r\n<!DOCTYPE html>", is_not_html),
+], ids=["block page", "empty", "not a zip", "html for csv", "html after a BOM"])
+def test_an_unusable_body_is_returned_but_not_cached(bad, cache_if):
+    options = {"cache_if": cache_if} if cache_if else {}
+    with scripted_server((200, {}, bad), (200, {}, b"PK-good")) as (url, seen):
+        client = TWSEAPIClient(request_interval=0, breaker=CircuitBreaker(threshold=0))
+        bodies = [client.fetch_bytes(url, cache_ttl=600, **options) for _ in range(3)]
+    assert bodies == [bad, b"PK-good", b"PK-good"] and len(seen) == 2
+
+
+# ---------- 記憶體 ----------
+
+def test_total_size_is_bounded_not_only_the_number_of_entries(clock):
+    cache = ExpiringCache(max_entries=100, max_size=10, size_of=len)
+    for key in "abc":
+        cache.put(key, b"1234", ttl=60)
+    assert (cache.get("a", 60), cache.get("b", 60), cache.get("c", 60)) == (None, b"1234", b"1234")
+    cache.put("huge", b"x" * 11, ttl=60)                     # 單筆就超過上限：不存，也不必清掉別人
+    assert cache.get("huge", 60) is None and len(cache) == 2
+    cache.put("b", b"12345678", ttl=60)                      # 覆寫同一筆要先扣掉舊的大小
+    assert cache.get("b", 60) == b"12345678" and len(cache) == 1
+
+
+def test_expired_entries_are_released_when_something_else_is_stored(clock):
+    cache = ExpiringCache()
+    cache.put("warrants", ["big list"], ttl=60)
+    clock[0] += 61
+    cache.put("other", [], ttl=60)
+    assert len(cache) == 1
+
+
+def test_openapi_lists_are_cached_and_each_caller_gets_its_own_list(clock):
+    client = _CountingClient(bodies={"https://x/list": b'[{"Code": "1"}, {"Code": "2"}]'})
+    client.base_url = "https://x"
+    client.fetch_data("/list").clear()
+    assert [r["Code"] for r in client.fetch_data("/list")] == ["1", "2"] and len(client.calls) == 1
+    clock[0] += 61
+    client.fetch_data("/list")
+    assert len(client.calls) == 2

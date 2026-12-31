@@ -21,7 +21,8 @@ from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import year_cache_ttl
-from ..columns import column_index
+from ..columns import column_index, field_names
+from ..replies import json_object, same_width
 
 FMSRFK_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/FMSRFK"
 SOURCE = "FMSRFK"
@@ -54,21 +55,17 @@ def monthly_trading(client: TWSEAPIClient, code: str, date: str = "") -> Optiona
     if date:
         params["date"] = date
     year = int(date[:4]) if date else taipei_today().year
-    resp = client.fetch_json(FMSRFK_URL, params=params, cache_ttl=year_cache_ttl(year))
-    if not isinstance(resp, dict):
-        raise UpstreamFormatError(f"{SOURCE} 回應不是 JSON 物件：{str(resp)[:120]}")
+    resp = json_object(client.fetch_json(FMSRFK_URL, params=params, cache_ttl=year_cache_ttl(year)), SOURCE)
     if resp.get("stat") != "OK":
         return None
     title = str(resp.get("title") or "")
     data = resp.get("data") or []
     if not data:
         return MonthlyTradingYear(title=title, months=[])
-    fields = [str(f).strip() for f in resp.get("fields") or []]
+    fields = field_names(resp)
     col = column_index(fields, FIELDS, SOURCE)
     months = []
-    for r in data:
-        if len(r) != len(fields):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，欄位有 {len(fields)} 個：{r}")
+    for r in same_width(data, fields, SOURCE):
         roc_year, month = int_or_none(r[col["年度"]]), int_or_none(r[col["月份"]])
         if roc_year is None or month is None:
             raise UpstreamFormatError(f"{SOURCE} 年度／月份格式已變更：{r}")

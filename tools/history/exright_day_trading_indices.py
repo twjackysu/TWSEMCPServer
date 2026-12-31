@@ -10,10 +10,10 @@ from datetime import datetime
 from typing import Literal, Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient, format_list_response, DEFAULT_DISPLAY_LIMIT, printed
-from toolkit import Limit, Offset, RequiredTradingDate, TradingDate, handle_api_errors
-from sources.twse.mi_index import index_quotes
-from sources.twse.twt49u import exright_results
-from sources.twse.twtb4u import DayTradingTarget, day_trading
+from toolkit import Limit, Offset, RequiredTradingDate, StockCode, TradingDate, handle_api_errors, select_stocks
+from sources.twse.mi_index import IndexQuote, index_quotes
+from sources.twse.twt49u import ExRightResult, exright_results
+from sources.twse.twtb4u import DayTradingReport, DayTradingTarget, day_trading
 
 
 def _any(*patterns):
@@ -39,13 +39,48 @@ INDEX_CATEGORIES = {
 }
 
 
+def format_exright(r: ExRightResult) -> str:
+    return (
+        f"{r.day.year - 1911}年{r.day:%m}月{r.day:%d}日 | {r.code} {r.name} | {r.kind} | "
+        f"前收:{printed(r.close_before)} 參考價:{printed(r.reference)} 權值+息值:{printed(r.rights_and_dividend)} | "
+        f"漲停:{printed(r.limit_up)} 跌停:{printed(r.limit_down)} 競價基準:{printed(r.opening_reference)} "
+        f"減除股利參考價:{printed(r.ex_dividend_reference)} | 每股淨值:{r.nav_per_share} 每股盈餘:{r.eps}\n"
+    )
+
+
+def format_day_trading(report: DayTradingReport) -> str:
+    """What stands above the stock list: the market's totals, and whether the day's figures are out yet."""
+    text = ""
+    if (s := report.summary) is not None:
+        text = (
+            f"全市場當沖: 成交股數 {printed(s.volume)}（占 {printed(s.volume_pct)}%）| "
+            f"買進金額 {printed(s.buy_value)}（占 {printed(s.buy_pct)}%）| "
+            f"賣出金額 {printed(s.sell_value)}（占 {printed(s.sell_pct)}%）\n\n"
+        )
+    # 證交所於交易日晚間才公布量值；在那之前當天的個股表只有「代號、名稱、註記」三格
+    return text if report.published else text + "（當日當沖量值尚未公布，以下僅列可當沖標的）\n\n"
+
+
+def format_target(t: DayTradingTarget, published: bool) -> str:
+    flag = "（暫停先賣後買）" if t.sell_first_suspended else ""
+    if not published:
+        return f"{t.code} {t.name}{flag}\n"
+    return (f"{t.code} {t.name}{flag} | 當沖股數:{printed(t.volume)} | 買進:{printed(t.buy_value)} | "
+            f"賣出:{printed(t.sell_value)}\n")
+
+
+def format_index(q: IndexQuote) -> str:
+    # 漲跌點數不帶正負號（方向另成一欄），漲跌百分比本身已帶號
+    return f"{q.name}: {printed(q.close)} | {q.direction}{printed(q.change_points)} ({printed(q.change_pct)}%)"
+
+
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
     """Register TWSE ex-rights / day-trading / index history tools."""
     _client = client or TWSEAPIClient.get_instance()
 
     @mcp.tool
     @handle_api_errors()
-    def get_exright_results_history(start_date: RequiredTradingDate, end_date: RequiredTradingDate, stock_no: str = "",
+    def get_exright_results_history(start_date: RequiredTradingDate, end_date: RequiredTradingDate, stock_no: StockCode = "",
                                     limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢上市股票「已除權息」的計算結果歷史：除權息前收盤價、參考價、權值+息值。
         與 get_dividend_rights_schedule（未來除權息預告）不同，這是實際除權、除息當日的結果，
@@ -66,23 +101,13 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         report = exright_results(_client, start, end)
         if not report.found:
             return f"查無 {start_date}～{end_date} 的除權除息計算結果（{report.stat}）"
-        rows = report.results
-        if stock_no:
-            rows = [r for r in rows if r.code == stock_no.strip()]
+        rows = select_stocks(report.results, stock_no)
 
-        def fmt(r):
-            return (
-                f"{r.day.year - 1911}年{r.day:%m}月{r.day:%d}日 | {r.code} {r.name} | {r.kind} | "
-                f"前收:{printed(r.close_before)} 參考價:{printed(r.reference)} 權值+息值:{printed(r.rights_and_dividend)} | "
-                f"漲停:{printed(r.limit_up)} 跌停:{printed(r.limit_down)} 競價基準:{printed(r.opening_reference)} "
-                f"減除股利參考價:{printed(r.ex_dividend_reference)} | 每股淨值:{r.nav_per_share} 每股盈餘:{r.eps}\n"
-            )
-
-        return format_list_response(rows, f" {start_date}～{end_date} 除權除息計算結果", fmt, limit, offset)
+        return format_list_response(rows, f" {start_date}～{end_date} 除權除息計算結果", format_exright, limit, offset)
 
     @mcp.tool
     @handle_api_errors()
-    def get_daily_day_trading_targets(date: TradingDate = "", stock_no: str = "", name: str = "",
+    def get_daily_day_trading_targets(date: TradingDate = "", stock_no: StockCode = "", name: str = "",
                                       limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢上市股票當日沖銷交易標的與統計：預設最新交易日，也可回溯任意過去交易日。
         含全市場當沖占比、每檔可當沖股票的「暫停先賣後買」註記、當沖成交股數與買賣金額。
@@ -99,38 +124,14 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         label = date or "最新交易日"
-        report = day_trading(_client, date.strip())
+        report = day_trading(_client, date)
         if report is None or (report.summary is None and not report.targets):
             return f"查無 {label} 的當日沖銷交易資料，請確認該日期為交易日（非假日或週末）"
         day = report.date or label
 
-        header = ""
-        s = report.summary
-        if s is not None:
-            header = (
-                f"全市場當沖: 成交股數 {printed(s.volume)}（占 {printed(s.volume_pct)}%）| "
-                f"買進金額 {printed(s.buy_value)}（占 {printed(s.buy_pct)}%）| "
-                f"賣出金額 {printed(s.sell_value)}（占 {printed(s.sell_pct)}%）\n\n"
-            )
-
-        rows = report.targets
-        if stock_no:
-            rows = [t for t in rows if t.code == stock_no.strip()]
-        if name:
-            rows = [t for t in rows if name in t.name]
-
-        # 證交所於交易日晚間才公布量值；在那之前當天的個股表只有「代號、名稱、註記」三格
-        if not report.published:
-            header += "（當日當沖量值尚未公布，以下僅列可當沖標的）\n\n"
-
-        def fmt(t: DayTradingTarget) -> str:
-            flag = "（暫停先賣後買）" if t.sell_first_suspended else ""
-            if not report.published:
-                return f"{t.code} {t.name}{flag}\n"
-            return (f"{t.code} {t.name}{flag} | 當沖股數:{printed(t.volume)} | 買進:{printed(t.buy_value)} | "
-                    f"賣出:{printed(t.sell_value)}\n")
-
-        return header + format_list_response(rows, f" {day} 上市個股當日沖銷交易", fmt, limit, offset)
+        targets = select_stocks(report.targets, stock_no, name)
+        return format_day_trading(report) + format_list_response(
+            targets, f" {day} 上市個股當日沖銷交易", lambda t: format_target(t, report.published), limit, offset)
 
     @mcp.tool
     @handle_api_errors()
@@ -155,24 +156,17 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             keyword: 指數名稱關鍵字（選填），例如 "半導體"；與 category 同時套用
         """
         matcher = INDEX_CATEGORIES[category]
-        board = index_quotes(_client, date.strip())
+        board = index_quotes(_client, date)
         label = date or "最新交易日"
         if board is None:
             return f"查無 {label} 的指數資料，請確認該日期為交易日（非假日或週末）"
 
         lines = [f"【{board.date or label} 證交所指數收盤行情（{category}）】"]
-        count = 0
         for table in board.tables:
             quotes = [q for q in table.quotes if matcher(q.name) and keyword in q.name]
-            if not quotes:
-                continue
-            lines.append(f"\n〔{table.title}〕")
-            for q in quotes:
-                # 漲跌點數不帶正負號（方向另成一欄），漲跌百分比本身已帶號
-                lines.append(f"{q.name}: {printed(q.close)} | {q.direction}{printed(q.change_points)} "
-                             f"({printed(q.change_pct)}%)")
-                count += 1
-        if not count:
+            if quotes:
+                lines += [f"\n〔{table.title}〕", *(format_index(q) for q in quotes)]
+        if len(lines) == 1:
             cond = f"分類 {category}" + (f"、名稱包含「{keyword}」" if keyword else "")
             return f"查無 {label} 符合{cond}的指數"
         return "\n".join(lines)

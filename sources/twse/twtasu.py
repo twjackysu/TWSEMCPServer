@@ -18,11 +18,11 @@ from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.constants import SUMMARY_ROW_LABELS
-from utils.errors import UpstreamFormatError
 from utils.parse import int_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, qualified_fields
+from ..replies import json_object, same_width
 
 TWTASU_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/TWTASU"
 SOURCE = "TWTASU"
@@ -49,9 +49,7 @@ class ShortLendingSaleDay:
 def short_lending_sales(client: TWSEAPIClient, date: str) -> Optional[ShortLendingSaleDay]:
     """Every listed security's 融券賣出 and 借券賣出 on ``date`` (YYYYMMDD), or None when TWSE has none (not a
     trading day, before 2008-09-26). Raises ``UpstreamFormatError`` if the reply's columns changed."""
-    resp = client.fetch_json(TWTASU_URL, params={"response": "json", "date": date}, cache_ttl=day_cache_ttl(date))
-    if not isinstance(resp, dict):
-        raise UpstreamFormatError(f"{SOURCE} 回應不是 JSON 物件：{str(resp)[:120]}")
+    resp = json_object(client.fetch_json(TWTASU_URL, params={"response": "json", "date": date}, cache_ttl=day_cache_ttl(date)), SOURCE)
     if resp.get("stat") != "OK":
         return None
     served, title = str(resp.get("date") or date), str(resp.get("title") or "")
@@ -61,9 +59,7 @@ def short_lending_sales(client: TWSEAPIClient, date: str) -> Optional[ShortLendi
     names = qualified_fields(list(resp.get("fields") or []), list(resp.get("groups") or []), SOURCE)
     col = column_index(names, FIELDS, SOURCE)
     sales = []
-    for r in data:
-        if len(r) != len(names):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，欄位有 {len(names)} 個：{r}")
+    for r in same_width(data, names, SOURCE):
         code_name = str(r[col["證券名稱"]]).split(None, 1)
         code = code_name[0] if code_name else ""
         if code in SUMMARY_ROW_LABELS:

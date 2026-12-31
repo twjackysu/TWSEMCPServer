@@ -9,13 +9,12 @@ Neither page has a contract filter (any extra field is ignored), so every reques
 commodities (~340 futures, ~36 options) and filtering is local.
 """
 
-from typing import Optional
+from typing import List, Optional, Union
 from fastmcp import FastMCP
-from fastmcp.exceptions import ToolError
 from sources.taifex.large_traders import LargeTraderPosition, futures_large_traders, option_large_traders
 from utils import TWSEAPIClient, cap_rows, plain
 from toolkit import TradingDate, handle_api_errors
-from utils.taifex import fetch_period
+from utils.taifex import CallPut, fetch_period, is_side
 
 # The payload doesn't shrink with a contract filter (~1,100 futures rows per day), and a full
 # year is rejected by the options page, so keep spans short.
@@ -38,6 +37,17 @@ def _positions(r: LargeTraderPosition) -> str:
             f"前十大: 多 {plain(r.top10_buy)} / 空 {plain(r.top10_sell)} | 市場總未平倉: {plain(r.market_oi)}")
 
 
+def of_contract(rows: List[LargeTraderPosition], contract: str, kind: str, label: str) -> Union[List[LargeTraderPosition], str]:
+    """``contract``'s rows, or the reply to give instead: the contracts there are, when it is blank or not among them."""
+    contract = contract.strip().upper()
+    if not contract:
+        contracts = sorted({(r.contract, r.name) for r in rows})
+        return (f"{label} 可用{kind}契約代碼（共 {len(contracts)} 種）：\n"
+                + "、".join(f"{code}({name})" for code, name in contracts))
+    return [r for r in rows if r.contract == contract] or (
+        f"查無契約 {contract} 在 {label} 的大額交易人資料（留空 contract 可列出可用代碼）")
+
+
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
     _client = client or TWSEAPIClient.get_instance()
 
@@ -55,31 +65,24 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             start_date: 起始日期 西元 YYYYMMDD（選填，留空＝最新交易日）
             end_date: 結束日期 西元 YYYYMMDD（選填，預設同 start_date）。區間不可超過一個月
         """
-        rows, label, error = fetch_period(lambda s, e: futures_large_traders(_client, s, e),
-                                          start_date, end_date, MAX_SPAN_DAYS)
-        if error:
-            raise ToolError(error)
+        rows, label = fetch_period(lambda s, e: futures_large_traders(_client, s, e),
+                                   start_date, end_date, MAX_SPAN_DAYS)
         if rows is None:
             return f"查無 {label} 的期貨大額交易人未沖銷部位資料"
 
-        contract = contract.strip().upper()
-        if not contract:
-            contracts = sorted({(r.contract, r.name) for r in rows})
-            return f"{label} 可用期貨契約代碼（共 {len(contracts)} 種）：\n" + "、".join(f"{c}({n})" for c, n in contracts)
-
-        rows = [r for r in rows if r.contract == contract]
-        if not rows:
-            return f"查無契約 {contract} 在 {label} 的大額交易人資料（留空 contract 可列出可用代碼）"
+        rows = of_contract(rows, contract, "期貨", label)
+        if isinstance(rows, str):
+            return rows
 
         total = len(rows)
         shown, cap_note = cap_rows(rows, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date")
-        lines = [f"【期貨大額交易人未沖銷部位】{contract}（{rows[0].name}）| {label}（共 {total} 筆{cap_note}）\n"]
+        lines = [f"【期貨大額交易人未沖銷部位】{rows[0].contract}（{rows[0].name}）| {label}（共 {total} 筆{cap_note}）\n"]
         lines += [f"{r.day:%Y/%m/%d} | {_positions(r)}" for r in shown]
         return "\n".join(lines)
 
     @mcp.tool
     @handle_api_errors()
-    def get_large_traders_options_oi(contract: str = "TXO", call_put: str = "",
+    def get_large_traders_options_oi(contract: str = "TXO", call_put: CallPut = "",
                                      start_date: TradingDate = "", end_date: TradingDate = "") -> str:
         """查詢選擇權大額交易人（前五大、前十大）未沖銷部位，觀察大戶選擇權布局：預設最新交易日，
         也可回溯任意區間（最長一個月）。常用契約：TXO（臺指選擇權）。
@@ -88,32 +91,24 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
         Args:
             contract: 選擇權契約代碼，預設 TXO。留空則列出所有可用契約代碼
-            call_put: 篩選「買權」或「賣權」，留空則顯示全部
+            call_put: 篩選「買權」（CALL）或「賣權」（PUT），留空則顯示全部
             start_date: 起始日期 西元 YYYYMMDD（選填，留空＝最新交易日）
             end_date: 結束日期 西元 YYYYMMDD（選填，預設同 start_date）。區間不可超過一個月
         """
-        rows, label, error = fetch_period(lambda s, e: option_large_traders(_client, s, e),
-                                          start_date, end_date, MAX_SPAN_DAYS)
-        if error:
-            raise ToolError(error)
+        rows, label = fetch_period(lambda s, e: option_large_traders(_client, s, e),
+                                   start_date, end_date, MAX_SPAN_DAYS)
         if rows is None:
             return f"查無 {label} 的選擇權大額交易人未沖銷部位資料"
 
-        contract = contract.strip().upper()
-        if not contract:
-            contracts = sorted({(r.contract, r.name) for r in rows})
-            return f"{label} 可用選擇權契約代碼（共 {len(contracts)} 種）：\n" + "、".join(f"{c}({n})" for c, n in contracts)
-
-        rows = [r for r in rows if r.contract == contract]
+        rows = of_contract(rows, contract, "選擇權", label)
+        if isinstance(rows, str):
+            return rows
+        rows = [r for r in rows if is_side(r.call_put, call_put)]
         if not rows:
-            return f"查無契約 {contract} 在 {label} 的大額交易人資料（留空 contract 可列出可用代碼）"
-        if call_put in ("買權", "賣權"):
-            rows = [r for r in rows if r.call_put == call_put]
-            if not rows:
-                return f"查無契約 {contract} 在 {label} 的{call_put}大額交易人資料"
+            return f"查無契約 {contract} 在 {label} 的{call_put}大額交易人資料"
 
         total = len(rows)
         shown, cap_note = cap_rows(rows, MAX_OUTPUT_ROWS, "請縮小 start_date～end_date，或加上 call_put")
-        lines = [f"【選擇權大額交易人未沖銷部位】{contract}（{rows[0].name}）| {label}（共 {total} 筆{cap_note}）\n"]
+        lines = [f"【選擇權大額交易人未沖銷部位】{rows[0].contract}（{rows[0].name}）| {label}（共 {total} 筆{cap_note}）\n"]
         lines += [f"{r.day:%Y/%m/%d} | {r.call_put} | {_positions(r)}" for r in shown]
         return "\n".join(lines)

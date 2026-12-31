@@ -10,14 +10,16 @@ have no download-page counterpart.
 import csv
 import io
 from datetime import date, datetime, timedelta
-from typing import Callable, List, Optional, Tuple, TypeVar, Union
+from typing import Callable, List, Literal, Optional, Tuple, TypeVar
 
-from .date_helper import taipei_today  # noqa: F401  (re-exported; fetch_period and tools use it)
+from .date_helper import LATEST_LOOKBACK_DAYS, taipei_today  # noqa: F401  (re-exported; tools use taipei_today)
 from .deadline import time_budget
+from .errors import InvalidArgument
+from .http_transport import BROWSER_USER_AGENT
 
 # TAIFEX requires a browser-like User-Agent (the default stock-mcp/1.0 gets HTML)
 TAIFEX_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "User-Agent": BROWSER_USER_AGENT,
     "Accept": "application/json",
 }
 
@@ -29,11 +31,9 @@ TAIFEX_DOWNLOAD_BASE = "https://www.taifex.com.tw/cht/3"
 # evening publication promptly.
 TAIFEX_CACHE_TTL = 300
 
-# How far back the "latest trading day" lookup walks. Covers the longest market closures
-# (Lunar New Year) with room to spare.
-LATEST_LOOKBACK_DAYS = 12
-# Time for that walk (utils/deadline.py). A normal lookup takes about a second (one to four
-# small requests); without a limit, 12 requests to a hanging site could take ten minutes.
+# Time for the walk back to the latest trading day (utils/deadline.py). A normal lookup takes about
+# a second (one to four small requests); without a limit, LATEST_LOOKBACK_DAYS requests to a hanging
+# site could take ten minutes.
 LATEST_LOOKUP_BUDGET = 60
 
 ParsedCsv = Tuple[List[str], List[List[str]]]
@@ -48,21 +48,20 @@ def parse_date_range(
     start_date: str,
     end_date: str,
     max_span_days: int,
-) -> Union[Tuple[datetime, datetime], str]:
+) -> Tuple[datetime, datetime]:
     """Check the start/end pair every download tool takes, as one range.
 
     Each date's format is checked before the tool runs (``toolkit.TradingDate``); what is
     left are the rules across the two, the same for every tool: start not after end, and
-    a span within the tool's cap. Returns (start_dt, end_dt) when the range is usable, or
-    the Chinese message the tool should raise.
+    a span within the tool's cap. Raises ``InvalidArgument`` when one is broken.
     """
     start_dt, end_dt = parse_yyyymmdd(start_date), parse_yyyymmdd(end_date)
     if start_dt > end_dt:
-        return f"起始日期 {start_date} 不可晚於結束日期 {end_date}"
+        raise InvalidArgument(f"起始日期 {start_date} 不可晚於結束日期 {end_date}")
 
     span_days = (end_dt - start_dt).days
     if span_days > max_span_days:
-        return (
+        raise InvalidArgument(
             f"查詢區間不可超過 {max_span_days} 天（收到 {span_days} 天），"
             f"請縮小 start_date～end_date 範圍後重試"
         )
@@ -107,12 +106,12 @@ def fetch_period(
     end_date: str,
     max_span_days: int,
     is_complete: Optional[Callable[[T], bool]] = None,
-) -> Tuple[Optional[T], str, Optional[str]]:
+) -> Tuple[Optional[T], str]:
     """Run ``fetch`` for the requested period, or for the latest trading day when both
     dates are empty. ``fetch`` returns what the caller reads (a ``ParsedCsv``, or a gateway's
     typed rows), None when that period has no data.
 
-    Returns (fetched or None, human label of the period, error message or None). With no
+    Returns (fetched or None, human label of the period); a bad range raises ``InvalidArgument``. With no
     dates it walks back from today (Taiwan time) one day per request until a day has data,
     so a weekend or holiday costs a few small requests rather than one large multi-day
     download. ``is_complete`` lets a caller skip a day that only has part of its data so
@@ -124,17 +123,14 @@ def fetch_period(
             for _ in range(LATEST_LOOKBACK_DAYS):
                 parsed = fetch(day, day)
                 if parsed is not None and (is_complete is None or is_complete(parsed)):
-                    return parsed, f"{day:%Y%m%d}（最新交易日）", None
+                    return parsed, f"{day:%Y%m%d}（最新交易日）"
                 day -= timedelta(days=1)
-        return None, "最新交易日", None
+        return None, "最新交易日"
 
     start_date, end_date = start_date or end_date, end_date or start_date
-    checked = parse_date_range(start_date, end_date, max_span_days)
-    if isinstance(checked, str):
-        return None, "", checked
-    start_dt, end_dt = checked
+    start_dt, end_dt = parse_date_range(start_date, end_date, max_span_days)
     label = start_date if start_date == end_date else f"{start_date}～{end_date}"
-    return fetch(start_dt, end_dt), label, None
+    return fetch(start_dt, end_dt), label
 
 
 def download_form(start_dt: date, end_dt: date, **extra: str) -> dict:
@@ -142,26 +138,21 @@ def download_form(start_dt: date, end_dt: date, **extra: str) -> dict:
     return {"queryStartDate": f"{start_dt:%Y/%m/%d}", "queryEndDate": f"{end_dt:%Y/%m/%d}", **extra}
 
 
+# TAIFEX prints 買權/賣權 on most pages and CALL/PUT on the 三大法人 one; every tool takes either.
+CallPut = Literal["", "買權", "賣權", "CALL", "PUT"]  # "" (both sides) or a key of CALL_PUT_SIDES
+CALL_PUT_SIDES = {"買權": "買權", "CALL": "買權", "賣權": "賣權", "PUT": "賣權"}
+
+
+def is_side(published: str, wanted: CallPut) -> bool:
+    """Whether a row's 買賣權 (``published``, as printed) is on the side a caller asked for ("" = any)."""
+    return not wanted or CALL_PUT_SIDES.get(published.strip().upper()) == CALL_PUT_SIDES[wanted]
+
+
 def is_contract_code(value: str) -> bool:
     """True for a contract code such as TX / TXF / TXO, False for a Chinese name like 臺股期貨."""
     return value.isascii() and value.replace("_", "").isalnum()
 
 
-# openapi SSFLists: every stock / ETF with stock futures. A stock can have two contracts
-# (standard and 小型, e.g. 2330 → CDF and QFF). Changes only when TAIFEX adds underlyings.
-SSF_LISTS_URL = "https://openapi.taifex.com.tw/v1/SSFLists"
-SSF_LISTS_CACHE_TTL = 6 * 3600
-
-
 def is_stock_code(value: str) -> bool:
     """True for a stock / ETF code (2330, 0050, 00878), which never starts with a letter."""
     return value[:1].isdigit()
-
-
-def stock_futures_contracts(client, stock_code: str) -> List[Tuple[str, str]]:
-    """(contract, stock name) of every stock-futures contract on ``stock_code``."""
-    rows = client.fetch_json(SSF_LISTS_URL, headers=TAIFEX_HEADERS, cache_ttl=SSF_LISTS_CACHE_TTL)
-    if not isinstance(rows, list):
-        raise ValueError(f"SSFLists 回傳格式已變更: {str(rows)[:120]}")
-    return [(r["Contract"].strip(), r.get("StockName", "").strip())
-            for r in rows if str(r.get("StockCode", "")).strip() == stock_code]

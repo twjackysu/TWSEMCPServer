@@ -22,11 +22,11 @@ from typing import Dict, List, Optional
 
 from utils.api_client import TWSEAPIClient
 from utils.date_helper import slash_date
-from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
-from ..columns import column_index
+from ..columns import column_index, field_names
+from ..replies import first_table, same_width
 
 MARGIN_BALANCE_URL = "https://www.tpex.org.tw/www/zh-tw/margin/balance"
 SOURCE = "margin/balance"
@@ -87,20 +87,13 @@ def otc_margin_balances(client: TWSEAPIClient, date: str = "") -> OtcMarginDay:
     if date:
         params["date"] = slash_date(date)
     resp = client.fetch_json(MARGIN_BALANCE_URL, params=params, cache_ttl=day_cache_ttl(date))
-    tables = resp.get("tables") if isinstance(resp, dict) else None
-    if not isinstance(resp, dict) or not isinstance(tables, list):
-        raise UpstreamFormatError(f"{SOURCE} 回應不再有 tables：{str(resp)[:120]}")
     served = str(resp.get("date") or "")
-    table = tables[0] if tables and isinstance(tables[0], dict) else {}
+    table = first_table(resp, SOURCE)
     data = table.get("data") or []
     if not data:
         return OtcMarginDay(date=served, balances=[], totals=[])
-    fields = [str(f).strip() for f in table.get("fields") or []]
+    fields = field_names(table)
     col = column_index(fields, FIELDS, SOURCE)
-    rows = list(data) + list(table.get("summary") or [])
-    for r in rows:
-        if len(r) != len(fields):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，欄位有 {len(fields)} 個：{r}")
     balances = [OtcMarginBalance(
         code=str(r[col["代號"]]).strip(),
         name=str(r[col["名稱"]]).strip(),
@@ -108,10 +101,10 @@ def otc_margin_balances(client: TWSEAPIClient, date: str = "") -> OtcMarginDay:
         short=_side(r, col, "前券餘額(張)", "券買", "券賣", "券償", "券餘額", "券屬證金", "券使用率(%)", "券限額"),
         offset=int_or_none(r[col["資券相抵(張)"]]),
         note=str(r[col["備註"]]).strip(),
-    ) for r in data]
+    ) for r in same_width(data, fields, SOURCE)]
     totals = [OtcMarginTotal(
         label=str(s[col["名稱"]]).strip(),
         margin_balance=int_or_none(s[col["資餘額"]]),
         short_balance=int_or_none(s[col["券餘額"]]),
-    ) for s in table.get("summary") or []]
+    ) for s in same_width(table.get("summary") or [], fields, SOURCE)]
     return OtcMarginDay(date=served, balances=balances, totals=totals)

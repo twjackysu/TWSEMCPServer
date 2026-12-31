@@ -16,9 +16,10 @@ number of leaf headers.
 """
 
 from html.parser import HTMLParser
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .api_client import TWSEAPIClient
+from .errors import InvalidArgument
 
 MOPS_API_BASE = "https://mops.twse.com.tw/mops/api"
 MOPS_LEGACY_BASE = "https://mopsov.twse.com.tw/mops/web"
@@ -45,8 +46,32 @@ class MopsQueryError(Exception):
 
 def to_roc_year(year: str) -> int:
     """Accept a western (2025) or ROC (114) year string and return the ROC year."""
-    value = int(str(year).strip())
-    return value - 1911 if value > 1911 else value
+    text = str(year).strip()
+    value = int(text) if text.isdecimal() else 0
+    value = value - 1911 if value > 1911 else value
+    if not 1 <= value <= 300:
+        raise InvalidArgument(f"年度必須是西元（例如 2025）或民國（例如 114）（收到 {year!r}）")
+    return value
+
+
+def report_month(year: str, month: str) -> Optional[Tuple[int, int]]:
+    """(ROC year, month) of a page queried by both, None when both are "" (its latest month).
+
+    ``InvalidArgument`` when only one is given or the month is not 1–12.
+    """
+    if not year and not month:
+        return None
+    if not year or not month:
+        raise InvalidArgument("請同時指定 year 與 month，或兩者都留空查詢最新月份")
+    return to_roc_year(year), month_number(month)
+
+
+def month_number(month: str) -> int:
+    """"9" or "09" → 9; ``InvalidArgument`` when it is not 1–12."""
+    value = int(month) if month.isdecimal() else 0
+    if not 1 <= value <= 12:
+        raise InvalidArgument(f"month 必須是 1～12（收到 {month!r}）")
+    return value
 
 
 def mops_post(client: TWSEAPIClient, api_name: str, body: Dict[str, Any]) -> Optional[Dict[str, Any]]:

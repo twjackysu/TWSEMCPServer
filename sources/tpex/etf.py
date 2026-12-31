@@ -12,21 +12,21 @@ field holding a link to the issuer's site) and 標的指數資訊. Cells may hol
 (``<a href="http://www.yuantaetfs.com/" target="_blank">http://www.yuantaetfs.com/</a>``); the gateway keeps their text.
 """
 
-import json
 import re
 from dataclasses import dataclass
 from typing import List, Literal, Tuple
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
+from utils.http_transport import BROWSER_USER_AGENT
 
-from ..columns import column_index
+from ..columns import column_index, field_names
 
 ETF_LIST_URL = "https://www.tpex.org.tw/www/zh-tw/ETF/list"
 ETF_DETAIL_URL = "https://www.tpex.org.tw/www/zh-tw/ETF/detail"
 EtfType = Literal["domestic", "foreign", "bond"]
 ETF_TYPES: Tuple[EtfType, ...] = ("domestic", "foreign", "bond")
-HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+HEADERS = {"User-Agent": BROWSER_USER_AGENT}
 # ETFs are listed a few times a month and their specifications rarely change.
 CACHE_TTL = 6 * 3600
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -46,12 +46,7 @@ class DetailSection:
 
 
 def _post(client: TWSEAPIClient, url: str, form: dict) -> dict:
-    body = client.fetch_bytes(url, data={**form, "response": "json"}, method="POST", headers=HEADERS, timeout=60,
-                              cache_ttl=CACHE_TTL)
-    try:
-        resp = json.loads(body.decode("utf-8"))
-    except ValueError:
-        raise UpstreamFormatError(f"櫃買中心 {url.rsplit('/', 1)[-1]} 回應不是 JSON：{body[:80]!r}") from None
+    resp = client.fetch_json(url, data={**form, "response": "json"}, headers=HEADERS, timeout=60, cache_ttl=CACHE_TTL)
     if not isinstance(resp, dict) or not isinstance(resp.get("tables"), list):
         raise UpstreamFormatError(f"櫃買中心 {url.rsplit('/', 1)[-1]} 回應結構已變更：{str(resp)[:200]}")
     return resp
@@ -78,7 +73,7 @@ def tpex_etf_detail(client: TWSEAPIClient, etf_type: EtfType, code: str) -> List
     are left out. Raises ``UpstreamFormatError`` if a table has more than one row or a row does not match its fields."""
     sections = []
     for table in _post(client, ETF_DETAIL_URL, {"type": etf_type, "code": code})["tables"]:
-        fields, data = [str(f).strip() for f in table.get("fields") or []], table.get("data") or []
+        fields, data = field_names(table), table.get("data") or []
         if not data or not any(fields):
             continue
         if len(data) > 1 or len(data[0]) != len(fields):

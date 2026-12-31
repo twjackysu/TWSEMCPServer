@@ -81,16 +81,16 @@ def _tool(payload):
 
 def test_tool_prints_the_same_lines_as_before_the_gateway():
     assert ("0050 元大台灣50 | 外資持股比率:4.91% | 尚可投資比率:95.08% | 投資上限:100.00% | 持有股數:109,166,492 | "
-            "發行股數:2,219,000,000\n") in _tool(reply())("20250103")
+            "發行股數:2,219,000,000") in _tool(reply())("20250103")
     assert ("0001 鴻運 | 外資持股比率:17.0% | 尚可投資比率:82.99% | 投資上限:100.00% | 持有股數:85,049,000 | "
-            "發行股數:500,000,000\n") in _tool(reply(OLD_ROWS, OLD_FIELDS, date="20050103"))("20050103")
+            "發行股數:500,000,000") in _tool(reply(OLD_ROWS, OLD_FIELDS, date="20050103"))("20050103")
 
 
 def test_tool_sorts_filters_and_reports_no_data():
     fn = _tool(reply())
     ranked = fn("20250103", sort_by="ratio")
     assert "依持股比率由高到低" in ranked and ranked.index("0051") < ranked.index("0050")
-    assert "共有 1 筆" in fn("20250103", stock_no="0051") and "查無股票代號 9999" in fn("20250103", stock_no="9999")
+    assert "共 1 筆" in fn("20250103", stock_no="0051") and "查無股票代號 9999" in fn("20250103", stock_no="9999")
     assert "查無名稱包含「台積」" in fn("20250103", name="台積")
     assert _tool(reply([], date="20260927"))("20260927") == "查無 20260927 的外資及陸資持股資料"
     assert "請確認該日期為交易日" in _tool({"stat": "很抱歉，沒有符合條件的資料!"})("20260927")

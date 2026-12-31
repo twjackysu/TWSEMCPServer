@@ -2,12 +2,9 @@
 
 from typing import Optional
 from fastmcp import FastMCP
-from utils import TWSEAPIClient
-from toolkit import handle_api_errors
-from utils.taifex import TAIFEX_HEADERS
-
-_INDEX_MARGIN_URL = "https://openapi.taifex.com.tw/v1/IndexFuturesAndOptionsMargining"
-_STOCK_MARGIN_URL = "https://openapi.taifex.com.tw/v1/SingleStockFuturesMargining"
+from utils import TWSEAPIClient, plain
+from toolkit import StockCode, handle_api_errors
+from sources.taifex.openapi import index_margins, stock_futures_margins
 
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
@@ -24,73 +21,42 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         Args:
             contract: 商品名稱（中文），例如「臺股期貨」。留空則顯示全部。
         """
-        data = _client.fetch_json(_INDEX_MARGIN_URL, headers=TAIFEX_HEADERS)
-
-        if not isinstance(data, list) or not data:
+        margins = index_margins(_client)
+        if not margins:
             return "查無股價指數類保證金資料"
-
-        date = data[0].get("Date", "?")
-
+        day = margins[0].date
         if contract:
-            filtered = [x for x in data if contract in x.get("Contract", "")]
-            if not filtered:
-                names = sorted(x.get("Contract", "") for x in data)
-                return f"查無「{contract}」。可用商品：\n" + "\n".join(names)
-            data = filtered
-
-        lines = [f"【股價指數類保證金一覽】{date}\n"]
-        for item in data:
-            name = item.get("Contract", "?")
-            clearing = item.get("ClearingMargin", "-")
-            maintenance = item.get("MaintenanceMargin", "-")
-            initial = item.get("InitialMargin", "-")
-            lines.append(
-                f"▶ {name}\n"
-                f"  結算保證金: {clearing} 元\n"
-                f"  維持保證金: {maintenance} 元\n"
-                f"  原始保證金: {initial} 元"
-            )
-        return "\n".join(lines)
+            matches = [m for m in margins if contract in m.product]
+            if not matches:
+                return f"查無「{contract}」。可用商品：\n" + "\n".join(sorted(m.product for m in margins))
+            margins = matches
+        return "\n".join([f"【股價指數類保證金一覽】{day}\n"] + [
+            f"▶ {m.product}\n"
+            f"  結算保證金: {plain(m.clearing)} 元\n"
+            f"  維持保證金: {plain(m.maintenance)} 元\n"
+            f"  原始保證金: {plain(m.initial)} 元"
+            for m in margins])
 
     @mcp.tool
     @handle_api_errors()
-    def get_stock_futures_margin(stock_code: str = "") -> str:
+    def get_stock_futures_margin(stock_code: StockCode = "") -> str:
         """查詢股票期貨保證金一覽表，顯示各股票期貨的保證金率及分組級距。
-        留空 stock_code 則顯示全部；可輸入股票代號（如 2330）或期貨契約代碼（如 TXF）。
+        留空 stock_code 則顯示全部；可輸入股票代號（如 2330）或期貨契約代碼（如 CDF）。
 
         回傳：各股票期貨的級距分組、結算、維持、原始保證金率
 
         Args:
             stock_code: 股票代號（如 2330）或期貨契約代碼（如 CAF）。留空則顯示全部。
         """
-        data = _client.fetch_json(_STOCK_MARGIN_URL, headers=TAIFEX_HEADERS)
-
-        if not isinstance(data, list) or not data:
+        margins = stock_futures_margins(_client)
+        if not margins:
             return "查無股票期貨保證金資料"
-
-        date = data[0].get("Date", "?")
-
+        day = margins[0].date
         if stock_code:
-            filtered = [
-                x for x in data
-                if stock_code == x.get("UnderlyingSecurityCode", "")
-                or stock_code.upper() == x.get("Contract", "").upper()
-            ]
-            if not filtered:
+            margins = [m for m in margins if stock_code in (m.stock_code, m.contract)]
+            if not margins:
                 return f"查無股票代號或契約代碼「{stock_code}」的股票期貨保證金資料"
-            data = filtered
-
-        lines = [f"【股票期貨保證金一覽】{date}（共 {len(data)} 筆）\n"]
-        for item in data:
-            contract = item.get("Contract", "?")
-            sec_code = item.get("UnderlyingSecurityCode", "?")
-            name = item.get("ContractName", "?")
-            group = item.get("GroupLevel", "?")
-            clearing = item.get("ClearingMarginRate", "-")
-            maintenance = item.get("MaintenanceMarginRate", "-")
-            initial = item.get("InitialMarginRate", "-")
-            lines.append(
-                f"▶ {contract}（{sec_code} {name}）{group}\n"
-                f"  結算保證金率: {clearing}  維持: {maintenance}  原始: {initial}"
-            )
-        return "\n".join(lines)
+        return "\n".join([f"【股票期貨保證金一覽】{day}（共 {len(margins)} 筆）\n"] + [
+            f"▶ {m.contract}（{m.stock_code} {m.name}）{m.group}\n"
+            f"  結算保證金率: {m.clearing_rate}  維持: {m.maintenance_rate}  原始: {m.initial_rate}"
+            for m in margins])

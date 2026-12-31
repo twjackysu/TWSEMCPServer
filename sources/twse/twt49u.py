@@ -21,9 +21,11 @@ from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none
 
 from ..caching import day_cache_ttl
-from ..columns import column_index
+from ..columns import column_index, field_names
+from ..replies import json_object, same_width
 
 TWT49U_URL = "https://www.twse.com.tw/rwd/zh/exRight/TWT49U"
+SOURCE = "TWT49U"
 FIELDS = ("資料日期", "股票代號", "股票名稱", "除權息前收盤價", "除權息參考價", "權值+息值", "權/息", "漲停價格",
           "跌停價格", "開盤競價基準", "減除股利參考價", "最近一次申報每股 (單位)淨值", "最近一次申報每股 (單位)盈餘")
 
@@ -57,22 +59,21 @@ class ExRightReport:
 
 def exright_results(client: TWSEAPIClient, start: date, end: date) -> ExRightReport:
     """Every listed ex-rights / ex-dividend result between ``start`` and ``end`` (inclusive)."""
-    resp = client.fetch_json(
+    resp = json_object(client.fetch_json(
         TWT49U_URL,
         params={"startDate": f"{start:%Y%m%d}", "endDate": f"{end:%Y%m%d}", "response": "json"},
         cache_ttl=day_cache_ttl(f"{end:%Y%m%d}"),
-    )
-    if not isinstance(resp, dict):
-        raise UpstreamFormatError(f"TWT49U 回應不是 JSON 物件：{str(resp)[:120]}")
+    ), SOURCE)
     stat = str(resp.get("stat") or "無回應")
     if stat != "OK" or not resp.get("data"):
         return ExRightReport(stat=stat, results=[])
-    col = column_index(resp.get("fields"), FIELDS, "TWT49U")
+    fields = field_names(resp)
+    col = column_index(fields, FIELDS, SOURCE)
     results = []
-    for r in resp["data"]:
+    for r in same_width(resp["data"], fields, SOURCE):
         day = parse_roc_date(r[col["資料日期"]])
         if day is None:
-            raise UpstreamFormatError(f"TWT49U 資料日期格式已變更：{r[col['資料日期']]!r}")
+            raise UpstreamFormatError(f"{SOURCE} 資料日期格式已變更：{r[col['資料日期']]!r}")
         results.append(ExRightResult(
             day=day,
             code=str(r[col["股票代號"]]).strip(),

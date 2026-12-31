@@ -58,10 +58,10 @@ def scripted_server(*replies):
         server.server_close()
 
 
-def _is_taifex_csv_fallback(url: str, body: str) -> bool:
-    """True when openapi.taifex.com.tw served an endpoint's CSV form instead of JSON.
+def _is_csv(body: str) -> bool:
+    """True when a body is an endpoint's CSV form instead of JSON (or an HTML page).
 
-    That host intermittently answers with the CSV rendering of the same dataset even
+    openapi.taifex.com.tw intermittently answers with the CSV rendering of the same dataset even
     when the request sends ``Accept: application/json``. Measured 2026-08-28: va01 and
     PutCallRatio served CSV for a stretch of minutes and JSON afterwards, while
     MarketDataOfMajorInstitutionalTradersDividedByFuturesAndOptionsBytheDate served CSV
@@ -69,88 +69,59 @@ def _is_taifex_csv_fallback(url: str, body: str) -> bool:
     blocks are per-endpoint and last minutes, so ``--reruns 2 --reruns-delay 5`` does not
     clear them.
 
-    It is the same data in another encoding, not a renamed or dropped field, so it is
+    It is the same data in another encoding, not a renamed or dropped field, so for that host it is
     transient noise rather than the contract break these tests exist to catch.
     """
-    if TAIFEX_OPENAPI_HOST not in url:
-        return False
-    stripped = body.lstrip("﻿").lstrip()
-    if not stripped or stripped[0] in "{[":
-        return False
-    return "," in stripped.splitlines()[0]
+    stripped = body.lstrip("\ufeff").lstrip()
+    return bool(stripped) and stripped[0] not in "{[<" and "," in stripped.splitlines()[0]
+
+
+@contextmanager
+def _skip_if_transient(source: str, taifex_openapi: bool = False):
+    """Skip the test on the upstream's transient failures: 5xx, no connection, a stream cut off mid-transfer, an empty
+    body where JSON was expected, or openapi.taifex.com.tw's CSV form. Everything else propagates — a 4xx, a body in
+    another format, ``UpstreamFormatError`` — because that is what these tests exist to catch.
+    """
+    try:
+        yield
+    except requests.HTTPError as e:
+        if e.response is not None and e.response.status_code >= 500:
+            pytest.skip(f"Upstream server error ({e.response.status_code}): {source}")
+        raise
+    except requests.ConnectionError as e:
+        pytest.skip(f"Cannot reach upstream: {source} — {e}")
+    except requests.exceptions.ChunkedEncodingError as e:
+        pytest.skip(f"Upstream connection dropped mid-response: {source} — {e}")
+    except json.JSONDecodeError as e:
+        # Only a genuinely empty body is a hiccup. A body that fails to parse (e.g. the endpoint started returning
+        # CSV/HTML instead of JSON — see issue #58 for a real occurrence) is a permanent format change.
+        doc = getattr(e, "doc", None) or ""
+        if not doc.strip():
+            pytest.skip(f"Upstream returned an empty body: {source} — {e}")
+        if taifex_openapi and _is_csv(doc):
+            # A site-wide, permanent switch to CSV would still fail: see
+            # test_taifex_api.py::test_openapi_still_serves_json_for_some_endpoint.
+            pytest.skip(f"{TAIFEX_OPENAPI_HOST} served CSV instead of JSON (transient): {source}")
+        raise
 
 
 def fetch_or_skip(url: str, **kwargs):
-    """Fetch URL; skip test on upstream 5xx, empty body, or connection error. 404 still FAILs.
-
-    A response body that parses to valid-but-wrong JSON (renamed/missing/reordered fields)
-    is NOT skipped here — it's returned as-is so the caller's own field assertions run and
-    fail normally. Only genuinely transient conditions are skipped.
-    """
-    try:
+    """The JSON at ``url``; skips on a transient upstream failure."""
+    with _skip_if_transient(url, taifex_openapi=TAIFEX_OPENAPI_HOST in url):
         return TWSEAPIClient.get_instance().fetch_json(url, **kwargs)
-    except requests.HTTPError as e:
-        if e.response is not None and e.response.status_code >= 500:
-            pytest.skip(f"Upstream server error ({e.response.status_code}): {url}")
-        raise
-    except requests.ConnectionError as e:
-        pytest.skip(f"Cannot reach upstream: {url} — {e}")
-    except requests.exceptions.ChunkedEncodingError as e:
-        # Response stream cut off mid-transfer — a network-level failure, not a schema
-        # change, so always transient.
-        pytest.skip(f"Upstream connection dropped mid-response: {url} — {e}")
-    except json.JSONDecodeError as e:
-        # Only skip on a genuinely empty body (upstream hiccup). A non-empty body that
-        # fails to parse (e.g. the endpoint started returning CSV/HTML instead of JSON —
-        # see issue #58 for a real occurrence) is a permanent format change, not a
-        # transient failure, so let it raise and fail the test instead of masking it.
-        doc = getattr(e, "doc", None) or ""
-        if not doc.strip():
-            pytest.skip(f"Upstream returned an empty body: {url} — {e}")
-        if _is_taifex_csv_fallback(url, doc):
-            # Narrow exception to the rule above, scoped to one host. A site-wide,
-            # permanent switch to CSV would still fail: see
-            # test_taifex_api.py::test_openapi_still_serves_json_for_some_endpoint.
-            pytest.skip(f"{TAIFEX_OPENAPI_HOST} served CSV instead of JSON (transient): {url}")
-        raise
 
 
 def gateway_or_skip(gateway, *args, **kwargs):
-    """Call a sources/ gateway with the shared live client; skip on the transient failures
-    ``fetch_or_skip`` skips (5xx, connection failure, truncated stream).
-
-    Everything else propagates — in particular ``UpstreamFormatError``, which is exactly the
-    interface change a gateway contract test exists to catch.
-    """
-    try:
+    """Call a sources/ gateway with the shared live client; skips on a transient upstream failure. A format change
+    (``UpstreamFormatError``) fails the test."""
+    with _skip_if_transient(gateway.__name__, taifex_openapi=gateway.__module__ == "sources.taifex.openapi"):
         return gateway(TWSEAPIClient.get_instance(), *args, **kwargs)
-    except requests.HTTPError as e:
-        if e.response is not None and e.response.status_code >= 500:
-            pytest.skip(f"Upstream server error ({e.response.status_code}) in {gateway.__name__}")
-        raise
-    except requests.ConnectionError as e:
-        pytest.skip(f"Cannot reach upstream in {gateway.__name__} — {e}")
-    except requests.exceptions.ChunkedEncodingError as e:
-        pytest.skip(f"Upstream connection dropped mid-response in {gateway.__name__} — {e}")
 
 
 def fetch_bytes_or_skip(url: str, **kwargs) -> bytes:
-    """``fetch_bytes`` counterpart of ``fetch_or_skip`` for CSV / zip / HTML sources.
-
-    Skips on the same transient conditions (5xx, connection failure, truncated stream,
-    empty body); a 4xx or a body in the wrong format still reaches the caller's
-    assertions and fails.
-    """
-    try:
+    """``fetch_or_skip`` for CSV / zip / HTML sources; an empty body is transient too."""
+    with _skip_if_transient(url):
         body = TWSEAPIClient.get_instance().fetch_bytes(url, **kwargs)
-    except requests.HTTPError as e:
-        if e.response is not None and e.response.status_code >= 500:
-            pytest.skip(f"Upstream server error ({e.response.status_code}): {url}")
-        raise
-    except requests.ConnectionError as e:
-        pytest.skip(f"Cannot reach upstream: {url} — {e}")
-    except requests.exceptions.ChunkedEncodingError as e:
-        pytest.skip(f"Upstream connection dropped mid-response: {url} — {e}")
     if not body.strip():
         pytest.skip(f"Upstream returned an empty body: {url}")
     return body

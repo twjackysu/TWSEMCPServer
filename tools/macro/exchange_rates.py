@@ -33,7 +33,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             end_date: 結束日期 西元 YYYYMMDD（選填，預設到最新）。區間最多回傳 120 個交易日
             currency: 幣別關鍵字（選填），例如 "新台幣"、"NTD"、"JPY"、"人民幣"；可用逗號分隔多個
         """
-        table = exchange_rates(_client)
+        table = exchange_rates(_client, start_date, end_date, last=MAX_DAYS if start_date else DEFAULT_DAYS)
         if table is None:
             return "目前沒有央行匯率資料。"
 
@@ -42,22 +42,12 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         if not picked:
             return f"查無幣別「{currency}」，可用幣別: {', '.join(table.currencies)}"
 
-        days = table.days
-        if start_date:
-            days = [d for d in days if start_date <= f"{d.date:%Y%m%d}" <= (end_date or "99999999")]
-        elif end_date:
-            days = [d for d in days if f"{d.date:%Y%m%d}" <= end_date][-DEFAULT_DAYS:]
-        else:
-            days = days[-DEFAULT_DAYS:]
-        if not days:
-            return f"查無 {start_date}～{end_date or '最新'} 的匯率資料（資料最新至 {table.days[-1].date:%Y%m%d}）"
-        note = ""
-        if len(days) > MAX_DAYS:
-            days = days[-MAX_DAYS:]
-            note = f"，僅顯示最後 {MAX_DAYS} 個交易日"
+        if not table.days:
+            return f"查無 {start_date}～{end_date or '最新'} 的匯率資料（資料最新至 {table.latest:%Y%m%d}）"
+        note = f"，僅顯示最後 {MAX_DAYS} 個交易日" if start_date and table.matched > MAX_DAYS else ""
 
         lines = [f"【中央銀行 主要貿易對手通貨對美元匯率】（資料更新至 {table.last_updated}{note}）"]
-        for d in days:
+        for d in table.days:
             cells = [f"{table.currencies[i]}:{plain(d.rates[i])}" for i in picked if d.rates[i] is not None]
             lines.append(f"{d.date.isoformat()} | " + " | ".join(cells))
         return "\n".join(lines)

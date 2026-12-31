@@ -21,11 +21,11 @@ from decimal import Decimal
 from typing import Dict, List, Optional
 
 from utils.api_client import TWSEAPIClient
-from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
-from ..columns import column_index
+from ..columns import column_index, field_names
+from ..replies import json_object, same_width
 
 MI_QFIIS_URL = "https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS"
 SOURCE = "MI_QFIIS"
@@ -63,24 +63,20 @@ def foreign_holdings(client: TWSEAPIClient, date: str = "") -> Optional[ForeignH
     params = {"response": "json", "selectType": "ALLBUT0999"}
     if date:
         params["date"] = date
-    resp = client.fetch_json(MI_QFIIS_URL, params=params, cache_ttl=day_cache_ttl(date))
-    if not isinstance(resp, dict):
-        raise UpstreamFormatError(f"{SOURCE} 回應不是 JSON 物件：{str(resp)[:120]}")
+    resp = json_object(client.fetch_json(MI_QFIIS_URL, params=params, cache_ttl=day_cache_ttl(date)), SOURCE)
     if resp.get("stat") != "OK":
         return None
     served = str(resp.get("date") or date)
     data = resp.get("data") or []
     if not data:
         return ForeignHoldingDay(date=served, holdings=[])
-    fields = [str(f).strip() for f in resp.get("fields") or []]
+    fields = field_names(resp)
     era = 0 if NAMES["held_shares"][0] in fields else 1
     names = {attr: pair[era] for attr, pair in NAMES.items()}
     col = column_index(fields, ("證券代號", "證券名稱", "發行股數", *names.values()), SOURCE)
     at = {attr: col[name] for attr, name in names.items()}
     holdings = []
-    for r in data:
-        if len(r) != len(fields):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，欄位有 {len(fields)} 個：{r}")
+    for r in same_width(data, fields, SOURCE):
         holdings.append(ForeignHolding(
             code=str(r[col["證券代號"]]).strip(),
             name=str(r[col["證券名稱"]]).strip(),

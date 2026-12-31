@@ -15,13 +15,14 @@ from decimal import Decimal
 from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
-from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none
 
 from ..caching import day_cache_ttl
-from ..columns import column_index
+from ..columns import column_index, field_names
+from ..replies import json_object, same_width
 
 BWIBBU_D_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d"
+SOURCE = "BWIBBU_d"
 FIELDS = ("證券代號", "證券名稱", "收盤價", "殖利率(%)", "股利年度", "本益比", "股價淨值比", "財報年/季")
 
 
@@ -54,13 +55,12 @@ def valuation_ratios(client: TWSEAPIClient, date: str = "") -> ValuationReport:
     params = {"response": "json", "selectType": "ALL"}
     if date:
         params["date"] = date
-    resp = client.fetch_json(BWIBBU_D_URL, params=params, cache_ttl=day_cache_ttl(date))
-    if not isinstance(resp, dict):
-        raise UpstreamFormatError(f"BWIBBU_d 回應不是 JSON 物件：{str(resp)[:120]}")
+    resp = json_object(client.fetch_json(BWIBBU_D_URL, params=params, cache_ttl=day_cache_ttl(date)), SOURCE)
     stat, served, title = (str(resp.get(k) or "") for k in ("stat", "date", "title"))
     if stat != "OK" or not resp.get("data"):
         return ValuationReport(stat=stat, date=served, title=title, valuations=[])
-    col = column_index(resp.get("fields"), FIELDS, "BWIBBU_d")
+    fields = field_names(resp)
+    col = column_index(fields, FIELDS, SOURCE)
     valuations = [
         Valuation(
             code=str(r[col["證券代號"]]).strip(),
@@ -72,6 +72,6 @@ def valuation_ratios(client: TWSEAPIClient, date: str = "") -> ValuationReport:
             pb=decimal_or_none(r[col["股價淨值比"]]),
             fiscal=str(r[col["財報年/季"]]).strip(),
         )
-        for r in resp["data"]
+        for r in same_width(resp["data"], fields, SOURCE)
     ]
     return ValuationReport(stat=stat, date=served, title=title, valuations=valuations)

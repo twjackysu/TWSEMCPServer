@@ -14,6 +14,8 @@ from fastmcp import Client
 from pydantic import TypeAdapter
 
 import server
+from sources.mops.dividends import QUERY_TYPES
+from sources.taifex.openapi import MONTHLY_STATISTICS
 from toolkit import RequiredTradingDate, TradingDate
 from toolkit.params import DATE_PATTERN
 from tools.analytics import screening
@@ -24,7 +26,7 @@ from tools.macro import ndc_indicators
 from tools.mops import dividend, investor_conference, major_news, treasury_guarantees
 from tools.otc import institutional_summary
 from tools.taifex import intraday, trading_statistics
-from utils import institutional
+from utils import institutional, taifex
 
 pytestmark = pytest.mark.offline
 
@@ -78,6 +80,18 @@ def _tools():
     ("get_stock_valuation_ratios", {"limit": "many"}, "limit 必須是整數（收到 'many'）"),
     ("get_stock_valuation_ratios", {"bogus": 1}, "沒有 bogus 這個參數"),
     ("get_shareholding_distribution", {"weeks": 2}, "缺少必填參數 code"),
+    ("get_options_delta", {"call_put": "C"}, "call_put 只能是 （留空）、買權、賣權、CALL、PUT（收到 'C'）"),
+    ("get_technical_indicators", {"code": "2330", "days": 61}, "days 不可大於 60（收到 61）"),
+    ("get_company_income_statement", {"code": "2330", "year": "2026", "season": 5}, "season 不可大於 4（收到 5）"),
+    ("get_twse_events", {"top": -1}, "top 不可小於 0（收到 -1）"),
+    # MOPS 的年、月：以前是英文的 invalid literal for int()
+    ("get_company_income_statement", {"code": "2330", "year": "2025Q1", "season": 1},
+     "year 必須是年度，西元（例如 2025）或民國（例如 114）皆可（收到 '2025Q1'）"),
+    ("get_investor_conferences", {"year": ""}, "year 必須是年度"),
+    ("get_company_board_shareholdings", {"code": "2330", "year": "2026", "month": "一月"}, "month 必須是 1～12（收到 '一月'）"),
+    ("get_company_monthly_revenue", {"code": "2330", "start_month": "2026-01"},
+     "start_month 月份格式錯誤，請使用西元 YYYYMM，例如 \"202601\"（收到 '2026-01'）"),
+    ("get_etf_holdings", {"code": "0050", "period": "202613"}, "period 月份格式錯誤"),
     # 日期一律是西元 YYYYMMDD（toolkit.TradingDate）；轉成民國或 TPEx 格式是各工具的事
     ("get_stock_history", {"stock_no": "2330", "date": "2026-09"},
      "date 日期格式錯誤，請使用西元 YYYYMMDD，例如 \"20260930\"（收到 '2026-09'）"),
@@ -168,6 +182,19 @@ def _date_parameters():
     return asyncio.run(run())
 
 
+def test_every_stock_code_parameter_is_cleaned_before_the_tool_runs():
+    """「2330 」「00679b」不可因為空白或小寫而查無；新工具忘了用 StockCode 會在這裡失敗。"""
+    async def run():
+        return [(tool.name, name, param.annotation) for tool in await server.mcp.list_tools()
+                for name, param in inspect.signature(tool.fn).parameters.items()
+                if name in ("code", "stock_no", "stock_code")]
+    params = asyncio.run(run())
+    assert len(params) >= 80
+    raw = [f"{tool}.{name}" for tool, name, annotation in params
+           if TypeAdapter(annotation).validate_python(" 00679b ") != "00679B"]
+    assert not raw, raw
+
+
 def test_every_date_parameter_accepts_valid_dates():
     """改成 TradingDate 之後，每支工具的每個日期參數都仍接受合法的西元日期（含閏日），可留空的也接受留空。"""
     params = _date_parameters()
@@ -218,9 +245,12 @@ def test_enumerations_reach_the_schema():
     (screening.SortBy, screening.SORTS),
     (ndc_indicators.Table, ndc_indicators.CYCLE_TABLES),
     (exright_day_trading_indices.IndexCategory, exright_day_trading_indices.INDEX_CATEGORIES),
-    (trading_statistics.Market, trading_statistics._MONTHLY_STATS_URLS),
+    (trading_statistics.Market, trading_statistics.MARKETS),
+    (trading_statistics.Market, MONTHLY_STATISTICS),
     (intraday.Session, intraday.SESSIONS),
-    (dividend.YearType, dividend.YEAR_TYPES),
+    (taifex.CallPut, {"": None, **taifex.CALL_PUT_SIDES}),
+    (dividend.YearType, dividend.YEAR_TYPE_LABELS),
+    (dividend.YearType, QUERY_TYPES),
     (investor_conference.Market, investor_conference.MARKETS),
     (treasury_guarantees.Market, treasury_guarantees.MARKETS),
     (major_news.Market, {"": None, **major_news.MARKET_LABELS}),

@@ -1,8 +1,10 @@
 """Data formatting utilities."""
 
 from decimal import Decimal
-from typing import Any, Callable, List, Sequence, TypeVar, Union
+from typing import Any, Callable, List, Optional, Sequence, TypeVar, Union
 from .constants import (
+    MSG_NO_DATA,
+    MSG_NO_DATA_FOR_CODE,
     MSG_TOTAL_RECORDS,
     MSG_NO_MATCHING_DATA,
     DEFAULT_DISPLAY_LIMIT,
@@ -50,6 +52,18 @@ def format_multiple_records(records: List[TWSEDataItem], separator: str = "-" * 
             formatted_items.append(separator)
     
     return "\n".join(formatted_items)
+
+def format_records_or_no_data(records: List[TWSEDataItem], data_type: str) -> str:
+    """``format_multiple_records``, or MSG_NO_DATA when the source has none (never an empty reply)."""
+    return format_multiple_records(records) if records else MSG_NO_DATA.format(data_type=data_type)
+
+
+def format_record_or_no_data(record: Optional[TWSEDataItem], code: str, data_type: str) -> str:
+    """Every field of ``code``'s row, or MSG_NO_DATA_FOR_CODE when the source has no row for it."""
+    if not record:
+        return MSG_NO_DATA_FOR_CODE.format(query_target=f"代號 {code} ", data_type=data_type)
+    return format_properties_with_values_multiline(record)
+
 
 def is_empty_or_na(value: str | None) -> bool:
     """
@@ -120,6 +134,34 @@ def format_meaningful_fields_only(item: TWSEDataItem, exclude_fields: Union[str,
     return format_properties_with_values_multiline(meaningful_data)
 
 
+def format_titled_list(
+    rows: Sequence[T],
+    title: str,
+    line: Callable[[T], str],
+    limit: int = DEFAULT_DISPLAY_LIMIT,
+    offset: int = 0,
+    *,
+    data_type: str = "",
+    note: str = "",
+    unit: str = "筆",
+    preface: str = "",
+) -> str:
+    """One page of ``rows`` under a 【title】, one ``line(row)`` each.
+
+    "【title】（共 N 筆，note，顯示第 a–b 筆）", a blank line, the lines, and "... 還有 N 筆，使用 offset=X
+    查看更多" when more follow. ``data_type`` (default: ``title``) names the data in the reply for an offset past the
+    last row; ``preface`` goes between the title and the rows. Say "查無…" before calling this when there are no rows.
+    """
+    paged = Page(limit, offset).take(rows)
+    if paged.past_end:
+        return paged.out_of_range(data_type or title)
+    about = "，".join(part for part in (f"共 {paged.total} {unit}", note, paged.span(unit)) if part)
+    lines = [f"【{title}】（{about}）\n", *([preface] if preface else []), *(line(row) for row in paged.rows)]
+    if paged.more(unit):
+        lines.append("\n" + paged.more(unit))
+    return "\n".join(lines)
+
+
 def format_list_response(
     data: Sequence[T],
     data_type: str,
@@ -188,6 +230,14 @@ def plain(value, blank: str = "-") -> str:
     if value is None:
         return blank
     return f"{value:f}" if isinstance(value, Decimal) else str(value)
+
+
+def fixed(value: Optional[float], digits: int = 2, *, signed: bool = False, suffix: str = "") -> str:
+    """A number we worked out ourselves, rounded: thousands separators, ``digits`` decimals, "-" for None.
+
+    1234.567 → "1,234.57"; signed: 0.5 → "+0.50"; suffix "%": 3.2 → "3.20%".
+    """
+    return "-" if value is None else f"{value:{'+' if signed else ''},.{digits}f}{suffix}"
 
 
 def truncate(text: str, n: int = 100) -> str:

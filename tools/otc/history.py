@@ -11,15 +11,56 @@ from typing import Optional
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from utils import TWSEAPIClient, format_list_response, printed, DEFAULT_DISPLAY_LIMIT
-from toolkit import Limit, Offset, RequiredTradingDate, TradingDate, handle_api_errors
+from toolkit import Limit, Offset, RequiredTradingDate, StockCode, TradingDate, handle_api_errors, select_stocks
 from utils.date_helper import roc_date
 from utils.institutional import SIDES, SORT_LABELS, Investor, Side, rank
+from sources.institutional import InstitutionalFlow, Trades
 from sources.tpex.insti_daily import tpex_flows
-from sources.tpex.margin_balance import otc_margin_balances
+from sources.tpex.margin_balance import OtcMarginBalance, OtcMarginDay, otc_margin_balances
 from sources.tpex.trading_stock import trading_stock_month
 
 # insti/dailyTrade sect: EW 不含權證、牛熊證；EE 上櫃 ETF；AL 所有證券；或兩碼產業代碼
 OTC_SECTS = {"": "EW", "stock": "EW", "etf": "EE", "all": "AL"}  # stock = EW minus 00-prefixed ETFs
+
+
+def otc_sect(category: str) -> Optional[str]:
+    """insti/dailyTrade ``sect`` for a category: a key of OTC_SECTS or a two-character industry code."""
+    category = category.strip().lower()
+    if category in OTC_SECTS:
+        return OTC_SECTS[category]
+    return category.upper() if re.fullmatch(r"[0-9a-z]{2}", category) else None
+
+
+def _net(trades: Optional[Trades]) -> str:
+    return "-" if trades is None else f"{trades.net:,}"
+
+
+def format_flow(f: InstitutionalFlow) -> str:
+    return (
+        f"{f.code} {f.name} | 外資:{f.foreign.net:,}（不含自營商 {_net(f.foreign_ex_dealer)}，"
+        f"外資自營商 {_net(f.foreign_dealer)}）| 投信:{f.trust.net:,} | 自營商:{f.dealer.net:,}"
+        f"（自行 {_net(f.dealer_self)}，避險 {_net(f.dealer_hedge)}）| 三大法人合計:{f.total_net:,}\n"
+    )
+
+
+def format_balance(b: OtcMarginBalance) -> str:
+    m, s = b.margin, b.short
+    return (
+        f"{b.code} {b.name} | 融資: 前日{printed(m.previous)} 買{printed(m.buy)} 賣{printed(m.sell)} "
+        f"現償{printed(m.repaid)} 餘額{printed(m.balance)} 使用率{printed(m.usage)}% 限額{printed(m.limit)} | "
+        f"融券: 前日{printed(s.previous)} 賣{printed(s.sell)} 買{printed(s.buy)} 券償{printed(s.repaid)} "
+        f"餘額{printed(s.balance)} 使用率{printed(s.usage)}% | 資券相抵{printed(b.offset)}"
+        + (f" | 備註:{b.note}" if b.note else "")
+        + "\n"
+    )
+
+
+def format_totals(day: OtcMarginDay) -> str:
+    return "全市場合計: " + " / ".join(
+        f"{t.label} 資餘額{printed(t.margin_balance)}"
+        + (f" 券餘額{printed(t.short_balance)}" if t.short_balance is not None else "")  # 融資金那列沒有券餘額
+        for t in day.totals
+    )
 
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
@@ -28,9 +69,9 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
     @mcp.tool
     @handle_api_errors(use_code_param=True)
-    def get_otc_stock_history(code: str, date: RequiredTradingDate) -> str:
+    def get_otc_stock_history(code: StockCode, date: RequiredTradingDate) -> str:
         """查詢上櫃個股「指定月份」的每日成交資訊（日K／K線、歷史股價：開高低收、成交量值）。
-        與 get_otc_daily（OpenAPI，僅最新一日）不同，可回溯任意過去月份。
+        與 get_otc_daily（單日收盤行情，可看整個市場）不同，這是單一股票整月的走勢，可查任意過去月份。
         上市股票請改用 get_stock_history。
 
         回傳：當月每個交易日的日期、成交張數、成交仟元、開盤、最高、最低、收盤、漲跌、筆數
@@ -39,7 +80,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             code: 上櫃股票代號，例如 "6488"
             date: 該月任一天，格式 西元 YYYYMMDD，例如 "20260801"（會回傳 2026 年 8 月整月）
         """
-        month = trading_stock_month(_client, code.strip(), int(date[:4]), int(date[4:6]))
+        month = trading_stock_month(_client, code, int(date[:4]), int(date[4:6]))
         if month is None:
             return f"查無上櫃股票 {code} 在 {date[:6]} 的成交資料（請確認為上櫃股票代號，上市股票請用 get_stock_history）"
 
@@ -54,7 +95,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
     @mcp.tool
     @handle_api_errors()
-    def get_otc_institutional(date: TradingDate = "", stock_no: str = "", name: str = "", category: str = "",
+    def get_otc_institutional(date: TradingDate = "", stock_no: StockCode = "", name: str = "", category: str = "",
                               sort_by: Investor = "total", side: Side = "abs",
                               limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢上櫃個股三大法人買賣超（單位：股）：可查單一股票，或做排行（例如上櫃外資買超前 20 名）。
@@ -78,38 +119,25 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             limit: 回傳筆數上限（預設 50）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        sect = OTC_SECTS.get(category.strip().lower())
-        if sect is None:
-            sect = category.strip().upper() if re.fullmatch(r"[0-9A-Za-z]{2}", category.strip()) else None
+        sect = otc_sect(category)
         if sect is None:
             raise ToolError("category 必須留空，或是 stock、etf、all、產業代碼（例如 24）")
         report = tpex_flows(_client, sect, date)
         if report is None:
             return f"查無 {date or '最新交易日'} 的上櫃三大法人資料，請確認該日期為交易日（非假日或週末）及 category"
         day = report.date or date or "最新交易日"
-        flows = report.flows
-        if stock_no:
-            flows = [f for f in flows if f.code == stock_no.strip()]
-        if name:
-            flows = [f for f in flows if name in f.name]
+        flows = select_stocks(report.flows, stock_no, name)
         if category.strip().lower() == "stock":
             flows = [f for f in flows if not f.code.startswith("00")]
         if not stock_no:
             flows = rank(flows, lambda f: f.net(sort_by), side)
 
-        def fmt(f):
-            return (
-                f"{f.code} {f.name} | 外資:{f.foreign.net:,}（不含自營商 {f.foreign_ex_dealer.net:,}，"
-                f"外資自營商 {f.foreign_dealer.net:,}）| 投信:{f.trust.net:,} | 自營商:{f.dealer.net:,}"
-                f"（自行 {f.dealer_self.net:,}，避險 {f.dealer_hedge.net:,}）| 三大法人合計:{f.total_net:,}\n"
-            )
-
         order = "" if stock_no else f"，依{SORT_LABELS[sort_by]}{SIDES[side]}排序"
-        return format_list_response(flows, f" {day} 上櫃三大法人買賣超（單位：股{order}）", fmt, limit, offset)
+        return format_list_response(flows, f" {day} 上櫃三大法人買賣超（單位：股{order}）", format_flow, limit, offset)
 
     @mcp.tool
     @handle_api_errors()
-    def get_otc_margin_balance(date: TradingDate = "", stock_no: str = "", name: str = "",
+    def get_otc_margin_balance(date: TradingDate = "", stock_no: StockCode = "", name: str = "",
                                limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢上櫃股票融資融券餘額：預設最新交易日，也可回溯任意過去交易日。
         上市股票請改用 get_margin_balance。
@@ -128,26 +156,9 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         if not report.balances:
             return f"查無 {date or '最新交易日'} 的上櫃融資融券資料，請確認該日期為交易日（非假日或週末）"
         day = report.date or date or "最新交易日"
-        rows = [b for b in report.balances
-                if (not stock_no or b.code == stock_no.strip()) and (not name or name in b.name)]
+        rows = select_stocks(report.balances, stock_no, name)
 
-        def fmt(b):
-            m, s = b.margin, b.short
-            return (
-                f"{b.code} {b.name} | 融資: 前日{printed(m.previous)} 買{printed(m.buy)} 賣{printed(m.sell)} "
-                f"現償{printed(m.repaid)} 餘額{printed(m.balance)} 使用率{printed(m.usage)}% 限額{printed(m.limit)} | "
-                f"融券: 前日{printed(s.previous)} 賣{printed(s.sell)} 買{printed(s.buy)} 券償{printed(s.repaid)} "
-                f"餘額{printed(s.balance)} 使用率{printed(s.usage)}% | 資券相抵{printed(b.offset)}"
-                + (f" | 備註:{b.note}" if b.note else "")
-                + "\n"
-            )
-
-        body = format_list_response(rows, f" {day} 上櫃融資融券餘額（單位：張）", fmt, limit, offset)
-        # 合計張數、融資金額（summary）只在未篩選個股時附上；融資金那列沒有券餘額
+        body = format_list_response(rows, f" {day} 上櫃融資融券餘額（單位：張）", format_balance, limit, offset)
         if report.totals and not stock_no and not name:
-            body += "\n\n全市場合計: " + " / ".join(
-                f"{t.label} 資餘額{printed(t.margin_balance)}"
-                + (f" 券餘額{printed(t.short_balance)}" if t.short_balance is not None else "")
-                for t in report.totals
-            )
+            body += "\n\n" + format_totals(report)
         return body

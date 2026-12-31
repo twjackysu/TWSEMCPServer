@@ -50,9 +50,18 @@ def test_limit_and_offset_page_through_the_sorted_rows(tool):
     assert "offset=5 已超出範圍" in tool(offset=5)
 
 
+def test_companies_without_a_figure_go_last_in_both_directions():
+    """每季約 5 家沒有純益率；遞增時空值不可排在第一名."""
+    rows = [{**ROWS[0], "公司代號": code, NET: value}
+            for code, value in (("A", "3.0"), ("B", ""), ("C", "-1,200.50"), ("D", "N/A"), ("E", "900.0"))]
+    fn = register_module_tools(financials, OfflineClient({"/opendata/t187ap17_L": rows}))[
+        "get_company_profitability_analysis_summary"]
+    assert _codes(fn(order_direction="asc")) == ["C", "A", "E", "B", "D"]
+    assert _codes(fn(order_direction="desc")) == ["E", "A", "C", "B", "D"]
+
+
 @pytest.mark.parametrize("args, message", [
-    ({"limit": 101}, "limit 必須介於 1～100（收到 101）"),
-    ({"limit": 0}, "limit 必須介於 1～100（收到 0）"),
+    ({"limit": 0}, "limit 必須介於 1 以上（收到 0）"),
     ({"offset": -1}, "offset 不可為負數（收到 -1）"),
 ])
 def test_bad_paging_arguments_are_errors_not_clamped(tool, args, message):

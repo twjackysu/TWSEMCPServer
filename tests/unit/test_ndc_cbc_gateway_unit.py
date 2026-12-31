@@ -101,6 +101,15 @@ def test_exchange_rates_days_and_missing_quotes():
     assert exchange_rates(_cbc(cbc_reply(rows=()))) is None
 
 
+def test_exchange_rates_parses_only_the_requested_days():
+    unreadable = ["20100104", "N/A", "N/A", "N/A", "N/A", "N/A"]  # 不在要求的期間內，不該被解析
+    client = _cbc(cbc_reply(rows=(FIRST_DAY, unreadable, LAST_DAY)))
+    newest = exchange_rates(client, last=1)
+    assert [d.date for d in newest.days] == [date(2026, 9, 30)] and (newest.matched, newest.latest) == (3, date(2026, 9, 30))
+    assert [d.date for d in exchange_rates(client, end="20091231").days] == [date(1993, 1, 5)]
+    assert exchange_rates(client, start="20270101").days == []
+
+
 def test_exchange_rates_format_changes_raise():
     with pytest.raises(UpstreamFormatError, match="結構已變更"):
         exchange_rates(_cbc({"meta": {}, "data": {"rows": []}}))

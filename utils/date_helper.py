@@ -4,10 +4,18 @@ Taiwan uses the ROC calendar where year = AD year - 1911.
 TWSE legacy APIs return dates in ROC format (e.g., "114/01/02" for 2025-01-02).
 """
 
+import calendar
 from datetime import date, datetime, timedelta, timezone
-from typing import Optional
+from typing import List, Optional, Tuple
+
+from .errors import InvalidArgument
 
 _TAIPEI = timezone(timedelta(hours=8))
+
+# How many calendar days a walk back to "the latest day with data" covers, today included. The longest
+# closure is Lunar New Year: in 2026 the market traded on 02-11 and next on 02-23, so before the 02-23 data
+# is published the latest day is the 13th one looked at.
+LATEST_LOOKBACK_DAYS = 15
 
 
 def taipei_today() -> datetime:
@@ -45,6 +53,33 @@ def slash_date(ymd: str) -> str:
     return f"{ymd[:4]}/{ymd[4:6]}/{ymd[6:]}"
 
 
+def month_bounds(ymd: str) -> Tuple[str, str]:
+    """'20240210' → ('20240201', '20240229'): the first and last day of its month."""
+    last = calendar.monthrange(int(ymd[:4]), int(ymd[4:6]))[1]
+    return f"{ymd[:6]}01", f"{ymd[:6]}{last:02d}"
+
+
+def month_span(start: str, end: str, max_months: int) -> List[Tuple[int, int]]:
+    """Every (year, month) from ``start`` to ``end`` (YYYYMM; ``end`` "" means ``start``), oldest first.
+
+    ``InvalidArgument`` for a value that is not a month, a start after the end, or a span over ``max_months``.
+    """
+    try:
+        # strptime alone would read "20261" + "01" as 2026-10-01
+        first, last = (datetime.strptime(f"{ym[:4]}-{ym[4:]}-01", "%Y-%m-%d") for ym in (start, end or start))
+        if len(start) != 6 or len(end or start) != 6:
+            raise ValueError
+    except ValueError:
+        raise InvalidArgument("月份格式錯誤，請使用 YYYYMM（西元），例如 \"202601\"") from None
+    count = (last.year - first.year) * 12 + last.month - first.month + 1
+    if count < 1:
+        raise InvalidArgument("起始月份不可晚於結束月份")
+    if count > max_months:
+        raise InvalidArgument(f"查詢區間最多 {max_months} 個月（目前 {count} 個月），請縮小範圍")
+    months = range(first.year * 12 + first.month - 1, last.year * 12 + last.month)
+    return [(m // 12, m % 12 + 1) for m in months]
+
+
 def parse_roc_date(text: str) -> Optional[date]:
     """'115/09/01' or '115年09月01日' → date(2026, 9, 1); None when it is not such a date."""
     parts = str(text).replace("年", "/").replace("月", "/").replace("日", "").strip().split("/")
@@ -79,30 +114,3 @@ def roc_to_ad(roc_date: str) -> str:
 
     ad_year = roc_year + 1911
     return f"{ad_year}-{month}-{day}"
-
-
-def ad_to_roc(ad_date: str) -> str:
-    """
-    Convert AD date to ROC date.
-
-    Args:
-        ad_date: AD date string, e.g. "2025-01-02" or "20250102"
-
-    Returns:
-        ROC date string in "YYY/MM/DD" format, e.g. "114/01/02"
-    """
-    ad_date = ad_date.strip()
-
-    if "-" in ad_date:
-        parts = ad_date.split("-")
-        ad_year = int(parts[0])
-        month = parts[1]
-        day = parts[2]
-    else:
-        # Format: "20250102"
-        ad_year = int(ad_date[:4])
-        month = ad_date[4:6]
-        day = ad_date[6:8]
-
-    roc_year = ad_year - 1911
-    return f"{roc_year}/{month}/{day}"

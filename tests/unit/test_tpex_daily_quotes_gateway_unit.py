@@ -91,13 +91,13 @@ def _tool(reply):
 
 def test_tool_prints_the_same_lines_as_before_the_gateway():
     text = _tool(REPLY)("20250103")
-    assert " 20250103 上櫃股票及 ETF收盤行情（成交量值不含定價交易）" in text
+    assert text.startswith("【20250103 上櫃股票及 ETF收盤行情】（共 2 筆，成交量值不含定價交易）\n")
     assert ("5274 信驊 | 收: 4,545.00 | 漲跌: +60.00 | 開: 4,500.00 | 高: 4,560.00 | 低: 4,480.00 | 量: 312,000 | "
             "金額: 1,416,630,000 | 筆數: 1,234 | 最後買/賣: 4,540.00/4,545.00\n") in text
     assert ("6741 91APP*-KY | 收: ---- | 漲跌: --- | 開: ---- | 高: ---- | 低: ---- | 量: 0 | 金額: 0 | 筆數: 0 | "
-            "最後買/賣: 88.00/89.00\n") in text
+            "最後買/賣: 88.00/89.00") in text
 
 
 def test_tool_shows_the_last_ask_before_2020_04_30_not_the_shares_issued():
     text = _tool(OLD_REPLY)("20150105", stock_no="01006T")
-    assert "| 漲跌: - 0.19 |" in text and "最後買/賣: 7.97/8.00\n" in text and "247,000,000" not in text
+    assert "| 漲跌: - 0.19 |" in text and text.endswith("最後買/賣: 7.97/8.00") and "247,000,000" not in text

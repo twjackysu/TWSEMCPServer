@@ -11,30 +11,22 @@ from datetime import date
 
 import pytest
 
+from sources.mops.dividends import dividend_history
 from sources.mops.financial_statements import financial_statement
 from sources.mops.insiders import board_holdings, insider_changes
 from sources.mops.investor_conference import investor_conferences
 from sources.mops.major_news import company_news, market_news, news_detail
 from sources.mops.t35sc09 import treasury_buybacks
-from tests.helpers import fetch_or_skip, fetch_bytes_or_skip, gateway_or_skip
-from tools.mops.dividend import KEY_COLUMNS
+from tests.helpers import fetch_bytes_or_skip, gateway_or_skip
 from sources.mops.monthly_revenue import CURRENT_MONTH_LABEL, monthly_revenue
 from utils.mops import (
-    MOPS_API_BASE,
     MOPS_LEGACY_BASE,
     MOPS_LEGACY_HIDDEN_FIELDS,
-    leaf_titles,
 )
 
 FIXED_STOCK = "2330"
 FIXED_ROC_YEAR = "114"   # 2025，已公告完畢的歷史年度
 FIXED_SEASON = "2"
-
-
-def _mops(api_name: str, body: dict) -> dict:
-    resp = fetch_or_skip(f"{MOPS_API_BASE}/{api_name}", json_body=body)
-    assert isinstance(resp, dict) and "code" in resp, f"{api_name} 回應外層結構已變更: {resp!r:.300}"
-    return resp
 
 
 class TestFinancialStatementsGateway:
@@ -73,36 +65,19 @@ class TestMonthlyRevenueGateway:
         assert report is not None and report.period is not None, "最新月份查詢不再回傳 yymm"
 
 
-class TestDividendHistoryAPI:
-    """t05st09_2：tool 以 KEY_COLUMNS 的欄名（非位置）查找欄位。"""
+class TestDividendGateway:
+    """t05st09_2 只透過 sources/mops/dividends.py 讀：普通股與特別股兩段表格，欄位依 titles 攤平後的欄名取，欄名改了或
+    列寬與 titles 不符時 gateway 丟 UpstreamFormatError。"""
 
-    @pytest.mark.parametrize("query_type", ["1", "2"])
-    def test_common_stock_table_has_key_columns(self, query_type):
-        resp = _mops("t05st09_2", {
-            "companyId": FIXED_STOCK,
-            "dataType": "2",
-            "firstYear": "113",
-            "lastYear": FIXED_ROC_YEAR,
-            "queryType": query_type,
-        })
-        assert str(resp["code"]) == "200", f"queryType={query_type} 查詢失敗: {resp.get('message')}"
-        section = resp["result"].get("commonStock") or {}
-        names = leaf_titles(section.get("titles", []))
-        missing = [c for c in KEY_COLUMNS if c not in names]
-        assert not missing, f"commonStock.titles 缺少 tool 使用的欄位: {missing}\n實際: {names}"
-        rows = section.get("data")
-        assert isinstance(rows, list) and rows, "commonStock.data 不是非空 list"
-        assert all(len(r) == len(names) for r in rows), "commonStock.data 列寬與 titles 不符"
+    @pytest.mark.parametrize("year_type", ["dividend", "board"])
+    def test_common_stock_parses(self, year_type):
+        history = gateway_or_skip(dividend_history, FIXED_STOCK, 113, int(FIXED_ROC_YEAR), year_type)
+        assert history is not None and history.common, f"{year_type}：{FIXED_STOCK} 應有股利資料"
 
-    def test_special_stock_section_exists(self):
-        resp = _mops("t05st09_2", {
-            "companyId": FIXED_STOCK, "dataType": "2", "firstYear": FIXED_ROC_YEAR,
-            "lastYear": FIXED_ROC_YEAR, "queryType": "2",
-        })
-        special = resp["result"].get("specialStock")
-        assert isinstance(special, dict) and "titles" in special and "data" in special, (
-            f"result.specialStock 結構已變更: {special!r:.200}"
-        )
+    def test_preferred_stock_parses(self):
+        history = gateway_or_skip(dividend_history, "2882", 113, 113)
+        assert history is not None and history.preferred, "2882 民國113年應有特別股股利資料"
+        assert history.preferred[0].stock.startswith("2882"), f"特別股代號/名稱 格式已變更：{history.preferred[0].stock}"
 
 
 class TestInvestorConferenceGateway:

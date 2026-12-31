@@ -6,7 +6,7 @@ description) lives here once.
 """
 
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, List, Optional, Sequence
 
 from fastmcp import FastMCP
 
@@ -17,11 +17,12 @@ from utils import (
     DEFAULT_DISPLAY_LIMIT,
     format_list_response,
     format_properties_with_values_multiline,
+    has_meaningful_data,
 )
 from utils.types import DataFormatter, TWSEDataItem
 
 from .decorators import handle_api_errors
-from .params import Limit, Offset
+from .params import Limit, Offset, StockCode
 
 
 @dataclass(frozen=True)
@@ -39,8 +40,8 @@ class CompanyToolSpec:
 class ListToolSpec:
     """A tool that lists an endpoint's rows: optional ``name`` keyword filter, then pagination.
 
-    The MCP description is ``summary`` plus a generated Args section (``name`` when
-    ``filter_field`` is set, then ``limit`` / ``offset``).
+    ``description`` is the tool's docstring: ``summary`` plus a generated Args section (``name`` when
+    ``filter_field`` is set, then ``limit`` / ``offset``), which FastMCP turns into the parameters' descriptions.
     """
 
     endpoint: str
@@ -56,17 +57,22 @@ class ListToolSpec:
     filter_field: Optional[str] = None
     # How the ``name`` argument is described to the model
     name_hint: str = "名稱關鍵字（選填）"
-    # Applied to every row before filtering, for sources whose rows need repairing first
-    normalize: Optional[Callable[[TWSEDataItem], TWSEDataItem]] = None
+    # Applied to the source's rows before the name filter: repair them, drop the ones that say nothing, merge duplicates
+    prepare: Optional[Callable[[Sequence[TWSEDataItem]], List[TWSEDataItem]]] = None
 
     @property
     def description(self) -> str:
-        lines = [self.summary, "", "        Args:"]
+        lines = [self.summary, "", "Args:"]
         if self.filter_field:
-            lines.append(f"            name: {self.name_hint}")
-        lines.append(f"            limit: 回傳筆數上限（預設 {DEFAULT_DISPLAY_LIMIT}）")
-        lines.append("            offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）")
+            lines.append(f"    name: {self.name_hint}")
+        lines.append(f"    limit: 回傳筆數上限（預設 {DEFAULT_DISPLAY_LIMIT}）")
+        lines.append("    offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）")
         return "\n".join(lines)
+
+
+def with_values(*fields: str) -> Callable[[Sequence[TWSEDataItem]], List[TWSEDataItem]]:
+    """A ``ListToolSpec.prepare`` that keeps the rows with a value (not blank, not N/A) in any of ``fields``."""
+    return lambda rows: [row for row in rows if has_meaningful_data(row, list(fields))]
 
 
 def create_company_tool(
@@ -77,7 +83,7 @@ def create_company_tool(
     """Register ``spec`` as a company lookup tool and return the registered function."""
     _client = client or TWSEAPIClient.get_instance()
 
-    def tool_fn(code: str) -> str:
+    def tool_fn(code: StockCode) -> str:
         data = _client.fetch_company_data(spec.endpoint, code)
         if not data:
             return MSG_NO_DATA_FOR_CODE.format(
@@ -100,12 +106,12 @@ def create_list_tool(
     _client = client or TWSEAPIClient.get_instance()
 
     def _render(data, filter_value: str, limit: int, offset: int) -> str:
+        if spec.prepare:
+            data = spec.prepare(data)
         if not data:
             return MSG_NO_DATA.format(data_type=spec.empty_data_type)
-        if spec.normalize:
-            data = [spec.normalize(d) for d in data]
         if spec.filter_field and filter_value:
-            data = [d for d in data if filter_value in d.get(spec.filter_field, "")]
+            data = [d for d in data if filter_value in (d.get(spec.filter_field) or "")]
         return format_list_response(data, spec.label, spec.formatter, limit=limit, offset=offset)
 
     def with_name_filter(name: str = "", limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
@@ -116,9 +122,8 @@ def create_list_tool(
 
     # The signature is the tool's schema: a `name` parameter only where the spec filters on a field.
     tool_fn: Callable[..., str] = with_name_filter if spec.filter_field else without_name_filter
-    description = spec.description
     tool_fn.__name__ = spec.name
-    tool_fn.__doc__ = description
+    tool_fn.__doc__ = spec.description
     decorated = handle_api_errors()(tool_fn)
-    mcp.tool(name=spec.name, description=description)(decorated)
+    mcp.tool(name=spec.name)(decorated)
     return decorated

@@ -18,9 +18,12 @@ and months are space-padded; months are "202611" or weekly "202610W4", and a cal
 import io
 import re
 import zipfile
-from typing import List, NamedTuple
+import zlib
+from contextlib import contextmanager
+from sys import intern
+from typing import Dict, Iterator, List, NamedTuple, Tuple
 
-from utils.api_client import TWSEAPIClient
+from utils.api_client import TWSEAPIClient, is_zip
 from utils.errors import UpstreamFormatError
 from utils.taifex import TAIFEX_DOWNLOAD_BASE, TAIFEX_HEADERS
 
@@ -48,54 +51,59 @@ class Trade(NamedTuple):
 def trading_days(client: TWSEAPIClient) -> List[str]:
     """The YYYYMMDD days the download page offers, newest first. Raises ``UpstreamFormatError`` when it links
     none (a redesigned page)."""
-    page = client.fetch_bytes(PAGE_URL, headers=TAIFEX_HEADERS, timeout=60, cache_ttl=PAGE_CACHE_TTL)
+    page = client.fetch_bytes(PAGE_URL, headers=TAIFEX_HEADERS, timeout=60, cache_ttl=PAGE_CACHE_TTL,
+                              cache_if=lambda body: b"DailydownloadCSV" in body)
     days = sorted({"".join(m) for m in _ZIP_RE.findall(page.decode("utf-8", errors="replace"))}, reverse=True)
     if not days:
         raise UpstreamFormatError("期交所每筆成交下載頁找不到任何檔案連結，頁面可能改版")
     return days
 
 
-def _rows(client: TWSEAPIClient, day: str):
-    """(column positions, data lines) of ``day``'s CSV (the zip's only file)."""
+@contextmanager
+def _csv(client: TWSEAPIClient, day: str) -> Iterator[Tuple[Dict[str, int], Iterator[str]]]:
+    """(column positions, data lines) of ``day``'s CSV (the zip's only file), decompressed as it is read: the
+    whole file as one list of lines takes ten times the memory of the trades picked from it."""
     url = f"{ZIP_BASE}/Daily_{day[:4]}_{day[4:6]}_{day[6:]}.zip"
-    body = client.fetch_bytes(url, headers=TAIFEX_HEADERS, timeout=120, cache_ttl=ZIP_CACHE_TTL)
+    body = client.fetch_bytes(url, headers=TAIFEX_HEADERS, timeout=120, cache_ttl=ZIP_CACHE_TTL, cache_if=is_zip)
     try:
-        with zipfile.ZipFile(io.BytesIO(body)) as zf:
-            text = zf.read(zf.namelist()[0]).decode("cp950", errors="replace")
-    except (zipfile.BadZipFile, IndexError):
+        with zipfile.ZipFile(io.BytesIO(body)) as zf, zf.open(zf.namelist()[0]) as raw:
+            lines = io.TextIOWrapper(raw, encoding="cp950", errors="replace")
+            header = next(lines, "")
+            if not header.strip():
+                raise UpstreamFormatError(f"{SOURCE} {day} 是空檔案")
+            yield column_index(header.split(","), FIELDS, SOURCE), lines
+    except (zipfile.BadZipFile, zlib.error, IndexError):
         raise UpstreamFormatError(f"期交所每筆成交 {day} 的下載內容不是 zip 或是空的") from None
-    lines = text.splitlines()
-    if not lines:
-        raise UpstreamFormatError(f"{SOURCE} {day} 是空檔案")
-    return column_index(lines[0].split(","), FIELDS, SOURCE), lines[1:]
 
 
 def trades(client: TWSEAPIClient, day: str, contract: str) -> List[Trade]:
     """``contract``'s single-month trades on trading day ``day`` (one of ``trading_days``), in file order (night
     session, then day session); calendar spreads are left out. Raises ``UpstreamFormatError`` if the header changed
     or one of its rows does not read as numbers."""
-    col, lines = _rows(client, day)
-    code, month, hhmmss, price, volume = (col[f] for f in FIELDS[1:])
-    width = max(col.values()) + 1
     out: List[Trade] = []
-    for line in lines:
-        cells = line.split(",")
-        if len(cells) < width:
-            if line.strip():
+    with _csv(client, day) as (col, lines):
+        date, code, month, hhmmss, price, volume = (col[f] for f in FIELDS)
+        width = max(col.values()) + 1
+        for line in lines:
+            if contract not in line:  # most lines; splitting each one costs as much as everything else here
+                continue
+            cells = line.split(",")
+            if len(cells) < width:
                 raise UpstreamFormatError(f"{SOURCE} {day} 資料列欄數不足：{line[:120]}")
-            continue
-        if cells[code].strip() != contract or "/" in cells[month]:
-            continue
-        try:
-            out.append(Trade(cells[col["成交日期"]].strip(), cells[month].strip(), int(cells[hhmmss]),
-                             float(cells[price]), int(cells[volume])))
-        except ValueError:
-            raise UpstreamFormatError(f"{SOURCE} {day} 成交時間／價格／數量格式已變更：{line[:120]}") from None
+            if cells[code].strip() != contract or "/" in cells[month]:
+                continue
+            try:
+                # A day has a handful of dates and months: one shared string each, not one per trade.
+                out.append(Trade(intern(cells[date].strip()), intern(cells[month].strip()), int(cells[hhmmss]),
+                                 float(cells[price]), int(cells[volume])))
+            except ValueError:
+                raise UpstreamFormatError(f"{SOURCE} {day} 成交時間／價格／數量格式已變更：{line[:120]}") from None
     return out
 
 
 def products(client: TWSEAPIClient, day: str) -> List[str]:
     """Every product code traded on ``day``, sorted."""
-    col, lines = _rows(client, day)
-    code = col["商品代號"]
-    return sorted({cells[code].strip() for cells in (line.split(",") for line in lines) if len(cells) > code})
+    with _csv(client, day) as (col, lines):
+        code = col["商品代號"]
+        padded = {cells[code] for cells in (line.split(",", code + 1) for line in lines) if len(cells) > code}
+    return sorted({c.strip() for c in padded})

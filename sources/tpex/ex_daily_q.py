@@ -28,7 +28,8 @@ from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
-from ..columns import column_index
+from ..columns import column_index, field_names
+from ..replies import first_table, json_object, same_width
 
 EX_DAILY_Q_URL = "https://www.tpex.org.tw/www/zh-tw/bulletin/exDailyQ"
 SOURCE = "bulletin/exDailyQ"
@@ -69,24 +70,18 @@ def otc_exright_results(client: TWSEAPIClient, start: Optional[date] = None,
     params = {"response": "json"}
     if start and end:
         params.update(startDate=slash_date(f"{start:%Y%m%d}"), endDate=slash_date(f"{end:%Y%m%d}"))
-    resp = client.fetch_json(EX_DAILY_Q_URL, params=params, cache_ttl=day_cache_ttl(f"{end:%Y%m%d}" if end else ""))
-    if not isinstance(resp, dict):
-        raise UpstreamFormatError(f"{SOURCE} 回應不是 JSON 物件：{str(resp)[:120]}")
-    stat, period, tables = str(resp.get("stat") or ""), str(resp.get("date") or ""), resp.get("tables")
-    if not isinstance(tables, list):
-        if stat != "ok":
-            return OtcExRightReport(stat=stat, period=period, results=[])
-        raise UpstreamFormatError(f"{SOURCE} 回應不再有 tables：{str(resp)[:120]}")
-    table = tables[0] if tables and isinstance(tables[0], dict) else {}
+    resp = json_object(client.fetch_json(EX_DAILY_Q_URL, params=params, cache_ttl=day_cache_ttl(f"{end:%Y%m%d}" if end else "")), SOURCE)
+    stat, period = str(resp.get("stat") or ""), str(resp.get("date") or "")
+    if stat != "ok" and not isinstance(resp.get("tables"), list):
+        return OtcExRightReport(stat=stat, period=period, results=[])  # TPEx's own reason for having nothing
+    table = first_table(resp, SOURCE)
     data = table.get("data") or []
     if not data:
         return OtcExRightReport(stat=stat, period=period, results=[])
-    fields = [str(f).strip() for f in table.get("fields") or []]
+    fields = field_names(table)
     col = column_index(fields, FIELDS, SOURCE)
     results = []
-    for r in data:
-        if len(r) != len(fields):
-            raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，欄位有 {len(fields)} 個：{r}")
+    for r in same_width(data, fields, SOURCE):
         day = parse_roc_date(r[col["除權息日期"]])
         if day is None:
             raise UpstreamFormatError(f"{SOURCE} 除權息日期格式已變更：{r[col['除權息日期']]!r}")

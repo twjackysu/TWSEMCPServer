@@ -25,6 +25,7 @@ import requests
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
+from utils.http_transport import BROWSER_USER_AGENT
 from utils.parse import decimal_or_none, int_or_none
 
 from ..columns import column_index
@@ -32,7 +33,7 @@ from .levels import TOTAL, LevelHolding
 
 URL = "https://www.tdcc.com.tw/portal/zh/smWeb/qryStock"
 # A browser-like User-Agent, as for the other website flows.
-HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+HEADERS = {"User-Agent": BROWSER_USER_AGENT}
 SOURCE = "集保查詢頁"
 NO_DATA_TEXT = "查無此資料"
 FIELDS = ("序", "持股/單位數分級", "人數", "股數/單位數", "占集保庫存數比例 (%)")

@@ -18,7 +18,9 @@ from utils.date_helper import slash_date
 from utils.errors import UpstreamFormatError
 
 from ..caching import day_cache_ttl
+from ..columns import field_names
 from ..institutional import FlowDay, InstitutionalFlow, Trades, shares
+from ..replies import first_table, same_width
 
 INSTI_DAILY_URL = "https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade"
 SOURCE = "insti/dailyTrade"
@@ -32,23 +34,18 @@ def tpex_flows(client: TWSEAPIClient, sect: str = "EW", date: str = "") -> Optio
     if date:
         params["date"] = slash_date(date)
     resp = client.fetch_json(INSTI_DAILY_URL, params=params, cache_ttl=day_cache_ttl(date))
-    tables = resp.get("tables") if isinstance(resp, dict) else None
-    if not isinstance(tables, list):
-        raise UpstreamFormatError(f"{SOURCE} 回應不再有 tables：{str(resp)[:120]}")
-    table = tables[0] if tables and isinstance(tables[0], dict) else {}
+    table = first_table(resp, SOURCE)
     rows = table.get("data") or []
     if not rows:
         return None
-    fields = [str(f).strip() for f in table.get("fields") or []]
+    fields = field_names(table)
     if fields != FIELDS:
         raise UpstreamFormatError(f"{SOURCE} 欄位已變更：{fields}")
     return FlowDay(date=str(resp.get("date") or ""), title=str(table.get("subtitle") or table.get("title") or ""),
-                   flows=[_flow(r) for r in rows])
+                   flows=[_flow(r) for r in same_width(rows, FIELDS, SOURCE)])
 
 
 def _flow(r) -> InstitutionalFlow:
-    if len(r) != len(FIELDS):
-        raise UpstreamFormatError(f"{SOURCE} 資料列有 {len(r)} 欄，應為 {len(FIELDS)}：{r}")
     numbers = [shares(value, SOURCE, FIELDS[i]) for i, value in enumerate(r[2:], start=2)]
     g = {name: Trades(*numbers[3 * i:3 * i + 3]) for i, name in enumerate(GROUPS)}
     total = numbers[-1]

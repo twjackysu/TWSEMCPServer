@@ -11,9 +11,11 @@ background, and the site's lock is released as usual.
 
 requests' timeout bounds connecting and each wait for data, not a whole transfer, so a large
 download that keeps receiving data can run past the budget; the budget is checked again before the
-next request. Cached responses cost no time and do not count.
+next request. Retries inside the transport and waiting for another thread's request to the same site
+count against the budget too (``time_left``, ``held``). Cached responses cost no time and do not count.
 """
 
+import threading
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -77,3 +79,21 @@ def budget_exceeded() -> DeadlineExceeded:
     """The error for a request that timed out because the budget shortened its timeout."""
     budget = _current.get()
     return budget.exceeded() if budget is not None else DeadlineExceeded("超過時間上限仍未完成")
+
+
+def time_left() -> Optional[float]:
+    """Seconds left of the current budget (0 once it is spent), or None without one."""
+    budget = _current.get()
+    return None if budget is None else max(0.0, budget.end - time.monotonic())
+
+
+@contextmanager
+def held(lock: threading.Lock) -> Iterator[None]:
+    """Hold ``lock``, waiting for it no longer than the current budget allows."""
+    left = time_left()
+    if not lock.acquire(timeout=-1 if left is None else left):
+        raise budget_exceeded()
+    try:
+        yield
+    finally:
+        lock.release()

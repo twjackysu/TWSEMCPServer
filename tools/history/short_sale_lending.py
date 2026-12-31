@@ -10,12 +10,34 @@ from fastmcp import FastMCP
 from utils import (
     TWSEAPIClient,
     DEFAULT_DISPLAY_LIMIT,
-    Page,
     printed,
 )
-from toolkit import Limit, Offset, RequiredTradingDate, handle_api_errors
-from sources.twse.twt93u import short_sale_lending_balances
-from sources.twse.twtasu import short_lending_sales
+from toolkit import Limit, Offset, RequiredTradingDate, StockCode, format_stock_list, handle_api_errors
+from sources.twse.twt93u import ShortSaleLendingRow, short_sale_lending_balances
+from sources.twse.twtasu import ShortLendingSale, short_lending_sales
+
+
+def format_balance(r: ShortSaleLendingRow) -> str:
+    s, b = r.short, r.lending
+    if b.old_layout:  # until 2012-03-16
+        lending = (f"前日{printed(b.previous)} 賣出{printed(b.sold)} 庫存異動{printed(b.inventory_change)} "
+                   f"今日{printed(b.today)} 可使用額度{printed(b.available)}")
+    else:
+        lending = (f"前日{printed(b.previous)} 當日賣出{printed(b.sold)} 當日還券{printed(b.returned)} "
+                   f"調整{printed(b.adjusted)} 當日{printed(b.today)} 次日可限額{printed(b.next_day_limit)}")
+    return (
+        f"{r.code} {r.name}\n"
+        f"  融券: 前日{printed(s.previous)} 賣出{printed(s.sold)} 買進{printed(s.bought)} 現券{printed(s.cash_returned)} "
+        f"今日{printed(s.today)} 次日限額{printed(s.next_day_limit)}\n"
+        f"  借券: {lending}"
+    )
+
+
+def format_sale(s: ShortLendingSale) -> str:
+    return (
+        f"{s.code} {s.name} | 融券賣出: 量{printed(s.short_volume)} 金額{printed(s.short_value)} | "
+        f"借券賣出: 量{printed(s.lending_volume)} 金額{printed(s.lending_value)}"
+    )
 
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
@@ -24,7 +46,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
     @mcp.tool
     @handle_api_errors()
-    def get_short_sale_lending_balance_history(date: RequiredTradingDate, stock_no: str = "", name: str = "",
+    def get_short_sale_lending_balance_history(date: RequiredTradingDate, stock_no: StockCode = "", name: str = "",
                                                 limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢信用額度總量管制餘額表：融券賣出餘額與借券賣出餘額。
         與 get_margin_balance（融資融券）不同，此工具涵蓋借券賣出（證券出借）的餘額面。
@@ -44,53 +66,12 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         if day is None:
             return f"查無 {date} 的信用額度總量管制餘額資料，請確認該日期為交易日（非假日或週末）"
 
-        rows = day.rows  # without the 合計 row
-        if not rows:
-            return f"查無 {date} 的信用額度總量管制餘額資料"
-
-        if stock_no:
-            rows = [r for r in rows if r.code == stock_no]
-            if not rows:
-                return f"查無股票代號 {stock_no} 在 {date} 的信用額度總量管制餘額資料"
-        if name:
-            rows = [r for r in rows if name in r.name]
-            if not rows:
-                return f"查無名稱包含「{name}」的股票在 {date} 的信用額度總量管制餘額資料"
-
-        paged = Page(limit, offset).take(rows)
-        if paged.past_end:
-            return paged.out_of_range(f"{date} 的信用額度總量管制餘額資料")
-
-        title = day.title or f"{date} 信用額度總量管制餘額表"
-        header = f"【{title}】（共 {paged.total} 筆"
-        if paged.span():
-            header += f"，{paged.span()}"
-        header += "）\n"
-
-        lines = [header]
-        for r in paged.rows:
-            s, b = r.short, r.lending
-            if b.old_layout:
-                lending = (f"前日{printed(b.previous)} 賣出{printed(b.sold)} 庫存異動{printed(b.inventory_change)} "
-                           f"今日{printed(b.today)} 可使用額度{printed(b.available)}")
-            else:
-                lending = (f"前日{printed(b.previous)} 當日賣出{printed(b.sold)} 當日還券{printed(b.returned)} "
-                           f"調整{printed(b.adjusted)} 當日{printed(b.today)} 次日可限額{printed(b.next_day_limit)}")
-            lines.append(
-                f"{r.code} {r.name}\n"
-                f"  融券: 前日{printed(s.previous)} 賣出{printed(s.sold)} 買進{printed(s.bought)} 現券{printed(s.cash_returned)} "
-                f"今日{printed(s.today)} 次日限額{printed(s.next_day_limit)}\n"
-                f"  借券: {lending}"
-            )
-
-        if paged.more():
-            lines.append("\n" + paged.more())
-
-        return "\n".join(lines)
+        return format_stock_list(day.rows, day.title or f"{date} 信用額度總量管制餘額表", format_balance, limit, offset,
+                                 stock_no=stock_no, name=name, data_type=f"{date} 的信用額度總量管制餘額資料")
 
     @mcp.tool
     @handle_api_errors()
-    def get_short_sale_lending_trades_history(date: RequiredTradingDate, stock_no: str = "", name: str = "",
+    def get_short_sale_lending_trades_history(date: RequiredTradingDate, stock_no: StockCode = "", name: str = "",
                                                limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢當日融券賣出與借券賣出成交量值。
         與 get_short_sale_lending_balance_history（餘額）互補，此工具是「當日實際成交」的量與金額。
@@ -108,37 +89,5 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         if day is None:
             return f"查無 {date} 的融券借券賣出成交量值資料，請確認該日期為交易日（非假日或週末）"
 
-        sales = day.sales
-        if not sales:
-            return f"查無 {date} 的融券借券賣出成交量值資料"
-
-        if stock_no:
-            sales = [s for s in sales if s.code == stock_no]
-            if not sales:
-                return f"查無股票代號 {stock_no} 在 {date} 的融券借券賣出成交量值資料"
-        if name:
-            sales = [s for s in sales if name in s.name]
-            if not sales:
-                return f"查無名稱包含「{name}」的股票在 {date} 的融券借券賣出成交量值資料"
-
-        paged = Page(limit, offset).take(sales)
-        if paged.past_end:
-            return paged.out_of_range(f"{date} 的融券借券賣出成交量值資料")
-
-        title = day.title or f"{date} 當日融券賣出與借券賣出成交量值"
-        header = f"【{title}】（共 {paged.total} 筆"
-        if paged.span():
-            header += f"，{paged.span()}"
-        header += "）\n"
-
-        lines = [header]
-        for s in paged.rows:
-            lines.append(
-                f"{s.code} {s.name} | 融券賣出: 量{printed(s.short_volume)} 金額{printed(s.short_value)} | "
-                f"借券賣出: 量{printed(s.lending_volume)} 金額{printed(s.lending_value)}"
-            )
-
-        if paged.more():
-            lines.append("\n" + paged.more())
-
-        return "\n".join(lines)
+        return format_stock_list(day.sales, day.title or f"{date} 當日融券賣出與借券賣出成交量值", format_sale, limit, offset,
+                                 stock_no=stock_no, name=name, data_type=f"{date} 的融券借券賣出成交量值資料")

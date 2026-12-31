@@ -24,11 +24,11 @@ from decimal import Decimal
 from typing import List, Optional
 
 from utils.api_client import TWSEAPIClient
-from utils.errors import UpstreamFormatError
 from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
-from ..columns import column_index
+from ..columns import column_index, field_names
+from ..replies import json_object, same_width
 
 MI_INDEX_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
 QUOTE_TABLE_MARK = "每日收盤行情"
@@ -108,9 +108,7 @@ def _fetch(client: TWSEAPIClient, select: str, date: str) -> Optional[dict]:
     params = {"response": "json", "type": select}
     if date:
         params["date"] = date
-    resp = client.fetch_json(MI_INDEX_URL, params=params, cache_ttl=day_cache_ttl(date))
-    if not isinstance(resp, dict):
-        raise UpstreamFormatError(f"MI_INDEX 回應不是 JSON 物件：{str(resp)[:120]}")
+    resp = json_object(client.fetch_json(MI_INDEX_URL, params=params, cache_ttl=day_cache_ttl(date)), "MI_INDEX")
     return resp if resp.get("stat") == "OK" else None
 
 
@@ -123,7 +121,8 @@ def stock_quotes(client: TWSEAPIClient, select: str = "ALLBUT0999", date: str = 
     table = next((t for t in resp.get("tables") or [] if QUOTE_TABLE_MARK in (t.get("title") or "")), None)
     if not table or not table.get("data"):
         return None
-    col = column_index(table.get("fields"), QUOTE_FIELDS, "MI_INDEX 每日收盤行情")
+    fields = field_names(table)
+    col = column_index(fields, QUOTE_FIELDS, "MI_INDEX 每日收盤行情")
     quotes = [
         StockQuote(
             code=str(r[col["證券代號"]]).strip(),
@@ -139,7 +138,7 @@ def stock_quotes(client: TWSEAPIClient, select: str = "ALLBUT0999", date: str = 
             change_points=decimal_or_none(r[col["漲跌價差"]]),
             pe=decimal_or_none(r[col["本益比"]]),
         )
-        for r in table["data"]
+        for r in same_width(table["data"], fields, "MI_INDEX 每日收盤行情")
     ]
     title = str(table.get("title") or "")
     group = _GROUP_RE.search(title)
@@ -158,8 +157,8 @@ def index_quotes(client: TWSEAPIClient, date: str = "") -> Optional[IndexBoard]:
         if not title or not rows:
             continue  # IND also returns empty placeholder tables
         # The name column is 指數 or 報酬指數 — always the first one.
-        col = column_index(t.get("fields"), INDEX_FIELDS, f"MI_INDEX 指數表「{title}」")
-        fields = [str(f).strip() for f in t.get("fields") or []]
+        source, fields = f"MI_INDEX 指數表「{title}」", field_names(t)
+        col = column_index(fields, INDEX_FIELDS, source)
         note_at = fields.index("特殊處理註記") if "特殊處理註記" in fields else None
         tables.append(IndexTable(title=str(title), quotes=[
             IndexQuote(
@@ -170,6 +169,6 @@ def index_quotes(client: TWSEAPIClient, date: str = "") -> Optional[IndexBoard]:
                 change_pct=decimal_or_none(r[col["漲跌百分比(%)"]]),
                 note="" if note_at is None else str(r[note_at]).strip(),
             )
-            for r in rows
+            for r in same_width(rows, fields, source)
         ]))
     return IndexBoard(date=str(resp.get("date") or date), tables=tables)

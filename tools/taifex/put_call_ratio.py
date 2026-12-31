@@ -8,7 +8,6 @@ but could not reach further back.
 from datetime import timedelta
 from typing import Optional
 from fastmcp import FastMCP
-from fastmcp.exceptions import ToolError
 from sources.taifex.put_call_ratio import put_call_ratios
 from utils import TWSEAPIClient, plain
 from toolkit import TradingDate, handle_api_errors
@@ -40,10 +39,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             label = "近 30 天"
         else:
             start_date, end_date = start_date or end_date, end_date or start_date
-            checked = parse_date_range(start_date, end_date, MAX_SPAN_DAYS)
-            if isinstance(checked, str):
-                raise ToolError(checked)
-            start_dt, end_dt = checked
+            start_dt, end_dt = parse_date_range(start_date, end_date, MAX_SPAN_DAYS)
             label = f"{start_date}～{end_date}"
 
         days = put_call_ratios(_client, start_dt, end_dt)

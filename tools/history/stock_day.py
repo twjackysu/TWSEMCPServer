@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Optional
 from fastmcp import FastMCP
 from utils import TWSEAPIClient
-from toolkit import RequiredTradingDate, handle_api_errors
+from toolkit import RequiredTradingDate, StockCode, handle_api_errors
 from sources.twse.stock_day import stock_day_month
 
 
@@ -19,7 +19,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
     @mcp.tool
     @handle_api_errors()
-    def get_stock_history(stock_no: str, date: RequiredTradingDate) -> str:
+    def get_stock_history(stock_no: StockCode, date: RequiredTradingDate) -> str:
         """查詢台灣上市股票歷史日K資料（歷史股價、K線）。
         一次回傳指定月份的每日 OHLCV 資料，從 2010 年至今皆可查。
 
@@ -31,7 +31,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         """
         day = datetime.strptime(date, "%Y%m%d")
 
-        month = stock_day_month(_client, stock_no.strip(), day.year, day.month)
+        month = stock_day_month(_client, stock_no, day.year, day.month)
         if month is None:
             return f"查無 {stock_no} 在 {date} 的交易資料，請確認該日期為交易日（非假日或週末）"
 

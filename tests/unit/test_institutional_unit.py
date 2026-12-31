@@ -92,3 +92,20 @@ def test_by_stock_renders_an_older_t86_layout():
     assert "─── 外資 ───\n  買進：1,050 股\n  賣出：300 股\n  買賣超：750 股" in text and "外資自營商" not in text
     assert "─── 自營商 ───\n  買進：10 股\n  賣出：15 股\n  買賣超：-5 股" in text
     assert text.endswith("═══ 三大法人合計買賣超 ═══\n  735 股")
+
+
+def test_by_stock_downloads_every_warrant_only_when_the_code_is_one():
+    """ALL 約 2 萬列（9 成以上是權證），一般股票與 ETF 在 ALLBUT0999 的 1,300 列裡就找得到."""
+    seen = []
+    warrant = ["030001", "某權證", *T86_ROWS[0][2:]]
+
+    def route(params, _body):
+        seen.append(params["selectType"])
+        rows = T86_ROWS + ([warrant] if params["selectType"] == "ALL" else [])
+        return {"stat": "OK", "title": "T86", "fields": T86_FIELDS, "data": rows}
+
+    fn = register_module_tools(institutional, OfflineClient({"/fund/T86": route}))["get_twse_institutional_investors_by_stock"]
+    assert f"股票代號：{T86_ROWS[0][0]}" in fn(T86_ROWS[0][0]) and seen == ["ALLBUT0999"]
+    seen.clear()
+    assert "某權證" in fn("030001") and seen == ["ALLBUT0999", "ALL"]
+    assert "查無上市股票代號 9999" in fn("9999")

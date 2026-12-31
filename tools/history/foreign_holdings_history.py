@@ -10,11 +10,18 @@ from decimal import Decimal
 from typing import Literal, Optional
 from fastmcp import FastMCP
 from sources.twse.mi_qfiis import ForeignHolding, foreign_holdings
-from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, format_list_response, printed
-from toolkit import Limit, Offset, TradingDate, handle_api_errors
+from utils import TWSEAPIClient, DEFAULT_DISPLAY_LIMIT, printed
+from toolkit import Limit, Offset, StockCode, TradingDate, format_stock_list, handle_api_errors
 
 SortBy = Literal["code", "ratio"]
 NO_RATIO = Decimal(-1)  # a missing 持股比率 sorts last
+
+
+def format_holding(h: ForeignHolding) -> str:
+    return (
+        f"{h.code} {h.name} | 外資持股比率:{printed(h.held_pct)}% | 尚可投資比率:{printed(h.available_pct)}% | "
+        f"投資上限:{printed(h.limit_pct)}% | 持有股數:{printed(h.held_shares)} | 發行股數:{printed(h.issued_shares)}"
+    )
 
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
@@ -23,7 +30,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
 
     @mcp.tool
     @handle_api_errors()
-    def get_foreign_holdings(date: TradingDate = "", stock_no: str = "", name: str = "", sort_by: SortBy = "code",
+    def get_foreign_holdings(date: TradingDate = "", stock_no: StockCode = "", name: str = "", sort_by: SortBy = "code",
                              limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         """查詢上市股票外資及陸資持股比率：預設最新交易日，也可指定任意過去日期，適合追蹤外資持股變化。
         sort_by="ratio" 可依外資持股比率由高到低排行（例如 limit=20 即外資持股前 20 名）。
@@ -44,28 +51,10 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
         if day is None:
             return f"查無 {label} 的外資及陸資持股資料，請確認該日期為交易日（非假日或週末）"
 
-        data = day.holdings
-        if not data:
-            return f"查無 {label} 的外資及陸資持股資料"
         served = day.date or label
-
-        if stock_no:
-            data = [h for h in data if h.code == stock_no.strip()]
-            if not data:
-                return f"查無股票代號 {stock_no} 在 {served} 的外資及陸資持股資料"
-        if name:
-            data = [h for h in data if name in h.name]
-            if not data:
-                return f"查無名稱包含「{name}」的股票在 {served} 的外資及陸資持股資料"
+        holdings, order = day.holdings, ""
         if sort_by == "ratio":
-            data = sorted(data, key=lambda h: NO_RATIO if h.held_pct is None else h.held_pct, reverse=True)
-
-        def fmt(h: ForeignHolding) -> str:
-            return (
-                f"{h.code} {h.name} | 外資持股比率:{printed(h.held_pct)}% | 尚可投資比率:{printed(h.available_pct)}% | "
-                f"投資上限:{printed(h.limit_pct)}% | 持有股數:{printed(h.held_shares)} | "
-                f"發行股數:{printed(h.issued_shares)}\n"
-            )
-
-        order = "，依持股比率由高到低" if sort_by == "ratio" else ""
-        return format_list_response(data, f" {served} 上市股票外資及陸資持股{order}", fmt, limit, offset)
+            holdings = sorted(holdings, key=lambda h: NO_RATIO if h.held_pct is None else h.held_pct, reverse=True)
+            order = "依持股比率由高到低"
+        return format_stock_list(holdings, f"{served} 上市股票外資及陸資持股", format_holding, limit, offset,
+                                 stock_no=stock_no, name=name, data_type=f"{served} 的外資及陸資持股資料", note=order)

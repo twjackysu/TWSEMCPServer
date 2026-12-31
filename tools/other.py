@@ -8,7 +8,17 @@ from utils import (
     format_list_response,
     create_simple_list_formatter,
 )
-from toolkit import handle_api_errors
+from toolkit import ListToolSpec, create_list_tool, handle_api_errors
+
+BOND_REDEMPTION = ListToolSpec(
+    endpoint="/exchangeReport/BFI61U",
+    name="get_central_depository_bond_redemption",
+    summary="查詢中央登錄公債補息資料表。",
+    label="中央登錄公債補息資料",
+    empty_data_type="中央登錄公債補息",
+    formatter=create_simple_list_formatter("Name", "Code", "StartingDate"),
+)
+
 
 def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None:
     """Register other tools with the MCP instance."""
@@ -16,16 +26,7 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
     # Use injected client or fallback to singleton
     _client = client or TWSEAPIClient.get_instance()
     
-    @mcp.tool
-    @handle_api_errors()
-    def get_central_depository_bond_redemption() -> str:
-        """查詢中央登錄公債補息資料表。"""
-        data = _client.fetch_data("/exchangeReport/BFI61U")
-        if not data:
-            return MSG_NO_DATA.format(data_type="中央登錄公債補息")
-        
-        formatter = create_simple_list_formatter("Name", "Code", "StartingDate")
-        return format_list_response(data, "中央登錄公債補息資料", formatter)
+    create_list_tool(mcp, BOND_REDEMPTION, _client)
 
     @mcp.tool
     @handle_api_errors()
@@ -42,4 +43,5 @@ def register_tools(mcp: FastMCP, client: Optional[TWSEAPIClient] = None) -> None
             description = item.get("Description", "N/A")
             return f"- {date} ({weekday}) {name}: {description}\n"
         
-        return format_list_response(data, "有價證券集中交易市場開（休）市日期", formatter, limit=50)
+        # 一年約 30 筆，全部列出：這支工具沒有分頁參數
+        return format_list_response(data, "有價證券集中交易市場開（休）市日期", formatter, limit=len(data))

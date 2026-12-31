@@ -12,9 +12,11 @@ from fastmcp.exceptions import ToolError
 from tests.helpers import register_module_tools
 from tests.offline import OfflineClient
 from tests.unit.test_mops_investor_conference_gateway_unit import header as conference_header
+from tests.unit.test_mops_dividends_gateway_unit import common_row, preferred_row
+from tests.unit.test_mops_dividends_gateway_unit import reply as dividend_reply
 from tools.mops import dividend, financial_statements, investor_conference, monthly_revenue
-from tools.mops.monthly_revenue import parse_month_range
-from utils.mops import MopsQueryError, flatten_titles, leaf_titles, mops_post, parse_html_table, to_roc_year
+from utils.errors import InvalidArgument
+from utils.mops import MopsQueryError, flatten_titles, leaf_titles, mops_post, parse_html_table, report_month, to_roc_year
 
 pytestmark = pytest.mark.offline
 
@@ -41,6 +43,23 @@ def test_leaf_titles_drops_group_names():
 @pytest.mark.parametrize("year,expected", [("2025", 114), ("114", 114), (" 2026 ", 115), ("99", 99)])
 def test_to_roc_year_accepts_both_calendars(year, expected):
     assert to_roc_year(year) == expected
+
+
+@pytest.mark.parametrize("year", ["今年", "2025Q1", "", "0", "1911", "9999", "-5"])
+def test_to_roc_year_rejects_what_is_not_a_year_in_chinese(year):
+    with pytest.raises(InvalidArgument, match="年度必須是西元（例如 2025）或民國（例如 114）"):
+        to_roc_year(year)
+
+
+def test_report_month_takes_both_or_neither():
+    assert report_month("", "") is None
+    assert report_month("2026", "09") == report_month("115", "9") == (115, 9)
+    for year, month in (("2026", ""), ("", "9")):
+        with pytest.raises(InvalidArgument, match="請同時指定 year 與 month"):
+            report_month(year, month)
+    for month in ("13", "0", "一月"):
+        with pytest.raises(InvalidArgument, match="month 必須是 1～12"):
+            report_month("2026", month)
 
 
 def test_mops_post_returns_result_on_200():
@@ -79,7 +98,7 @@ def test_parse_html_table_targets_table_by_id_and_cleans_text():
 
 # ---------- financial statements ----------
 
-def test_statement_tool_sends_roc_year_and_rejects_bad_season():
+def test_statement_tool_sends_roc_year_and_needs_both_year_and_season():
     seen = {}
 
     def route(_params, body):
@@ -91,7 +110,7 @@ def test_statement_tool_sends_roc_year_and_rejects_bad_season():
     assert "營業收入合計" in fn("2330", "2025", 4)
     assert (seen["year"], seen["season"], seen["dataType"]) == ("114", "4", "2")
     with pytest.raises(ToolError, match="請同時指定 year 與 season"):
-        fn("2330", "2025", 5)
+        fn("2330", "", 4)
     with pytest.raises(ToolError, match="請同時指定 year 與 season"):
         fn("2330", "2025")
 
@@ -116,21 +135,6 @@ def test_statement_tool_reports_unpublished_quarter():
 
 
 # ---------- monthly revenue ----------
-
-def test_month_range_crosses_year_boundary():
-    assert parse_month_range("202511", "202602") == [(2025, 11), (2025, 12), (2026, 1), (2026, 2)]
-
-
-@pytest.mark.parametrize("start,end,message", [
-    ("2026-01", "202602", "格式錯誤"),
-    ("202613", "202613", "格式錯誤"),
-    ("202603", "202601", "不可晚於"),
-    ("202501", "202601", "最多 12 個月"),
-])
-def test_month_range_rejections(start, end, message):
-    error = parse_month_range(start, end)
-    assert isinstance(error, str) and message in error
-
 
 REVENUE_BY_MONTH = {"7": "80", "8": "100"}
 REVENUE_TITLES = [{"sub": [], "main": "項目"}, {"sub": [], "main": "營業收入淨額"}]
@@ -168,38 +172,19 @@ def test_revenue_defaults_to_latest_month_with_prior_month():
 
 # ---------- dividend history ----------
 
-def _dividend_section(titles, row):
-    return {"titles": [{"main": t, "sub": []} for t in titles], "data": [row]}
-
-
-def test_dividend_columns_are_found_by_name_not_position():
-    titles = list(reversed(dividend.KEY_COLUMNS))
-    row = [f"v:{t}" for t in titles]
-    lines = dividend.format_dividend_rows(_dividend_section(titles, row), "普通股")
-    for col in dividend.KEY_COLUMNS:
-        assert f"{col}:v:{col}" in lines[1]
-
-
-def test_dividend_missing_column_shows_na_and_html_is_stripped():
-    titles = ["決議（擬議）進度"]
-    lines = dividend.format_dividend_rows(_dividend_section(titles, ["<b>董事會決議</b>"]), "普通股")
-    assert "決議（擬議）進度:董事會決議" in lines[1]
-    assert "股東會日期:N/A" in lines[1]
-
-
 def test_dividend_tool_validates_arguments_and_maps_year_type():
     seen = {}
 
     def route(_params, body):
         seen.update(body)
-        titles = dividend.KEY_COLUMNS
-        return _ok({"companyAbbreviation": "台積電",
-                    "commonStock": _dividend_section(titles, ["x"] * len(titles)),
-                    "specialStock": {"titles": [], "data": []}})
+        return _ok(dividend_reply(common=[common_row("114年年度", "6.0")], preferred=[preferred_row("2330A 某特", "2.5")]))
 
     tools = register_module_tools(dividend, OfflineClient({"/mops/api/t05st09_2": route}))
     fn = tools["get_company_dividend"]
-    assert "依董事會決議年度" in fn("2330", "2023", "2025", year_type="board")
+    text = fn("2330", "2023", "2025", year_type="board")
+    assert text.startswith("【台積電(2330) 股利分派歷史 民國112～114年（依董事會決議年度）】")
+    common, preferred = text.index("〔普通股〕\n決議（擬議）進度:股東會確認 | "), text.index("〔特別股〕\n2330A 某特 | 決議")
+    assert common < text.index("盈餘分配之現金股利（元/股）:6.0") < preferred < text.index("盈餘分配之現金股利（元/股）:2.5")
     assert (seen["firstYear"], seen["lastYear"], seen["queryType"]) == ("112", "114", "1")
     fn("2330")
     this_year = date.today().year - 1911
@@ -208,6 +193,12 @@ def test_dividend_tool_validates_arguments_and_maps_year_type():
         fn("2330", "2025", "2023")
     with pytest.raises(ToolError, match="最多 10 年"):
         fn("2330", "2010", "2025")
+
+
+def test_dividend_tool_without_distributions():
+    client = OfflineClient({"/mops/api/t05st09_2": _ok(dividend_reply())})
+    assert "查無 6488 在民國 100～102 年的股利分派資料" in register_module_tools(dividend, client)["get_company_dividend"](
+        "6488", "100", "102")
 
 
 # ---------- investor conferences ----------

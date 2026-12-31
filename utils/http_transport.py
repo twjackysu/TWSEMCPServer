@@ -22,10 +22,16 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.connectionpool import ConnectionPool
 from urllib3.exceptions import InvalidHeader, MaxRetryError, ResponseError
+from urllib3.util import Timeout
 from urllib3.util.retry import Retry
+
+from .deadline import time_left
 
 # Sites (throttle_key) whose certificate chain verifies but fails VERIFY_X509_STRICT.
 NON_STRICT_X509_SITES = frozenset({"cbc.gov.tw"})
+
+# For the sites that refuse, or answer with a different page, a User-Agent that is not a browser's.
+BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
 # Second retry waits RETRY_BACKOFF_FACTOR * 2 seconds (the first waits UpstreamRetry.MIN_BACKOFF).
 RETRY_BACKOFF_FACTOR = 1.0
@@ -43,26 +49,49 @@ class UpstreamRetry(Retry):
       site in the meantime.
     - A ``Retry-After`` longer than ``MAX_RETRY_AFTER`` ends the retries instead of holding the
       site's lock for minutes; the caller then reports the 429/503 as a failure.
+    - Inside a ``utils.deadline.time_budget`` there is no retry the budget has no time for.
     """
 
     MIN_BACKOFF = 1.0
     MAX_RETRY_AFTER = 10.0
 
     def get_backoff_time(self) -> float:
-        return max(self.MIN_BACKOFF, super().get_backoff_time())
+        backoff, left = max(self.MIN_BACKOFF, super().get_backoff_time()), time_left()
+        return backoff if left is None else min(backoff, left)
 
     def increment(self, method=None, url=None, response=None, error=None, _pool=None, _stacktrace=None):
         header = response.headers.get("Retry-After") if response is not None else None
+        wait = 0.0
         if header is not None:
             try:
                 wait = self.parse_retry_after(header)
             except InvalidHeader:
-                wait = 0.0
+                pass
             if wait > self.MAX_RETRY_AFTER:
                 # urllib3's own Retry.increment raises with the same _pool, which may be None.
                 raise MaxRetryError(cast(ConnectionPool, _pool), url, ResponseError(
                     f"upstream asked to retry after {header}s (more than {self.MAX_RETRY_AFTER:g}s); not retrying"))
-        return super().increment(method, url, response, error, _pool, _stacktrace)
+        left = time_left()
+        out_of_time = left is not None and left <= max(wait, self.MIN_BACKOFF)
+        retry = self.new(total=0, connect=0, status=0) if out_of_time else self
+        return super(UpstreamRetry, retry).increment(method, url, response, error, _pool, _stacktrace)
+
+
+class AttemptTimeout(Timeout):
+    """A connect / read timeout that every retry takes afresh from the time budget.
+
+    urllib3 clones the timeout it was given for each attempt; a plain one would give a retry the first
+    attempt's full timeout again, letting one request run for several times what the budget had left.
+    """
+
+    def __init__(self, seconds: float):
+        super().__init__(connect=seconds, read=seconds)
+        self._seconds = seconds
+
+    def clone(self) -> Timeout:
+        left = time_left()
+        seconds = self._seconds if left is None else min(self._seconds, max(left, 0.01))
+        return Timeout(connect=seconds, read=seconds)
 
 
 def upstream_retry() -> UpstreamRetry:

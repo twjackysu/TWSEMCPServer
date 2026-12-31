@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 from utils.api_client import TWSEAPIClient
+from utils.constants import LISTED, OTC
 from utils.parse import float_or_none
 from sources.tpex.daily_quotes import STOCKS_AND_ETFS, otc_daily_quotes
 from sources.tpex.pe_qry_date import otc_valuation_ratios
@@ -32,7 +33,6 @@ TPEX_PROFILE_URL = "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"
 LISTED_PROFILE_ENDPOINT = "/opendata/t187ap03_L"
 
 SNAPSHOT_CACHE_TTL = 600
-LISTED, OTC = "上市", "上櫃"
 
 
 @dataclass

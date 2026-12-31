@@ -1,8 +1,13 @@
 """Find columns by the names an endpoint publishes (its ``fields``), not by position."""
 
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from utils.errors import UpstreamFormatError
+
+
+def field_names(table: Mapping[str, Any]) -> List[str]:
+    """The column names a reply or one of its ``tables`` publishes, without their padding."""
+    return [str(f).strip() for f in table.get("fields") or []]
 
 
 def qualified_fields(fields: Sequence[Any], groups: Sequence[Dict[str, Any]], source: str) -> List[str]:
