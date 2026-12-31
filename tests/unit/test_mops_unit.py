@@ -4,7 +4,7 @@ MOPS 的欄位結構由 tests/contract/test_mops_api.py 驗證；這裡只測我
 回應碼判讀、表頭攤平、HTML 表格解析、月份/年度參數處理、依欄名查找欄位。
 """
 
-from datetime import date
+from datetime import datetime
 
 import pytest
 from fastmcp.exceptions import ToolError
@@ -181,7 +181,8 @@ def test_revenue_defaults_to_latest_month_with_prior_month():
 
 # ---------- dividend history ----------
 
-def test_dividend_tool_validates_arguments_and_maps_year_type():
+def test_dividend_tool_validates_arguments_and_maps_year_type(monkeypatch):
+    monkeypatch.setattr("utils.date_helper.taipei_today", lambda: datetime(2027, 1, 1))
     seen = {}
 
     def route(_params, body):
@@ -196,8 +197,7 @@ def test_dividend_tool_validates_arguments_and_maps_year_type():
     assert common < text.index("盈餘分配之現金股利（元/股）:6.0") < preferred < text.index("盈餘分配之現金股利（元/股）:2.5")
     assert (seen["firstYear"], seen["lastYear"], seen["queryType"]) == ("112", "114", "1")
     fn("2330")
-    this_year = date.today().year - 1911
-    assert (seen["firstYear"], seen["lastYear"]) == (str(this_year - 1), str(this_year))
+    assert (seen["firstYear"], seen["lastYear"]) == ("115", "116")
     fn("2330", end_year="2015")
     assert (seen["firstYear"], seen["lastYear"]) == ("103", "104")
     with pytest.raises(ToolError, match="不可晚於"):
