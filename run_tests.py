@@ -22,9 +22,8 @@ def run_tests(scope="all"):
                    "tests/contract/test_taifex_history_api.py", "-v"],
         "contract": ["pytest", "tests/contract/", "-v", "--tb=short"],  # All third-party contract tests
         "unit": ["pytest", "tests/unit/", "--tb=short"],  # All offline unit tests
-        "cov": ["pytest", "tests/", "-v", "--cov=tools", "--cov=utils", "--cov-report=html", "--cov-report=term"],
+        "cov": ["pytest", "tests/", "-v", "--cov", "--cov-report=html", "--cov-report=term"],
         "quick": ["pytest", "tests/", "-x", "--tb=short"],  # Stop at first failure
-        "parallel": ["pytest", "tests/", "-v", "--tb=short", "-n", "auto", "--dist=worksteal"],  # Parallel execution
     }
     
     if scope not in commands:

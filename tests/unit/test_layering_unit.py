@@ -13,8 +13,10 @@ prompts/   prompt 模板，純文字；自動註冊（register_all_prompts 收�
 
 import ast
 import pathlib
+import re
 import subprocess
 import sys
+import tomllib
 
 import pytest
 
@@ -77,3 +79,20 @@ def test_dockerfile_copies_every_package_the_server_imports():
               if line.startswith("COPY ")}
     packages = {p.parent.name for p in ROOT.glob("*/__init__.py")} - {"tests"}
     assert packages <= copied, f"Dockerfile 沒有 COPY：{sorted(packages - copied)}"
+
+
+def test_coverage_and_type_check_cover_every_package():
+    """新增頂層套件卻忘了加進設定，涵蓋率與型別檢查會悄悄略過它."""
+    settings = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]
+    packages = {p.parent.name for p in ROOT.glob("*/__init__.py")} - {"tests"}
+    assert packages == set(settings["coverage"]["run"]["source"])
+    assert packages == set(settings["pyright"]["include"]) - {"server.py"}
+
+
+def test_env_example_lists_every_setting_with_its_default():
+    settings = dict(re.findall(r"os\.getenv\(\s*'(\w+)',\s*'([^']*)'", (ROOT / "utils/config.py").read_text(encoding="utf-8")))
+    example = dict(re.findall(r"^# ([A-Z_]+)=(\S*)$", (ROOT / ".env.example").read_text(encoding="utf-8"), re.M))
+    assert len(settings) >= 15 and set(example) == set(settings)
+    examples_only = {"TWSE_INCLUDE_SOURCES", "TWSE_EXCLUDE_SOURCES"}  # default: empty
+    assert {k: v for k, v in example.items() if k not in examples_only} == {
+        k: v for k, v in settings.items() if k not in examples_only}
