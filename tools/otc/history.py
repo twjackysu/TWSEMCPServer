@@ -151,7 +151,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         report = otc_margin_balances(client, date)
-        if not report.balances:
+        if report is None:
             return f"查無 {date or '最新交易日'} 的上櫃融資融券資料，請確認該日期為交易日（非假日或週末）"
         day = report.date or date or "最新交易日"
         totals = format_totals(report) if report.totals and not stock_no and not name else ""

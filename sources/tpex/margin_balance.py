@@ -20,12 +20,12 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from utils.api_client import TWSEAPIClient
-from utils.date_helper import slash_date
 from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import first_table, same_width
+from ..replies import same_width
+from .report import found_report
 
 MARGIN_BALANCE_URL = "https://www.tpex.org.tw/www/zh-tw/margin/balance"
 SOURCE = "margin/balance"
@@ -66,7 +66,7 @@ class OtcMarginTotal:
 @dataclass(frozen=True)
 class OtcMarginDay:
     date: str                   # the day TPEx answered for, YYYYMMDD
-    balances: list[OtcMarginBalance]  # empty on a day without trading
+    balances: list[OtcMarginBalance]
     totals: list[OtcMarginTotal]
 
 
@@ -79,18 +79,13 @@ def _side(r: list, col: dict[str, int], previous: str, buy: str, sell: str, repa
     )
 
 
-def otc_margin_balances(client: TWSEAPIClient, date: str = "") -> OtcMarginDay:
+def otc_margin_balances(client: TWSEAPIClient, date: str = "") -> OtcMarginDay | None:
     """Every OTC security's margin and short balances on ``date`` (YYYYMMDD; "" = latest day), with the market
-    totals. Raises ``UpstreamFormatError`` if the reply's shape or columns changed."""
-    params = {"response": "json"}
-    if date:
-        params["date"] = slash_date(date)
-    resp = client.fetch_json(MARGIN_BALANCE_URL, params=params, cache_ttl=day_cache_ttl(date))
-    table = first_table(resp, SOURCE)
-    served = str(resp.get("date") or "")
-    data = table.get("data") or []
-    if not data:
-        return OtcMarginDay(date=served, balances=[], totals=[])
+    totals, or None when TPEx has none (not a trading day). Raises ``UpstreamFormatError`` if the reply's shape or columns changed."""
+    found = found_report(client, MARGIN_BALANCE_URL, SOURCE, day_cache_ttl(date), date)
+    if found is None:
+        return None
+    served, table = found
     fields = field_names(table)
     col = column_index(fields, FIELDS, SOURCE)
     balances = [OtcMarginBalance(
@@ -100,7 +95,7 @@ def otc_margin_balances(client: TWSEAPIClient, date: str = "") -> OtcMarginDay:
         short=_side(r, col, "前券餘額(張)", "券買", "券賣", "券償", "券餘額", "券屬證金", "券使用率(%)", "券限額"),
         offset=int_or_none(r[col["資券相抵(張)"]]),
         note=str(r[col["備註"]]).strip(),
-    ) for r in same_width(data, fields, SOURCE)]
+    ) for r in same_width(table["data"], fields, SOURCE)]
     totals = [OtcMarginTotal(
         label=str(s[col["名稱"]]).strip(),
         margin_balance=int_or_none(s[col["資餘額"]]),

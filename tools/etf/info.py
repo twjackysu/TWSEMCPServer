@@ -62,9 +62,9 @@ def from_sitca(etf: EtfInfo) -> ListedEtf:
 
 
 def from_twse(fund: dict[str, Any]) -> ListedEtf:
-    """A row of t187ap47_L, whose names carry HTML entities ("S&amp;P")."""
+    """A row of t187ap47_L."""
     def text(field: str) -> str:
-        return html.unescape(str(fund.get(field, ""))).strip()
+        return str(fund.get(field, "")).strip()
 
     return ListedEtf(code=text("基金代號"), short_name=text("基金簡稱"), issuer="", category=text("基金類型"),
                      index=text("標的指數/追蹤指數名稱"), inception=_fmt_ymd(text("成立日期")), fund_name=text("基金中文名稱"))
@@ -88,7 +88,7 @@ def twse_section(fund: dict[str, Any] | None) -> list[str]:
         return []
     lines = ["\n▍證交所基金基本資料"]
     for field, cell in fund.items():
-        value = html.unescape(str(cell)).strip()
+        value = html.unescape(str(cell)).strip()  # some cells are escaped twice ("&amp;nbsp;")
         if value and field not in ("出表日期", "基金代號"):
             # Only the date fields: 發行單位數 and 基金統一編號 can be eight digits long too.
             lines.append(f"{field}: {_fmt_ymd(value) if field.endswith('日期') else value}")

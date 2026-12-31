@@ -16,12 +16,12 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from utils.api_client import TWSEAPIClient
-from utils.date_helper import slash_date
 from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index, field_names
-from ..replies import first_table, same_width
+from ..replies import same_width
+from .report import found_report
 
 QFII_URL = "https://www.tpex.org.tw/www/zh-tw/insti/qfii"
 SOURCE = "insti/qfii"
@@ -46,7 +46,7 @@ class OtcForeignHolding:
 @dataclass(frozen=True)
 class OtcForeignHoldingDay:
     date: str                         # the day TPEx answered for, YYYYMMDD
-    holdings: list[OtcForeignHolding]  # in TPEx's rank order; empty on a day without trading
+    holdings: list[OtcForeignHolding]  # in TPEx's rank order
 
 
 def _percent(value) -> Decimal | None:
@@ -54,22 +54,17 @@ def _percent(value) -> Decimal | None:
     return decimal_or_none(str(value).strip().removesuffix("%"))
 
 
-def otc_foreign_holdings(client: TWSEAPIClient, date: str = "") -> OtcForeignHoldingDay:
-    """Every OTC stock's foreign shareholding on ``date`` (YYYYMMDD; "" = latest day). Raises
-    ``UpstreamFormatError`` if the reply's shape or columns changed."""
-    params = {"response": "json"}
-    if date:
-        params["date"] = slash_date(date)
-    resp = client.fetch_json(QFII_URL, params=params, cache_ttl=day_cache_ttl(date))
-    table = first_table(resp, SOURCE)
-    served = str(resp.get("date") or "")
-    data = table.get("data") or []
-    if not data:
-        return OtcForeignHoldingDay(date=served, holdings=[])
+def otc_foreign_holdings(client: TWSEAPIClient, date: str = "") -> OtcForeignHoldingDay | None:
+    """Every OTC stock's foreign shareholding on ``date`` (YYYYMMDD; "" = latest day), or None when TPEx has none (not
+    a trading day). Raises ``UpstreamFormatError`` if the reply's shape or columns changed."""
+    found = found_report(client, QFII_URL, SOURCE, day_cache_ttl(date), date)
+    if found is None:
+        return None
+    served, table = found
     fields = field_names(table)
     col = column_index(fields, FIELDS, SOURCE)
     holdings = []
-    for r in same_width(data, fields, SOURCE):
+    for r in same_width(table["data"], fields, SOURCE):
         holdings.append(OtcForeignHolding(
             rank=int_or_none(r[col["排行"]]),
             code=str(r[col["代號"]]).strip(),

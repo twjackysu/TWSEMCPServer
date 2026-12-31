@@ -16,6 +16,8 @@ from utils.errors import UpstreamFormatError
 
 pytestmark = pytest.mark.offline
 
+NO_DATA_PAGE = '<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN">\r\n<script>alert("查無資料");</script>'.encode()
+
 FUT_HEADER = ["交易日期", "契約", "到期月份(週別)", "開盤價", "最高價", "最低價", "收盤價", "漲跌價", "漲跌%", "成交量",
               "結算價", "未沖銷契約數", "最後最佳買價", "最後最佳賣價", "歷史最高價", "歷史最低價", "是否因訊息面暫停交易",
               "交易時段", "價差對單式委託成交量"]
@@ -79,9 +81,9 @@ def test_renamed_column_or_changed_date_is_an_error():
         futures_quotes(_client("futDataDown", _csv(FUT_HEADER, [["20250103"] + FUT_ROWS[0][1:]])), "TX", START, END)
 
 
-def test_html_page_means_no_data():
-    html = b'<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN">\r\n<head></head>\r\n'
-    assert futures_quotes(_client("futDataDown", html), "TX", START, END) is None
+def test_no_data_is_taifex_s_notice_or_a_bare_header():
+    assert futures_quotes(_client("futDataDown", NO_DATA_PAGE), "TX", START, END) is None
+    assert futures_quotes(_client("futDataDown", _csv(FUT_HEADER, [])), "TX", START, END) is None
 
 
 def test_form_fields():
@@ -132,7 +134,7 @@ def test_every_contract_of_a_stock_comes_from_the_same_day():
         rows = {("2026/12/31", "CDF"): ["盤後"], ("2026/12/31", "QFF"): ["盤後"],
                 ("2026/12/30", "CDF"): ["一般", "盤後"], ("2026/12/30", "QFF"): ["一般"]}.get((day, contract), [])
         return _csv(FUT_HEADER, [[day, contract, *FUT_ROWS[0][2:17], session, *FUT_ROWS[0][18:]] for session in rows]) \
-            if rows else b"<html>no data</html>"
+            if rows else NO_DATA_PAGE
 
     ssf = [{"Contract": c, "StockCode": "2330", "StockName": "台積電", "ContractName": n}
            for c, n in (("CDF", "台積電期貨"), ("QFF", "小型台積電期貨"))]

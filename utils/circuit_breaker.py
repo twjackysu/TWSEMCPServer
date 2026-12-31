@@ -52,12 +52,13 @@ def is_timeout(exc: BaseException) -> bool:
 
     With a urllib3 ``Retry`` mounted (utils/http_transport.py) a read timeout ends the retries, and
     requests reports the resulting ``MaxRetryError(ReadTimeoutError)`` as a plain ``ConnectionError``,
-    not as ``requests.Timeout``.
+    not as ``requests.Timeout``. A body that stops arriving halfway is a ``ConnectionError`` too, around the
+    ``ReadTimeoutError`` itself.
     """
     if isinstance(exc, requests.exceptions.Timeout):
         return True
-    reason = getattr(exc.args[0], "reason", None) if exc.args else None
-    return isinstance(reason, urllib3.exceptions.TimeoutError)
+    cause = exc.args[0] if exc.args else None
+    return any(isinstance(e, urllib3.exceptions.TimeoutError) for e in (cause, getattr(cause, "reason", None)))
 
 
 def failure_of_exception(exc: BaseException) -> Failure | None:

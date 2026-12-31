@@ -99,7 +99,7 @@ CASES = [
         basic_info,
         "get_companies_with_independent_directors",
         {},
-        [{"公司代號": "2330", "公司名稱": "台積電"}],
+        [{"公司代號": "2330", "公司名稱": "台積電", "職稱": "獨立董事", "姓名": "甲"}],
     ),
     (
         market,

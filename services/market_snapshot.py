@@ -73,8 +73,8 @@ def _listed(client: TWSEAPIClient) -> tuple[dict[str, StockSnapshot], str]:
 def _otc(client: TWSEAPIClient) -> tuple[dict[str, StockSnapshot], str]:
     out: dict[str, StockSnapshot] = {}
     report = otc_valuation_ratios(client)
-    day = report.date
-    for v in report.valuations:
+    day = report.date if report else ""
+    for v in report.valuations if report else []:
         out[v.code] = StockSnapshot(v.code, v.name, OTC, pe=float_or_none(v.pe), dividend_year=v.dividend_year,
                                     dividend_yield=float_or_none(v.dividend_yield), pb=float_or_none(v.pb), fiscal=v.fiscal)
     quotes = otc_daily_quotes(client, day if len(day) == 8 else "", STOCKS_AND_ETFS)

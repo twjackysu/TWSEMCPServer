@@ -11,15 +11,14 @@ only be told apart by order (``GROUPS``). Every row is checked against the sums 
 a reordering fails there instead of showing one group's numbers under another's name.
 """
 
-
 from utils.api_client import TWSEAPIClient
-from utils.date_helper import slash_date
 from utils.errors import UpstreamFormatError
 
 from ..caching import day_cache_ttl
 from ..columns import field_names
 from ..institutional import FlowDay, InstitutionalFlow, Trades, shares
-from ..replies import first_table, same_width
+from ..replies import same_width
+from .report import found_report
 
 INSTI_DAILY_URL = "https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade"
 SOURCE = "insti/dailyTrade"
@@ -29,19 +28,15 @@ FIELDS = ["代號", "名稱"] + ["買進股數", "賣出股數", "買賣超股�
 
 def tpex_flows(client: TWSEAPIClient, sect: str = "EW", date: str = "") -> FlowDay | None:
     """Every OTC security's 三大法人 flows on ``date`` (YYYYMMDD; "" = latest day); None when TPEx has none."""
-    params = {"type": "Daily", "sect": sect, "response": "json"}
-    if date:
-        params["date"] = slash_date(date)
-    resp = client.fetch_json(INSTI_DAILY_URL, params=params, cache_ttl=day_cache_ttl(date))
-    table = first_table(resp, SOURCE)
-    rows = table.get("data") or []
-    if not rows:
+    found = found_report(client, INSTI_DAILY_URL, SOURCE, day_cache_ttl(date), date, type="Daily", sect=sect)
+    if found is None:
         return None
+    served, table = found
     fields = field_names(table)
     if fields != FIELDS:
         raise UpstreamFormatError(f"{SOURCE} 欄位已變更：{fields}")
-    return FlowDay(date=str(resp.get("date") or ""), title=str(table.get("subtitle") or table.get("title") or ""),
-                   flows=[_flow(r) for r in same_width(rows, FIELDS, SOURCE)])
+    return FlowDay(date=served, title=str(table.get("subtitle") or table.get("title") or ""),
+                   flows=[_flow(r) for r in same_width(table["data"], FIELDS, SOURCE)])
 
 
 def _flow(r) -> InstitutionalFlow:

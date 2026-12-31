@@ -17,7 +17,7 @@ from tools.mops import major_news, monthly_revenue
 from tools.taifex import intraday
 from tools.tdcc import shareholding_distribution as tdcc
 from utils import deadline, http_transport, taifex
-from utils.api_client import TWSEAPIClient
+from utils.api_client import TWSEAPIClient, throttle_key
 from utils.circuit_breaker import CircuitBreaker
 from utils.deadline import request_timeout, time_budget
 from utils.errors import DeadlineExceeded
@@ -105,6 +105,14 @@ def test_slow_reply_past_the_budget_is_a_deadline_not_a_site_failure():
                 client.fetch_json(url)
         assert time.monotonic() - start < 1.5, "要在預算到時就回來，不是等上游回完"
         assert client.fetch_json(url) == {"ok": True}, "預算用完不是網站的錯，circuit 不可因此打開"
+
+
+def test_a_body_that_stalls_past_the_budget_is_a_deadline_too():
+    with scripted_server((200, {"Content-Length": "1000000"}, b'{"half": ')) as (url, _seen):
+        client = TWSEAPIClient(request_interval=0, cache_ttl=0, breaker=CircuitBreaker(threshold=1))
+        with time_budget(0.3, "請稍後再試"), pytest.raises(DeadlineExceeded, match="超過 0.3 秒仍未完成"):
+            client.fetch_json(url)
+        client.breaker.check(throttle_key(url))  # 不算網站的失敗，circuit 沒打開
 
 
 def test_no_request_is_sent_once_the_budget_is_spent():

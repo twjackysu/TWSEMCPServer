@@ -46,7 +46,7 @@ class ListToolSpec:
     endpoint: str
     name: str
     summary: str
-    # Header of the list reply ("共有 N 筆{label}：")
+    # Header of the list reply ("共有 N 筆{label}：", with the list's 出表日期 when it has one)
     label: str
     # Noun in the reply when the source returns no rows at all
     empty_data_type: str
@@ -74,6 +74,13 @@ def with_values(*fields: str) -> Callable[[Sequence[TWSEDataItem]], list[TWSEDat
     return lambda rows: [row for row in rows if has_meaningful_data(row, list(fields))]
 
 
+def dated(label: str, rows: Sequence[TWSEDataItem]) -> str:
+    """``label`` with the 出表日期 that all ``rows`` share. TWSE stops updating some lists for months, which nothing in the
+    rows themselves shows."""
+    dates = {row.get("出表日期") for row in rows}
+    return f"{label}（出表日期 {dates.pop()}）" if len(dates) == 1 and all(dates) else label
+
+
 def create_company_tool(
     mcp: FastMCP,
     spec: CompanyToolSpec,
@@ -96,13 +103,14 @@ def create_list_tool(
 ) -> Callable[..., str]:
     """Register ``spec`` as a list tool and return the registered function."""
     def _render(data, filter_value: str, limit: int, offset: int) -> str:
+        label = dated(spec.label, data)
         if spec.prepare:
             data = spec.prepare(data)
         if not data:
             return MSG_NO_DATA.format(data_type=spec.empty_data_type)
         if spec.filter_field and filter_value:
             data = [d for d in data if filter_value in (d.get(spec.filter_field) or "")]
-        return format_list_response(data, spec.label, spec.formatter, limit=limit, offset=offset)
+        return format_list_response(data, label, spec.formatter, limit=limit, offset=offset)
 
     def with_name_filter(name: str = "", limit: Limit = DEFAULT_DISPLAY_LIMIT, offset: Offset = 0) -> str:
         return _render(client.fetch_data(spec.endpoint), name, limit, offset)

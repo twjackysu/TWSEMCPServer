@@ -25,41 +25,54 @@ def _fmt_notice(i):
     )
 
 
+def _fmt_first_five_days(i):
+    """One price at which the underwriter supported a newly listed stock: Code / Name are the underwriter, not the stock."""
+    side = {"B": "買進", "S": "賣出"}.get(i.get("BuySell"), i.get("BuySell"))
+    trade = (f" | 承銷商 {i['Name']} {side}: 成交價 {i.get('TradingPrice', 'N/A')}, 成交數量 {i.get('TradingVolume', 'N/A')}, "
+             f"累積 {i.get('AccTradingVolume', 'N/A')}") if i.get("Name") else ""
+    return (f"- {i.get('SecurName', 'N/A')} ({i.get('SecurCode', 'N/A')}): {i.get('1stTradingDate', 'N/A')}～{i.get('5thTradingDate', 'N/A')}, "
+            f"承銷價 {i.get('PriceUnderwritten', 'N/A')}{trade}\n")
+
+
+def _fmt_suspension(i):
+    return (f"- {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')}): {i.get('StartDate', 'N/A')}～{i.get('EndDate', 'N/A')}, "
+            f"原因 {i.get('Reason', 'N/A')}\n")
+
+
+def _fmt_block_trades(i, period_and_kind):
+    return (f"- {period_and_kind}: 成交量 {i.get('TradeVolume', 'N/A')}, 占市場比重 {i.get('MarketSharePer', 'N/A')}%, "
+            f"總成交金額 {i.get('TradeValue', 'N/A')}\n")
+
+
+def _fmt_changed_trading(i):
+    """The feed marks 分盤集合競價 with "**" and leaves it blank otherwise."""
+    marked = (i.get("PeriodicCallAuctionTrading") or "").strip()
+    return f"- {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')}): 變更交易方法{'，並採分盤集合競價' if marked else ''}\n"
+
+
 # Simple list tools that follow: fetch → optional name filter → paginate.
 SIMPLE_LIST_TOOLS: list[ListToolSpec] = [
     ListToolSpec(
         endpoint="/exchangeReport/TWT88U", name="get_stocks_no_price_change_first_five_days",
-        summary="查詢上市個股首五日無漲跌幅。",
+        summary="查詢上市個股首五日無漲跌幅：新上市股票前五個交易日的起訖日、承銷價，與承銷商穩定價格的買賣（每個成交價一筆）。",
         label="上市個股首五日無漲跌幅資料", empty_data_type="上市個股首五日無漲跌幅",
-        filter_field="Name", name_hint="股票名稱關鍵字（選填）",
-        formatter=lambda i: f"- {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')}): 承銷價 {i.get('PriceUnderwritten', 'N/A')}\n",
+        filter_field="SecurName", name_hint="股票名稱關鍵字（選填）",
+        formatter=_fmt_first_five_days,
     ),
     ListToolSpec(
         endpoint="/Announcement/BFZFZU_T", name="get_financial_program_abnormal_recommendations",
         summary="查詢投資理財節目異常推介個股。",
         label="投資理財節目異常推介個股資料", empty_data_type="投資理財節目異常推介個股",
         filter_field="Name", name_hint="股票名稱關鍵字（選填）",
-        formatter=lambda i: f"- {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')}): {i.get('Number', 'N/A')}\n",
+        prepare=with_values("Code"),  # with nothing to announce the feed holds one blank row
+        formatter=lambda i: f"- {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')}): 日期 {i.get('Date', 'N/A')}\n",
     ),
     ListToolSpec(
         endpoint="/exchangeReport/TWTBAU1", name="get_suspended_day_trading_announcement",
-        summary="查詢集中市場暫停先賣後買當日沖銷交易標的預告表。",
+        summary="查詢集中市場暫停先賣後買當日沖銷交易標的預告表：暫停中與即將暫停當沖（先賣後買）的證券、起訖日與原因。",
         label="集中市場暫停先賣後買當日沖銷交易標的預告表資料", empty_data_type="集中市場暫停先賣後買當日沖銷交易標的預告表",
         filter_field="Name", name_hint="股票名稱關鍵字（選填）",
-        formatter=lambda i: f"- {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')}): 暫停日期 {i.get('StartDate', 'N/A')}\n",
-    ),
-    ListToolSpec(
-        endpoint="/exchangeReport/TWTBAU2", name="get_suspended_day_trading_history",
-        summary="查詢集中市場暫停先賣後買當日沖銷交易歷史查詢。",
-        label="集中市場暫停先賣後買當日沖銷交易歷史資料", empty_data_type="集中市場暫停先賣後買當日沖銷交易歷史",
-        filter_field="Name", name_hint="股票名稱關鍵字（選填）",
-        formatter=lambda i: f"- {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')}): 暫停日期 {i.get('StartDate', 'N/A')}\n",
-    ),
-    ListToolSpec(
-        endpoint="/exchangeReport/MI_INDEX4", name="get_cross_market_trading_info",
-        summary="查詢每日上市上櫃跨市場成交資訊。",
-        label="每日上市上櫃跨市場成交資訊", empty_data_type="每日上市上櫃跨市場成交資訊",
-        formatter=lambda i: f"- {i.get('Date', 'N/A')}: 台灣指數 {i.get('FormosaIndex', 'N/A')} ({i.get('Change', 'N/A')}) 成交金額 {i.get('TradeValue', 'N/A')}\n",
+        formatter=_fmt_suspension,
     ),
     ListToolSpec(
         endpoint="/exchangeReport/TWT53U", name="get_odd_lot_trading_quotes",
@@ -77,28 +90,28 @@ SIMPLE_LIST_TOOLS: list[ListToolSpec] = [
     ),
     ListToolSpec(
         endpoint="/exchangeReport/BFI84U", name="get_margin_loan_restrictions_announcement",
-        summary="查詢集中市場停資停券預告表。",
+        summary="查詢集中市場停資停券預告表：暫停融資融券的證券、起訖日與原因。",
         label="集中市場停資停券預告表資料", empty_data_type="集中市場停資停券預告表",
         filter_field="Name", name_hint="股票名稱關鍵字（選填）",
-        formatter=lambda i: f"- {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')}): {i.get('Reason', 'N/A')}\n",
+        formatter=_fmt_suspension,
     ),
     ListToolSpec(
         endpoint="/block/BFIAUU_d", name="get_block_trades_daily",
-        summary="查詢集中市場鉅額交易日成交量值統計。",
+        summary="查詢集中市場鉅額交易日成交量值統計（當月每日，依逐筆／配對交易、單一證券／股票組合分列）。",
         label="集中市場鉅額交易日成交量值統計資料", empty_data_type="集中市場鉅額交易日成交量值統計",
-        formatter=lambda i: f"- {i.get('Date', 'N/A')}: 成交量 {i.get('TradeVolume', 'N/A')}, 總成交金額 {i.get('TradeValue', 'N/A')}\n",
+        formatter=lambda i: _fmt_block_trades(i, f"{i.get('Date', 'N/A')} {i.get('Class', 'N/A')}／{i.get('Type', 'N/A')}"),
     ),
     ListToolSpec(
         endpoint="/block/BFIAUU_m", name="get_block_trades_monthly",
-        summary="查詢集中市場鉅額交易月成交量值統計。",
+        summary="查詢集中市場鉅額交易月成交量值統計（當年各月，依逐筆／配對交易分列）。",
         label="集中市場鉅額交易月成交量值統計資料", empty_data_type="集中市場鉅額交易月成交量值統計",
-        formatter=lambda i: f"- {i.get('Month', 'N/A')}: 成交量 {i.get('TradeVolume', 'N/A')}, 總成交金額 {i.get('TradeValue', 'N/A')}\n",
+        formatter=lambda i: _fmt_block_trades(i, f"{i.get('Month', 'N/A')} {i.get('Class', 'N/A')}"),
     ),
     ListToolSpec(
         endpoint="/block/BFIAUU_y", name="get_block_trades_yearly",
         summary="查詢集中市場鉅額交易年成交量值統計。",
         label="集中市場鉅額交易年成交量值統計資料", empty_data_type="集中市場鉅額交易年成交量值統計",
-        formatter=lambda i: f"- {i.get('Month', 'N/A')}: 成交量 {i.get('TradeVolume', 'N/A')}, 總成交金額 {i.get('TradeValue', 'N/A')}\n",
+        formatter=lambda i: _fmt_block_trades(i, i.get("Month", "N/A")),
     ),
     ListToolSpec(
         endpoint="/exchangeReport/STOCK_FIRST", name="get_first_listed_foreign_stocks_daily",
@@ -109,10 +122,10 @@ SIMPLE_LIST_TOOLS: list[ListToolSpec] = [
     ),
     ListToolSpec(
         endpoint="/exchangeReport/TWT85U", name="get_securities_trading_changes",
-        summary="查詢集中市場證券變更交易。",
+        summary="查詢集中市場證券變更交易：列為變更交易方法的證券（俗稱全額交割股），以及是否採分盤集合競價。",
         label="集中市場證券變更交易資料", empty_data_type="集中市場證券變更交易",
         filter_field="Name", name_hint="股票名稱關鍵字（選填）",
-        formatter=lambda i: f"- {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')}): {i.get('PeriodicCallAuctionTrading', 'N/A')}\n",
+        formatter=_fmt_changed_trading,
     ),
     ListToolSpec(
         endpoint="/exchangeReport/TWT84U", name="get_stock_price_changes",
@@ -163,17 +176,6 @@ def format_after_hours_stock(i: TWSEDataItem) -> str:
 def format_after_hours_row(i: TWSEDataItem) -> str:
     return (f"- {i.get('Name', 'N/A')} ({i.get('Code', 'N/A')})\n"
             f"  成交價: {i.get('TradePrice', 'N/A')} | 成交量: {i.get('TradeVolume', 'N/A')} | 成交金額: {i.get('TradeValue', 'N/A')}\n")
-
-
-def format_gain_loss(i: TWSEDataItem) -> str:
-    return (
-        f"【{i.get('類型', 'N/A')}】 日期: {i.get('出表日期', 'N/A')}\n"
-        f"  上漲: {i.get('上漲', 'N/A')} 家 (漲停: {i.get('漲停', 'N/A')})\n"
-        f"  下跌: {i.get('下跌', 'N/A')} 家 (跌停: {i.get('跌停', 'N/A')})\n"
-        f"  持平: {i.get('持平', 'N/A')} 家\n"
-        f"  未成交: {i.get('未成交', 'N/A')} 家\n"
-        f"  無比價: {i.get('無比價', 'N/A')} 家"
-    )
 
 
 def format_lending_market(title: str, paged: Paged[TWSEDataItem], prefix: str) -> str:
@@ -235,19 +237,6 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
         if not traded:
             return "目前沒有盤後定價交易成交資料。"
         return format_list_response(traded, "集中市場盤後定價交易資料", format_after_hours_row, limit=limit, offset=offset)
-
-    @mcp.tool
-    @handle_api_errors()
-    def get_market_gain_loss_statistics() -> str:
-        """查詢集中市場漲跌證券數統計表。
-
-        回傳資訊包含類型、上漲、漲停、下跌、跌停、持平、未成交、無比價家數。
-        """
-        data = client.fetch_data("/opendata/twtazu_od")
-        if not data:
-            return MSG_NO_DATA.format(data_type="集中市場漲跌證券數統計表")
-
-        return f"集中市場漲跌證券數統計表 (共 {len(data)} 筆):\n\n" + "\n\n".join(format_gain_loss(item) for item in data)
 
     @mcp.tool
     @handle_api_errors()

@@ -16,11 +16,10 @@ number of leaf headers.
 """
 
 from collections.abc import Sequence
-from html.parser import HTMLParser
 from typing import Any, Literal
 
 from .api_client import TWSEAPIClient
-from .errors import InvalidArgument
+from .errors import InvalidArgument, UpstreamFormatError
 
 MOPS_API_BASE = "https://mops.twse.com.tw/mops/api"
 MOPS_LEGACY_BASE = "https://mopsov.twse.com.tw/mops/web"
@@ -104,7 +103,7 @@ def mops_post(client: TWSEAPIClient, api_name: str, body: dict[str, Any]) -> dic
     resp = client.fetch_json(f"{MOPS_API_BASE}/{api_name}", json_body=body, cache_ttl=MOPS_CACHE_TTL,
                              cache_if=_is_answer)
     if not isinstance(resp, dict):
-        raise ValueError(f"MOPS {api_name} 回應格式非預期: {type(resp).__name__}")
+        raise UpstreamFormatError(f"MOPS {api_name} 回應格式非預期: {type(resp).__name__}")
     code = str(resp.get("code"))
     if code == "200":
         return resp.get("result")
@@ -159,93 +158,3 @@ def leaf_titles(titles: list[dict[str, Any]]) -> list[str]:
         else:
             labels.append(str(node.get("main", "")).strip())
     return labels
-
-
-class _TableParser(HTMLParser):
-    """Collect the ``<tr>`` rows of a table as text cells.
-
-    With ``table_id`` it reads the first ``<table>`` carrying that id; with ``None`` it reads
-    every top-level table (legacy pages such as t35sc09 / t05st11 give their tables no id),
-    appending each table's rows to ``tables``.
-    """
-
-    def __init__(self, table_id: str | None):
-        super().__init__(convert_charrefs=True)
-        self.table_id = table_id
-        self.depth = 0  # nesting depth inside the target table; 0 = outside
-        self.rows: list[list[str]] = []
-        self.tables: list[list[list[str]]] = []
-        self._row: list[str] | None = None
-        self._cell: list[str] | None = None
-        self._done = False
-
-    def handle_starttag(self, tag, attrs):
-        if self._done:
-            return
-        if tag == "table":
-            if self.depth and self._cell is None:
-                # A <table> outside any cell cannot be nested: the legacy pages start a new
-                # table every few hundred rows without closing the previous one (t35sc09).
-                self._close_table()
-                if self._done:
-                    return
-            if self.depth:
-                self.depth += 1
-            elif self.table_id is None or dict(attrs).get("id") == self.table_id:
-                self.depth = 1
-                self.rows = []
-            return
-        if tag == "br" and self._cell is not None:
-            self._cell.append(" ")
-        # Rows/cells of a table nested inside a cell are folded into that cell's text.
-        if self.depth != 1:
-            return
-        if tag == "tr":
-            self._row = []
-        elif tag in ("td", "th") and self._row is not None:
-            self._cell = []
-
-    def handle_endtag(self, tag):
-        if not self.depth or self._done:
-            return
-        if tag == "table":
-            self.depth -= 1
-            if not self.depth:
-                self.depth = 1  # _close_table expects to be inside the table
-                self._close_table()
-        elif self.depth != 1:
-            return
-        elif tag in ("td", "th") and self._cell is not None and self._row is not None:
-            self._row.append(" ".join("".join(self._cell).split()))
-            self._cell = None
-        elif tag == "tr" and self._row is not None:
-            self.rows.append(self._row)
-            self._row = None
-
-    def _close_table(self):
-        """Finish the table being read (depth 1) and record its rows."""
-        if self._row:
-            self.rows.append(self._row)
-        self._row, self._cell = None, None
-        self.depth = 0
-        self.tables.append(self.rows)
-        # With an id there is exactly one table to read; without, keep going.
-        self._done = self.table_id is not None
-
-    def handle_data(self, data):
-        if self.depth and self._cell is not None:
-            self._cell.append(data)
-
-
-def parse_html_table(html: str, table_id: str) -> list[list[str]]:
-    """Return the rows (header rows included) of ``<table id=table_id>`` as text cells."""
-    parser = _TableParser(table_id)
-    parser.feed(html)
-    return parser.rows
-
-
-def parse_html_tables(html: str) -> list[list[list[str]]]:
-    """Return every top-level ``<table>`` in the page as a list of text-cell rows."""
-    parser = _TableParser(None)
-    parser.feed(html)
-    return parser.tables

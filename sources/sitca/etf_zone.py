@@ -22,10 +22,10 @@ from decimal import Decimal
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
-from utils.mops import parse_html_table
 from utils.parse import decimal_or_none
 
 from ..columns import column_index
+from ..markup import parse_html_table
 from ..replies import same_width
 from .page import fetch_page, offered_months
 

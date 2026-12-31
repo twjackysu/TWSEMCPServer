@@ -17,9 +17,10 @@ from dataclasses import dataclass
 
 from utils.api_client import TWSEAPIClient
 from utils.errors import UpstreamFormatError
-from utils.mops import mops_legacy_post, parse_html_table
+from utils.mops import mops_legacy_post
 
 from ..columns import column_index
+from ..markup import parse_html_table
 from ..replies import same_width
 from .legacy import UNEXPECTED_PAGE, two_row_header
 

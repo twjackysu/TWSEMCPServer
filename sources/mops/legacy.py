@@ -1,4 +1,4 @@
-"""What the legacy MOPS HTML pages (mopsov.twse.com.tw, read with ``utils.mops.parse_html_tables``) share.
+"""What the legacy MOPS HTML pages (mopsov.twse.com.tw, read with ``sources.markup.parse_html_tables``) share.
 
 Their tables head the columns with two rows: most header cells span both rows, a few span two columns and
 have the names of those columns in the second row (t35sc09's 買回價格區間 → 最低 / 最高, t100sb02_1's

@@ -8,6 +8,11 @@ DEFAULT_DISPLAY_LIMIT = DisplayConfig.DEFAULT_DISPLAY_LIMIT
 # Error messages
 MSG_NO_DATA = "目前沒有{data_type}資料。"
 MSG_QUERY_FAILED = "查詢失敗: {error}"
+# 來源沒給資料時，讓呼叫端分得出是哪一種，也不會誤以為是「查無資料」：網站連不上、網站說自己在維護、
+# 網站回了看不出原因的網頁。
+MSG_SOURCE_DOWN = "來源網站目前無法連線（{reason}），請稍後再試（不代表沒有資料）"
+MSG_SOURCE_MAINTENANCE = "來源網站維護中，請稍後再試（不代表沒有資料）"
+MSG_SOURCE_PAGE = "來源網站回傳非預期的網頁而不是資料，可能維護中或已改版，請稍後再試（不代表沒有資料）"
 MSG_NO_DATA_FOR_CODE = "查無{query_target}的{data_type}"
 # 清單經過篩選（name 關鍵字、有效欄位檢查）後一筆不剩時使用。與 MSG_NO_DATA 分開：
 # 那句是「來源整份沒有資料」，這句是「來源有資料，但沒有符合這次查詢條件的」。

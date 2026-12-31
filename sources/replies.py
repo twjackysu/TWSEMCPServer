@@ -16,14 +16,6 @@ def json_object(reply: Any, source: str) -> dict[str, Any]:
     return reply
 
 
-def first_table(reply: Any, source: str) -> dict[str, Any]:
-    """The first of a TPEx website reply's ``tables``; {} when the list is empty."""
-    tables = reply.get("tables") if isinstance(reply, dict) else None
-    if not isinstance(tables, list):
-        raise UpstreamFormatError(f"{source} 回應不再有 tables：{str(reply)[:120]}")
-    return tables[0] if tables and isinstance(tables[0], dict) else {}
-
-
 def same_width(rows: Iterable[Any], fields: Sequence[str], source: str) -> Iterator[Any]:
     """Each of ``rows``, checked to have one cell per field: a row of another length means shifted columns."""
     for row in rows:

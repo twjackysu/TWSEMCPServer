@@ -23,12 +23,12 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from utils.api_client import TWSEAPIClient
-from utils.date_helper import slash_date
 from utils.parse import decimal_or_none, int_or_none
 
 from ..caching import day_cache_ttl
 from ..columns import column_index
-from ..replies import first_table, same_width
+from ..replies import same_width
+from .report import found_report
 
 DAILY_QUOTES_URL = "https://www.tpex.org.tw/www/zh-tw/afterTrading/otc"
 SOURCE = "afterTrading/otc"
@@ -64,18 +64,14 @@ def otc_daily_quotes(client: TWSEAPIClient, date: str = "", security_type: str =
     """The quotes of ``security_type`` (EW, AL or an industry code) on ``date`` (YYYYMMDD; "" = latest day),
     or None when TPEx has none (not a trading day). Raises ``UpstreamFormatError`` if the reply's shape
     or columns changed."""
-    params = {"type": security_type, "response": "json"}
-    if date:
-        params["date"] = slash_date(date)
-    resp = client.fetch_json(DAILY_QUOTES_URL, params=params, cache_ttl=day_cache_ttl(date))
-    table = first_table(resp, SOURCE)
-    data = table.get("data") or []
-    if not data:
+    found = found_report(client, DAILY_QUOTES_URL, SOURCE, day_cache_ttl(date), date, type=security_type)
+    if found is None:
         return None
+    served, table = found
     fields = ["".join(str(f).replace("<br>", "").split()) for f in table.get("fields") or []]
     col = column_index(fields, FIELDS, SOURCE)
     quotes = []
-    for r in same_width(data, fields, SOURCE):
+    for r in same_width(table["data"], fields, SOURCE):
         quotes.append(OtcQuote(
             code=str(r[col["代號"]]).strip(),
             name=str(r[col["名稱"]]).strip(),
@@ -90,4 +86,4 @@ def otc_daily_quotes(client: TWSEAPIClient, date: str = "", security_type: str =
             last_bid=decimal_or_none(r[col["最後買價"]]),
             last_ask=decimal_or_none(r[col["最後賣價"]]),
         ))
-    return OtcQuoteDay(date=str(resp.get("date") or ""), group=str(table.get("category") or ""), quotes=quotes)
+    return OtcQuoteDay(date=served, group=str(table.get("category") or ""), quotes=quotes)

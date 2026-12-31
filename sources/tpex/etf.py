@@ -22,6 +22,7 @@ from utils.http_transport import BROWSER_USER_AGENT
 from ..columns import column_index, field_names
 from ..markup import cell_text
 from ..replies import same_width
+from .report import checked_report
 
 ETF_LIST_URL = "https://www.tpex.org.tw/www/zh-tw/ETF/list"
 ETF_DETAIL_URL = "https://www.tpex.org.tw/www/zh-tw/ETF/detail"
@@ -47,22 +48,17 @@ class DetailSection:
 
 def _post(client: TWSEAPIClient, url: str, form: dict) -> dict:
     resp = client.fetch_json(url, data={**form, "response": "json"}, headers=HEADERS, timeout=60, cache_ttl=CACHE_TTL)
-    if not isinstance(resp, dict) or not isinstance(resp.get("tables"), list):
-        raise UpstreamFormatError(f"櫃買中心 {url.rsplit('/', 1)[-1]} 回應結構已變更：{str(resp)[:200]}")
-    return resp
+    return checked_report(resp, f"ETF/{url.rsplit('/', 1)[-1]}")
 
 
 def tpex_etfs(client: TWSEAPIClient, etf_type: EtfType) -> list[TpexEtf]:
     """The TPEx-listed ETFs of ``etf_type``, in TPEx's order."""
-    tables = _post(client, ETF_LIST_URL, {"type": etf_type})["tables"]
-    if not tables:
-        return []
-    table = tables[0]
+    table = _post(client, ETF_LIST_URL, {"type": etf_type})["tables"][0]
     fields = field_names(table)
     col = column_index(fields, ("證券代號", "ETF簡稱", "上櫃日期"), "ETF/list")
     return [TpexEtf(code=str(r[col["證券代號"]]).strip(), name=str(r[col["ETF簡稱"]]).strip(),
                     listed=str(r[col["上櫃日期"]]).strip())
-            for r in same_width(table.get("data") or [], fields, "ETF/list")]
+            for r in same_width(table["data"], fields, "ETF/list")]
 
 
 def tpex_etf_detail(client: TWSEAPIClient, etf_type: EtfType, code: str) -> list[DetailSection]:

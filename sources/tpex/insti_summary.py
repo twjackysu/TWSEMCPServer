@@ -21,13 +21,13 @@ A period without data is an empty table.
 from dataclasses import dataclass
 
 from utils.api_client import TWSEAPIClient
-from utils.date_helper import slash_date
 from utils.parse import int_or_none
 
 from ..caching import period_cache_ttl
 from ..columns import column_index, field_names
 from ..institutional import InstitutionalAmount
-from ..replies import first_table, same_width
+from ..replies import same_width
+from .report import found_report
 
 INSTI_SUMMARY_URL = "https://www.tpex.org.tw/www/zh-tw/insti/summary"
 SOURCE = "insti/summary"
@@ -39,24 +39,23 @@ TYPES = {"day": "Daily", "week": "Weekly", "month": "Monthly"}  # type
 @dataclass(frozen=True)
 class InstitutionalSummary:
     date: str             # the day TPEx answered for, YYYYMMDD
-    subtitle: str         # "114年01月03日上櫃股票三大法人日彙總交易資訊"; "" for a period without data
-    amounts: list[InstitutionalAmount]  # empty for a period without data
+    subtitle: str         # "114年01月03日上櫃股票三大法人日彙總交易資訊"
+    amounts: list[InstitutionalAmount]
 
 
 def otc_institutional_amounts(client: TWSEAPIClient, period: str = "day", prod: str = STOCKS,
-                              date: str = "") -> InstitutionalSummary:
+                              date: str = "") -> InstitutionalSummary | None:
     """The OTC market's 三大法人 amounts for the ``period`` (day, week or month) containing ``date``
-    (YYYYMMDD; "" = latest). Raises ``UpstreamFormatError`` if the reply's shape or columns changed."""
-    params = {"type": TYPES[period], "prod": prod}
-    if date:
-        params["date"] = slash_date(date)
-    resp = client.fetch_json(INSTI_SUMMARY_URL, params={**params, "response": "json"},
-                             cache_ttl=period_cache_ttl(period, date))
-    table = first_table(resp, SOURCE)
-    served, subtitle = str(resp.get("date") or ""), str(table.get("subtitle") or "")
-    data = [r for r in table.get("data") or [] if r]  # some days carry an empty row
+    (YYYYMMDD; "" = latest), or None for a period without data. Raises ``UpstreamFormatError`` if the reply's shape or
+    columns changed."""
+    found = found_report(client, INSTI_SUMMARY_URL, SOURCE, period_cache_ttl(period, date), date,
+                         type=TYPES[period], prod=prod)
+    if found is None:
+        return None
+    served, table = found
+    data = [r for r in table["data"] if r]  # some days carry an empty row
     if not data:
-        return InstitutionalSummary(date=served, subtitle=subtitle, amounts=[])
+        return None
     fields = field_names(table)
     col = column_index(fields, FIELDS, SOURCE)
     amounts = []
@@ -67,4 +66,4 @@ def otc_institutional_amounts(client: TWSEAPIClient, period: str = "day", prod: 
             sell=int_or_none(r[col["賣出金額(元)"]]),
             net=int_or_none(r[col["買賣超(元)"]]),
         ))
-    return InstitutionalSummary(date=served, subtitle=subtitle, amounts=amounts)
+    return InstitutionalSummary(date=served, subtitle=str(table.get("subtitle") or ""), amounts=amounts)

@@ -103,7 +103,7 @@ class PeerComparison:
     dividend_yield_rank: Annotated[Rank | None, Field(description="殖利率由高到低的名次；該股無殖利率為 null")]
     sort_by: Annotated[str, Field(description="peers 的排序依據（yield、pe、pb、change、volume）")]
     peers: Annotated[list[StockValuation], Field(description="依 sort_by 排序的前 limit 家同業；該股不在其中時附在最後")]
-    not_shown: Annotated[int, Field(description="排序在 limit 之後、未列出的同業家數")]
+    not_shown: Annotated[int, Field(description="未列出的同業家數")]
 
 
 def _day(text: str | None) -> date | None:
@@ -202,15 +202,15 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
             limit: 回傳筆數上限（預設 30，最多 500）
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
-        markets = MARKETS[market]
-        snapshot, days = market_snapshot(client, markets)
-        rows = list(snapshot.values())
-        scope = []
         industry, industry_name = industry.strip(), ""
         if same_industry_as.strip():
             industry = industry_of(client, same_industry_as.strip()) or ""
             if not industry:
                 raise ToolError(f"查無 {same_industry_as} 的產業別")
+        markets = MARKETS[market]
+        snapshot, days = market_snapshot(client, markets)
+        rows = list(snapshot.values())
+        scope = []
         if industry:
             industry_name, codes = industry_members(client, industry)
             members = set(codes)
@@ -262,6 +262,6 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
             median_dividend_yield=median_of(peers, "dividend_yield"),
             pe_rank=rank_of(code, peers, "pe"), pb_rank=rank_of(code, peers, "pb"),
             dividend_yield_rank=rank_of(code, peers, "dividend_yield", high_first=True),
-            sort_by=sort_by, peers=[StockValuation.of(s) for s in shown], not_shown=max(len(ordered) - limit, 0),
+            sort_by=sort_by, peers=[StockValuation.of(s) for s in shown], not_shown=len(ordered) - len(shown),
         )
         return structured_reply(format_comparison(result, data_date_label(days)), result)

@@ -58,7 +58,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         report = otc_valuation_ratios(client, date)
-        if not report.valuations:
+        if report is None:
             return f"查無 {date or '最新交易日'} 的上櫃估值資料，請確認該日期為交易日（非假日或週末）"
         day = report.date or date or "最新交易日"
         return format_stock_list(report.valuations, f"{day} 上櫃股票本益比、殖利率及股價淨值比", format_valuation, limit, offset,
@@ -81,7 +81,7 @@ def register_tools(mcp: FastMCP, client: TWSEAPIClient) -> None:
             offset: 跳過前 N 筆（預設 0，搭配 limit 分頁）
         """
         report = otc_foreign_holdings(client, date)
-        if not report.holdings:
+        if report is None:
             return f"查無 {date or '最新交易日'} 的上櫃外資持股資料，請確認該日期為交易日（非假日或週末）"
         day = report.date or date or "最新交易日"
         return format_stock_list(report.holdings, f"{day} 上櫃股票僑外資及陸資持股", format_holding, limit, offset,
